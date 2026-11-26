@@ -1,5 +1,9 @@
 # Performance processing
 
+## WordPress AI
+
+WP Customizer reads its saved checkbox during module autoload, before WordPress initializes connectors on `init`. When selected, it marks the built-in AI API unavailable through `wp_supports_ai` and skips the AI provider credential handoff. WordPress still initializes its non-AI connectors.
+
 ## Internationalization
 
 WordPress owns translation discovery, locale selection and language-pack loading.
@@ -31,8 +35,10 @@ that can be deleted or detached, and is never unlinked by those operations.
 Serialization and staging happen before acquiring the lock; the final existence
 check and rename happen together under it. Exactly one competing unforced save can
 publish an absent entry. Forced publications can replace one another with complete
-records. Purges inspect file ages while publication is excluded. WP Optimizer's
-trash detachment and recovery cache purge use these Storage operations.
+records. Age purges walk the directory without the mutation lock, then recheck
+the current file ages and delete in batches of at most 128 while holding it.
+WP Optimizer's trash detachment and recovery cache purge use these Storage
+operations.
 
 Ordinary reads consume complete published snapshots without a lock. A missing or
 failed read is a cache miss. Expired/invalid snapshot cleanup compares the current
@@ -54,6 +60,11 @@ acquisition failure raises a contextual exception and mutation is not attempted.
 Existing cache entries, lifetimes and paths retain their format and policy.
 
 ## Object cache
+
+The shared drop-in loads WPS before WordPress initializes the selected backend.
+Runtime flush clears WPS request memory or the local WordPress fallback. Group
+flush is advertised when the selected backend implements it. Installation and
+cleanup recognize the generated WP Optimizer loaders, including earlier versions.
 
 The drop-in opts into durable zero expiry when constructing WPS Cache. Default
 WordPress `set`, `add`, `replace` and bulk writes persist without a deadline in
@@ -84,6 +95,13 @@ Single reads obtain both the value and `$found` from `Cache::get()` in the same
 lookup. Cached false/null values report hits; misses report false without a
 separate existence check or duplicate Storage read.
 
+Bulk writes and deletes return one result per key. Cache resolves group scope
+once, checks existing keys for adds with a bulk read, and shares the single-key
+disk fallback. Redis writes and deletes use bounded Lua batches with one group
+index maintenance pass per batch. Memcached uses `setMulti` and `deleteMulti`.
+Its conditional adds use native atomic `add` for the remaining keys after
+`getMulti` because the extension exposes conditional writes per key.
+
 Forced driver writes skip existence reads. Redis uses conditional `SET NX` for
 adds and `SET XX` for replacements inside the same script that updates its group
 index. The index tracks data expiry using the Redis clock, prunes up to 128 expired
@@ -101,13 +119,107 @@ Storage fallback and return conventions. See the framework's
 
 ## Database query cache
 
-The database drop-in applies the configured request and query exclusions, derives
-the existing query key, and reads the `cache/db` WPS Storage group. Only `false`
-means a miss; zero, an empty string, an empty array and `null` are cached results.
-A miss executes SQL and stores its result according to the lifetime and timing
-threshold. Hits return the stored value and record a hit metric.
+The four wpdb read accessors share successful SELECT snapshots in the `cache/db`
+WPS Storage group. Keys use SQL with only WordPress's percent placeholder
+normalized and include the request query string when configured. Disk-only
+Storage serializes native rows and column metadata once per write and decodes
+an independent result on each hit. WordPress restores the query state and
+projects the result into the requested format, column or offset, including empty
+results. Scalar and row reads publish new snapshots up to 32 rows. Larger
+projected results retain their native wpdb state.
 
-## WP_Query dependencies
+SQL that depends on connection state for pagination or can be rewritten by
+another SQL filter goes through wpdb. Entries use the configured lifetime and
+timing threshold. A successful mutation advances durable revisions for its
+affected tables when automatic purging is enabled. Joined DELETEs use the
+physical table references. A SELECT publishes under the revisions it read
+before executing. An explicit full purge advances the site-wide revision.
+Scheduled age cleanup removes superseded snapshots.
+
+## Database maintenance
+
+Both backup writers stage output in the backup directory and publish a nonempty
+file by rename. A failed write preserves any previously published file. The
+`mysqldump` writer uses WordPress's parsed host, port and socket, and requires a
+zero exit status. The PHP writer exports rows in batches with SQL `NULL` and
+literal percent characters. Tables with a complete, non-null unique B-tree
+index advance by the last exported key, including all columns of a composite
+key. Tables without a usable key use positional batches.
+
+Restore scans the SQL dump for complete statements and matching table definitions
+before executing it. For a PHP dump, it drops each table immediately before its
+definition. A native dump supplies its own drops. Restore stops on the first
+failed statement. MySQL can commit schema changes as they execute.
+
+Transient and oEmbed counts, details and deletions use literal WordPress key
+prefixes. The relationship sweep tests post existence only for taxonomies
+registered exclusively to post types. Scheduled relationship cleanup checks
+eligible category relationships and relationships with missing taxonomy rows.
+Manual post, comment, term and relationship cleanup selects bounded sets of IDs
+and keeps the WordPress deletion APIs. Unused terms are selected before deletion
+can affect their eligibility. Metadata cleanup bounds deletes by primary-key
+windows. Deduplication checks an owner's metadata using the database collation
+and keeps the newest matching record. Manual cleanup reports duplicate groups
+and can reuse its completed result in the AJAX response. Scheduled cleanup
+reports deleted rows.
+
+## Recurring optimizations
+
+When enhanced Cron is enabled, WP Optimizer replaces the default WordPress Cron
+hook. On `shutdown` it reads the last attempt and calls `spawn_cron()` when the
+configured interval has elapsed (300 seconds by default). It records the attempt
+even when `spawn_cron()` returns false.
+
+WordPress Cron dispatches enabled tasks through the WP Optimizer recurring
+event. A nonblocking file lock scoped to the site and scheduler prevents
+concurrent runs on the WordPress content filesystem. Closing the handle releases
+the lock when the batch returns or throws, and process exit releases it after an
+interruption. On a cron request, an enabled schedule with a missing event is
+restored from its settings after custom recurrences are registered. An overdue
+event remains eligible for execution. The dashboard reads the current lock state.
+
+## Media processing
+
+The library optimizer and orphan scanner persist active state and queue a retry
+before processing a batch. A time-limited library batch continues after 30
+seconds, and an orphan batch after five seconds. A failed or interrupted batch
+keeps its five-minute retry. Cron and
+admin requests rebuild a missing event for an active scan. Site- and job-specific
+locks serialize workers and resets. Pause keeps the checkpoint and cancels the
+continuation. Reset also clears the checkpoint. An enabled automatic optimization
+can start a scan at its next configured run.
+
+The orphan scanner walks the uploads tree in sorted sibling order and examines
+up to 128 writable image files per batch. It checks direct paths and serialized
+reference candidates for groups of up to 32 files, then checks each candidate
+against the attachment's current paths. Directory listings are captured when
+opened. The checkpoint stores the next root-relative path and offsets into the
+active listings under the WordPress content directory. The scanner accepts
+earlier path-only checkpoints. Pause keeps progress. Reset clears progress and
+results, and completion clears the checkpoint. Bulk deletion revalidates the
+selected result, its image extension, its location in uploads and current
+attachment references, including derivatives and backups.
+
+Folder optimization keeps the filesystem's sibling order. Its Cron event
+carries the next path and directory offsets, so the resumed batch starts at
+the file where processing stopped.
+
+The Dashboard and Media reports share a five-minute snapshot of the total and
+processed image counts. Attachment changes invalidate the snapshot. Cursor
+advances update the processed count over the new ID interval. The Media
+report decodes pending size records in pages of 500 and publishes the totals
+before clearing the rows covered by its checkpoint. The Dashboard reads the
+same totals and includes pending records in its report.
+
+The optimizer checkpoints the last completed attachment ID. If an attachment
+hits the time limit, the worker can save work already completed within that
+attachment and resumes the same ID on its next invocation. Converted files and
+oversized derivatives keep their sources until the attachment writes succeed
+and the stored references permit cleanup. A failed write stops the batch and
+preserves the source files. GD metadata reports the dimensions of the saved
+image.
+
+## WP_Query cache
 
 `QueryCacheTypes` owns the query-type catalog and normalization. Configuration
 preserves input order; runtime selection uses catalog order. Explicit empty
@@ -115,60 +227,78 @@ selections stay empty and invalid nonempty selections use the full catalog.
 The lightweight owner can also be loaded by configuration screens independently
 of the query-cache engine.
 
-Query-cache creation collects unique valid post IDs, types and authors, grouping
-the posts by their registered taxonomies. Each taxonomy receives one term-ID
-lookup for its applicable posts. Empty or failed taxonomy lookups contribute no
-term dependency. Cache hits restore posts without rebuilding dependency metadata.
+Keys combine the WordPress query arguments hash, filtered SQL and a set of
+site-specific revisions read before executing SQL. The query instance retains
+that key through publication, including when WordPress first queries IDs.
+Queries whose SQL can be rewritten after lookup go through WordPress. Empty
+results are evaluated again on subsequent requests.
 
-`StaticCacheRules` replaces the entry's index rows with one metadata row plus
-normalized, deduplicated dependency rows. Shared fields and timestamps are built
-once; prepared multi-row inserts publish at most 250 rows per statement. Both
-static-page and query caches use this index for their existing invalidation rules.
+With automatic purging enabled, entries contain snapshots of the original posts
+and pagination. Hits supply independent post objects to WordPress, which applies
+its normal filters and prepares term and metadata caches according to the query.
+With automatic purging disabled, entries retain post IDs and the hit reads the
+current posts. Query entries are published to Storage without a SQL index.
 
-Targeted invalidation selects at most 250 distinct keys at a time, deletes their
-storage entries and removes all their dependency rows in one prepared SQL delete
-per batch. The namespace and each exact key/hash pair constrain the delete. SQL
-delete failures surface an error and stop the purge.
+Post changes replace durable revisions for the affected type, the post ID bucket
+and queries that may depend on multiple types. Bounded, explicit ID lists use ID
+buckets, and known-type queries use the relevant types. Changes to taxonomy
+definitions also invalidate queries that depend on them. SQL filters that can
+alter query scope use a shared revision. A result already in flight publishes
+under the revisions it originally read. Scheduled age cleanup removes obsolete
+files. An explicit full purge changes the site's shared revision and purges its
+query files.
 
-Expiry flushes first apply Storage's file-age cleanup. Static-page and query
-caches then read age-eligible metadata rows in batches of 250, advancing through
-the key-hash index. Only absent files lose their SQL rows; surviving files and
-recent writes awaiting shutdown autosave retain their metadata. Deletes recheck
-the timestamp cutoff to preserve concurrent rewrites. An explicit blog ID selects
-both that site's storage path and index table. Database-query storage has no
-dependency-index reconciliation.
+Indexed cache layers reconcile their age-eligible metadata after Storage cleanup
+in batches of 250. Only absent files lose their index rows, and the timestamp
+cutoff protects concurrent rewrites. A Multisite network purge enumerates the
+sites in the network and uses each site's storage and index.
 
 ## Used CSS cleanup
+
+The frontend reuses selector analysis for identical rendered markup. The output
+key includes that analysis, the page, settings, revision and source file
+signatures. Warm responses validate file metadata without opening source sheets.
+The frontend keeps the original stylesheets while a reduction is pending. It
+saves the job before scheduling Cron so a later request can retry an orphaned
+payload. Diagnostics report scheduling failures and queued work separately.
 
 The worker prepares its exact static-selector set and literal keep patterns once
 per job and shares them across source stylesheets and nested CSS blocks. The
 public reducer prepares the same inputs once per call. Literal pattern matching
 uses WPS `StringHelper::contains_any()` with the prepared strings.
 
-Successful Used CSS workers stream generated-directory entries without building
-or sorting a full file list. Each build removes at most 100 regular CSS files
-older than 30 days. Recent files do not consume the deletion quota, so later
-expired files remain reachable and repeated builds progress through any backlog.
-Directories, symbolic links and other file extensions are retained. See
+The worker reads each source once and checks its signature before and after the
+read. Outputs live in daily directories. Each day shares a Cron expiry event
+after its newest possible output reaches 30 days. Each run inspects at most 100
+entries in that expired directory and schedules a continuation when needed.
+An independent legacy pass ages out files from the earlier flat layout. See
 [minification](#minification) for related background asset processing.
 
 ## Component profiling and history
 
 With component profiling enabled, an `all` action inspects the hook about to run.
-Only changed callback arrays are rewritten with profiling pairs; unchanged hooks
-reuse their copy-on-write snapshots. Recursively active hooks are left intact
-during dispatch. Callback ordering, arguments and filter values are preserved.
+Unchanged hook priorities reuse their callback snapshots. Ordinary callbacks
+retain their registration IDs and dispatch through one timing callback. Callbacks
+that take references retain native dispatch between timing callbacks. Recursively
+active hooks keep their current callback array. The request catalog reads active
+plugin headers and active theme metadata. Hooks and queries triggered by those
+lookups run with instrumentation and SQL attribution paused until the lookups
+finish. The component report reads the installed catalog. SQL attribution lives
+in the native WordPress query log.
+Slow-query collection can record a shutdown cutoff using the log's entry count.
+The schema check for the component column uses an hourly transient for both
+results. The database upgrade adds the column to existing request history.
 
 History retention checkpoints count actual rows and delete excess oldest rows
 using a bounded ascending-ID delete. Underfull tables keep an hourly transient
 describing available headroom and the latest ID. Full checkpoints also retain
-the oldest 128 row IDs (or the table limit if smaller). Subsequent single inserts
-count at most 129 recent primary-key entries and delete through the corresponding
-oldest-ID cutoff. The cutoff makes repeated/concurrent deletes idempotent and
-ID gaps do not count as rows. These inserts retain the exact cap without a full
-count or rewriting the checkpoint. Exhausted windows, changed limits, reset IDs
-and multi-row SQL batches require a fresh checkpoint. Age cleanup refreshes it;
-history reset clears it. Failed counts or deletes do not publish a new checkpoint.
+the oldest 128 row IDs (or the table limit if smaller). A batch under the limit
+checks for rows beyond the available ID range using the primary key. When the
+table is full, inserts count at most 129 recent primary-key entries and delete
+through the corresponding oldest ID. The cutoff makes repeated deletes
+idempotent and ID gaps do not count as rows. Exhausted windows, changed limits
+and reset IDs require a fresh checkpoint. Age cleanup refreshes it, and a
+history reset clears it. Failed counts or deletes preserve the prior checkpoint.
 
 Cumulative cache metrics read their shared WPS option once, merge the request
 counters, and write one `INSERT ... ON DUPLICATE KEY UPDATE` through
@@ -177,38 +307,58 @@ requests do not access this option; the existing reset and report formats remain
 
 ## Static cache hits
 
-PHP-served hits emit the cached status, headers and body, then complete the
-response with FastCGI or LiteSpeed's finish API before shutdown maintenance.
-Other SAPIs flush output; they cannot guarantee detachment from the connection.
-Shutdown persists one exact rule-hit increment and repairs the direct index.
-Index records compare their generated contents while ignoring the created
-timestamp, so matching files remain unchanged. Missing, changed or invalid
-records are published; comparisons read data without executing the index file.
-Cache stores still publish the index during generation.
+The Cache module loads the active page and WP_Query runtimes on ordinary requests.
+The object and database drop-ins load independently. Administrative and
+maintenance actions load support classes through PHP's normal OPcache handling.
+
+The static cache captures generated HTML after PageSpeed and Minify in the shared
+buffer. A PHP hit serves the stored status, headers and body through the buffer
+with its HTML stages disabled. FastCGI and LiteSpeed finish the response before
+shutdown maintenance. Other SAPIs flush output. Shutdown records the hit and
+repairs a missing or changed direct index.
+
+The standalone reader reads protected index files as Storage data and falls back to
+WordPress for missing, expired or invalid entries. Index entries share the page
+snapshot's expiry and filesystem age. Storage publishes each index entry under
+the same lock as its target and verifies that the target exists. URL and rule
+purges clear the direct variants for the affected paths. Scheduled age cleanup
+removes old snapshots and indexes, and PHP misses remove expired or orphaned
+references after checking for a concurrent replacement. The upgrade refreshes
+installed readers and clears their obsolete index files.
 
 ## Minification
 
 The Minify module processes HTML after PageSpeed in the shared HTML output buffer.
-HTML and configured inline minification run in that callback. Eligible external
-CSS/JS tags use ready generated files from `WPOPT_STORAGE/minify/{css,js}` with
-the existing URL-derived filenames. Missing files enqueue one
-`wpopt_minify_asset_build($original_url, $type)` single event for ten seconds later;
-the response retains the original asset URL. This stage does not read or minify
-asset contents or write generated files.
+HTML and configured inline minification run in that callback. External CSS/JS
+with subresource integrity uses its original URL and integrity attribute.
+Other eligible tags use ready files from `WPOPT_STORAGE/minify/{css,js}`.
+The optional combine settings group adjacent compatible stylesheets or classic
+scripts with the same media or execution strategy. Bundles use ordered source
+lists for their filenames and retain the first tag's attributes.
+
+Missing outputs enqueue one `wpopt_minify_asset_build($source, $type)` event for
+ten seconds later when every source maps to a readable local file of the expected
+type. The source is a URL for a single asset or an ordered URL
+list for a bundle. The response retains the original tags while work is
+pending. The HTML stage uses file metadata and leaves source reads and writes
+to Cron.
 
 WordPress Cron invokes the module's worker, which checks current settings and
 asset exclusions and resolves the source through `FrontendAssets::local()`. Only
 local files with the matching CSS/JS extension are accepted. The worker obtains
 a nonblocking per-output file lock, rechecks for ready output, then reads and
-minifies the source. CSS retains its original directory for relative URL rewriting.
-It writes a temporary file beside the output and renames it into place, so HTML
+minifies each source in order. CSS resolves relative `url()` references and
+quoted imports against each source URL. Imports, CSS namespace and charset
+directives, and scripts with file-specific behavior such as strict directives
+qualify for individual processing. The worker writes a temporary file beside
+the output and renames it into place, so HTML
 processing can see only complete assets. Lock files remain until cache cleanup;
 OS locks are released when the worker exits, including on failure.
 
 Duplicate workers reuse ready output or return when another worker holds the
 lock. Scheduling, source and publication failures emit
-`wpopt_minify_asset_failed($original_url, $type, $message)`. A later processed
-request can enqueue a retry if the output is still missing. Cleanup cancels
+`wpopt_minify_asset_failed($original_url, $type, $message)`. Worker failures
+back off for one hour for both single assets and bundles. Cleanup cancels
 pending asset events and purges the minification cache. WordPress Cron must run
 for generated files to become available. Cached HTML retaining original URLs
 continues to use them until that HTML is processed again.
@@ -219,6 +369,23 @@ Script timing prepares allowlists and exclusions when its configuration is
 constructed. Each head/footer plan calculates manual exclusions once per active
 script and reuses them for delay and defer decisions. The footer rebuilds the
 active dependency graph and recalculates exclusions from current script sources.
+When delay starts, independent external scripts preload together with matching
+fetch attributes. Execution remains in document order and respects dependencies,
+inline blocks and load failures.
+
+## Cloudflare purges
+
+Local cache clears and the Cloudflare settings action queue one pending WordPress
+Cron purge per site. The worker reads the current settings and makes the edge
+request. A failed tag purge uses the configured global fallback in the same
+worker. The settings action confirms queueing. The connection test checks the API
+directly.
+
+## Log searches
+
+Activity Log and WP Mail apply search terms as prepared SQL substring filters.
+List views count matching rows and fetch only the requested page. Exports
+retrieve matching rows through the same SQL filters.
 
 ## Request rules and database summaries
 
@@ -241,6 +408,11 @@ integer zeros.
 
 ## Frontend diagnostics
 
+Signed Page Test warmup and active requests use the ordinary page identity
+for Used CSS, script timing and LCP. The frontend eligibility check ignores
+the verified test arguments and still applies the ordinary request rules,
+including the exclusion for any other query arguments.
+
 `FrontendAssets::diagnostic()` emits the live diagnostic action for every call.
 It stores only changed details, sampling at most once per minute per feature.
 The sampled record includes its page and time and expires after one day;
@@ -250,16 +422,18 @@ contracts.
 
 ## LCP fingerprints and content invalidation
 
-`FrontendAssets::version()` resolves local candidates to canonical files and
-memoizes each fingerprint by path, size, modification/change times, inode and
-frontend revision. Files up to 1 MiB use SHA-256 digests cached through the
-WordPress object cache for one hour. Larger files use metadata fingerprints and
-are not read for hashing. Image/srcset/background references to the same file
-reuse its fingerprint. Metadata or explicit revision changes invalidate the
-memoized result; failed hashes are retried on a later call.
+LCP stores discovery results by page, exclusions and revision in a WordPress
+transient. For matching markup it loads the learned candidates and validates
+source signatures from file metadata. Each local stylesheet below 1 MiB has a
+separate cache of extracted background URLs, shared across pages for the same
+file signature and revision. Transients also work with WordPress's default
+database-backed storage. Deployments that preserve file size, timestamps and
+identity can invalidate the frontend revision explicitly.
 
 Ordinary post saves use the cache module's existing targeted content purges.
 LCP markup and Used CSS token fingerprints select the result for the rendered
-content. Saves of shared blocks, templates, global styles and navigation update
-the global frontend revision and notify global cache subscribers. Attachment,
-term, theme, upgrade and watched settings changes retain global invalidation.
+content. Shared content, attachment, term, theme and upgrade events notify
+the HTML cache. They update the global frontend revision when PageSpeed has
+Used CSS or LCP learning enabled. Completed attachment deletions use WordPress's
+post deletion event. Watched settings changes update the revision and notify
+the HTML cache.

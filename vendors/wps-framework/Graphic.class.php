@@ -85,6 +85,15 @@ class Graphic
             $section = array_shift($field_args);
         }
 
+        // A collection of groups has no surface of its own.
+        if (!$section) {
+            foreach ($field_args as $field) {
+                if (is_array($field) && isset($field[0])) {
+                    return self::generate_fields($field_args, $infos, $args, false);
+                }
+            }
+        }
+
         $group_args = $args;
         $group_args['wrap_loose_fields'] = false;
         $fields = self::generate_fields($field_args, $infos, $group_args, false);
@@ -237,40 +246,43 @@ class Graphic
                 $args['classes'][] = 'wps';
                 $args['classes'][] = "wps-{$args['type']}";
 
-                $input_type = $args['type'] === 'range' ? 'range' : $args['type'];
-
-                if ($args['type'] === 'range') {
-                    $show_range_value = empty($args['props']['data-wps-hide-range-value']);
-                    unset($args['props']['data-wps-hide-range-value']);
-                    $args['props']['min'] = $args['props']['min'] ?? '1';
-                    $args['props']['max'] = $args['props']['max'] ?? '10';
-                    $args['props']['step'] = $args['props']['step'] ?? '1';
-                    if ($show_range_value) {
-                        $args['props']['oninput'] = trim(($args['props']['oninput'] ?? '') . " this.closest('.wps-range-field').querySelector('.wps-range-value').textContent=this.value;");
-                    }
-                    $o_inner .= "<div class='wps-range-field'>";
-                }
-
-                $o_inner .= self::buildField(
-                    "input",
-                    array_merge(
-                        [
-                            'class'        => self::parse_classes($args['classes']),
-                            'autocomplete' => 'off',
-                            'type'         => $input_type,
-                            'name'         => $args['input_name'],
-                            'id'           => $args['id'],
-                            'placeholder'  => $args['placeholder'],
-                            'spellcheck'   => 'false',
-                            'value'        => esc_attr((string)$args['value']),
-                        ],
-                        $args['props']
-                    )
+                $input_props = array_merge(
+                    [
+                        'class'        => self::parse_classes($args['classes']),
+                        'autocomplete' => 'off',
+                        'type'         => $args['type'],
+                        'name'         => $args['input_name'],
+                        'id'           => $args['id'],
+                        'placeholder'  => $args['placeholder'],
+                        'spellcheck'   => 'false',
+                        'value'        => esc_attr((string)$args['value']),
+                    ],
+                    $args['props']
                 );
 
                 if ($args['type'] === 'range') {
+                    $show_range_value = empty($input_props['data-wps-hide-range-value']);
+                    $range_suffix = esc_attr((string)($input_props['data-wps-range-value-suffix'] ?? ''));
+                    unset($input_props['data-wps-hide-range-value'], $input_props['data-wps-range-value-suffix']);
+                    $input_props['min'] = $input_props['min'] ?? '1';
+                    $input_props['max'] = $input_props['max'] ?? '10';
+                    $input_props['step'] = $input_props['step'] ?? '1';
+                    foreach (['min', 'max', 'step', 'value'] as $attribute) {
+                        $number = (string)$input_props[$attribute];
+                        // Keep zero when buildField strips empty properties.
+                        $input_props[$attribute] = $number === '0' ? '0.0' : $number;
+                    }
+                    $decrease = esc_attr(__('Decrease value', 'wps'));
+                    $o_inner .= "<div class='wps-range-field'><button class='wps-range-step' type='button' data-wps-range-step='-1' aria-label='{$decrease}'>−</button>";
+                }
+                $o_inner .= self::buildField('input', $input_props);
+
+                if ($args['type'] === 'range') {
+                    $increase = esc_attr(__('Increase value', 'wps'));
+                    $o_inner .= "<button class='wps-range-step' type='button' data-wps-range-step='1' aria-label='{$increase}'>+</button>";
                     if ($show_range_value) {
-                        $o_inner .= "<span class='wps-range-value'>" . esc_html((string)$args['value']) . "</span>";
+                        $range_value = esc_html((string)$args['value']);
+                        $o_inner .= "<span class='wps-range-value' aria-live='polite' data-suffix='{$range_suffix}'>{$range_value}{$range_suffix}</span>";
                     }
                     $o_inner .= "</div>";
                 }
@@ -575,7 +587,14 @@ class Graphic
         }
 
         $class = trim('wps-svg-icon ' . $class);
-        $href = esc_url(UtilEnv::path_to_url(__DIR__) . 'assets/icons/wps-icons.svg#wps-icon-' . $icon);
+        static $sprite_version;
+        $sprite_file = 'assets/icons/wps-icons.svg';
+        $sprite_version = $sprite_version ?? UtilEnv::resolve_asset(__DIR__, $sprite_file, false)['version'];
+        $sprite_url = UtilEnv::path_to_url(__DIR__) . $sprite_file;
+        if ($sprite_version) {
+            $sprite_url = add_query_arg('ver', $sprite_version, $sprite_url);
+        }
+        $href = esc_url($sprite_url . '#wps-icon-' . $icon);
         $aria = $label === '' ? 'aria-hidden="true" focusable="false"' : 'role="img" aria-label="' . esc_attr($label) . '"';
 
         return '<svg class="' . esc_attr($class) . '" ' . $aria . '><use href="' . $href . '"></use></svg>';
@@ -839,6 +858,7 @@ class Graphic
         return ob_get_clean();
     }
 
+    /** Render the shared admin workspace and its optional page metadata. */
     public static function render_admin_app(array $args): void
     {
         $args = array_merge([
@@ -850,6 +870,7 @@ class Graphic
             'breadcrumb'  => '',
             'status'      => '',
             'status_type' => 'is-neutral',
+            'page_meta'   => '',
             'nav'         => [],
             'content'     => '',
             'brand_icon'  => 'zap',
@@ -863,6 +884,7 @@ class Graphic
         $context = sanitize_html_class((string)$args['context']);
         $breadcrumb = $args['breadcrumb'] ?: $title;
         $page_title = (string)($args['page_title'] ?: $breadcrumb);
+        $page_meta = (string)$args['page_meta'];
         $brand_logo = esc_url((string)$args['brand_logo']);
         ?>
         <section class="wps-app wps-admin-app wps-admin-ui <?php echo esc_attr($context ? "wps-app-$context" : ''); ?>">
@@ -916,6 +938,9 @@ class Graphic
                         <b><?php echo esc_html((string)$breadcrumb); ?></b>
                     </div>
                     <h1 class="wps-app-page-title"><?php echo esc_html($page_title); ?></h1>
+                    <?php if ($page_meta !== '') : ?>
+                        <span class="wps-app-page-meta"><?php echo esc_html($page_meta); ?></span>
+                    <?php endif; ?>
                     <?php if (!empty($args['status'])) : ?>
                         <span class="wps-app-status <?php echo esc_attr(sanitize_html_class((string)$args['status_type'])); ?>"><?php echo esc_html((string)$args['status']); ?></span>
                     <?php endif; ?>

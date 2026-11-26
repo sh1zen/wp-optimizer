@@ -9,6 +9,9 @@ namespace WPS\core;
 
 class Storage
 {
+    public const PHP_RECORD_PREFIX = '<?php __halt_compiler();';
+    private const EXPIRY_BATCH_SIZE = 128;
+
     private ?Cache $cache;
 
     private string $storage_name;
@@ -19,17 +22,19 @@ class Storage
 
     private bool $active;
     private bool $persist_zero_expiry;
+    private bool $protect_php_records;
 
     /**
      * to disable autosave set this to false
      */
     private ?bool $autosave_action = null;
 
-    public function __construct($context, $active = true, $use_cache = true, $use_multisite_prefix = true, $persist_zero_expiry = false)
+    public function __construct($context, $active = true, $use_cache = true, $use_multisite_prefix = true, $persist_zero_expiry = false, bool $protect_php_records = false)
     {
         // Storage owns its multisite path, so the inner cache must not prefix it again.
         // Its storage fallback is disabled to avoid recursively creating Storage.
         $this->persist_zero_expiry = (bool)$persist_zero_expiry;
+        $this->protect_php_records = $protect_php_records;
         $this->cache = $use_cache ? new Cache('wps-storage', $active, false, false, $this->persist_zero_expiry) : null;
 
         $this->is_multisite = $use_multisite_prefix && is_multisite();
@@ -73,7 +78,7 @@ class Storage
     }
 
     /** Publish one complete serialized record without exposing in-progress writes. */
-    private function save($data, $key, $context, $force = false): bool
+    private function save($data, $key, $context, $force = false, ?string $required_file = null): bool
     {
         if (!$this->active) {
             return false;
@@ -95,6 +100,9 @@ class Storage
         if (!($cached = serialize($data)) or !Disk::make_path($path)) {
             return false;
         }
+        if ($this->protect_php_records) {
+            $cached = self::PHP_RECORD_PREFIX . $cached;
+        }
 
         // Each writer owns a separate file on the destination filesystem. Opening
         // the final entry with truncation would let competing writers mix records.
@@ -112,11 +120,18 @@ class Storage
                 return false;
             }
 
-            return $this->mutate(static function () use ($target, $temporary, $force): bool {
+            return $this->mutate(static function () use ($target, $temporary, $force, $required_file): bool {
                 // Check and publication must be ordered with other writers and purges.
                 clearstatcache(true, $target);
                 if (!$force && file_exists($target)) {
                     return false;
+                }
+                if ($required_file !== null) {
+                    clearstatcache(true, $required_file);
+                    $modified = is_file($required_file) ? @filemtime($required_file) : false;
+                    if ($modified === false || !@touch($temporary, $modified)) {
+                        return false;
+                    }
                 }
 
                 return @rename($temporary, $target);
@@ -165,11 +180,75 @@ class Storage
         return WP_CONTENT_DIR . "/$this->storage_name/$context/$key";
     }
 
+    /** Walk storage without the publication lock and recheck age before each deletion. */
     public function delete_old($context = 'default', $lifetime = 0, $blog_id = 0): int
     {
         $path = $this->get_path($context, '', $blog_id);
-        return $this->mutate(static function () use ($path, $lifetime): int {
-            return Disk::delete($path, $lifetime);
+        if (!$lifetime || is_file($path)) {
+            return $this->mutate(static function () use ($path, $lifetime): int {
+                return Disk::delete($path, $lifetime);
+            });
+        }
+
+        $cutoff = time() - $lifetime;
+        $deleted = 0;
+        $batch = array();
+        foreach ($this->expired_files($path, $cutoff) as $file) {
+            $batch[] = $file;
+            if (count($batch) === self::EXPIRY_BATCH_SIZE) {
+                $deleted += $this->delete_expired_files($batch, $cutoff);
+                $batch = array();
+            }
+        }
+
+        return $deleted + ($batch ? $this->delete_expired_files($batch, $cutoff) : 0);
+    }
+
+    /** Enumerate file candidates without following directory symlinks. */
+    private function expired_files(string $path, int $cutoff): \Generator
+    {
+        $directory = @opendir($path);
+        if (!$directory) {
+            return;
+        }
+
+        UtilEnv::rise_time_limit(0);
+        try {
+            while (($name = readdir($directory)) !== false) {
+                if ($name === '.' || $name === '..') {
+                    continue;
+                }
+
+                $file = $path . '/' . $name;
+                clearstatcache(true, $file);
+                if (is_dir($file) && !is_link($file)) {
+                    yield from $this->expired_files($file, $cutoff);
+                }
+                else {
+                    $modified = @filemtime($file);
+                    if ($modified !== false && $modified < $cutoff) {
+                        yield $file;
+                    }
+                }
+            }
+        } finally {
+            closedir($directory);
+        }
+    }
+
+    /** A publication or group detachment may have changed these paths during the scan. */
+    private function delete_expired_files(array $files, int $cutoff): int
+    {
+        return $this->mutate(static function () use ($files, $cutoff): int {
+            $deleted = 0;
+            foreach ($files as $file) {
+                clearstatcache(true, $file);
+                $modified = @filemtime($file);
+                if ($modified !== false && $modified < $cutoff && @unlink($file)) {
+                    $deleted++;
+                }
+            }
+            return $deleted;
         });
     }
 
@@ -259,7 +338,7 @@ class Storage
         return $this->load($key, $context, true, $blog_id, $expires_at);
     }
 
-    public function load($key, $context = 'default', $cache = false, $blog_id = 0, &$expires_at = null)
+    public function load($key, $context = 'default', $cache = false, $blog_id = 0, &$expires_at = null, ?callable $validate = null)
     {
         $context = $this->filter_context($context, $blog_id);
 
@@ -274,13 +353,19 @@ class Storage
             return false;
         }
 
-        $data = @unserialize($contents);
+        $record = $contents;
+        if ($this->protect_php_records) {
+            $prefix_length = strlen(self::PHP_RECORD_PREFIX);
+            $record = strncmp($contents, self::PHP_RECORD_PREFIX, $prefix_length) === 0 ? substr($contents, $prefix_length) : '';
+        }
+        $data = @unserialize($record);
 
-        if (empty($data) or ($data['expire'] and $data['expire'] < time())) {
-            $this->mutate(static function () use ($path, $contents): void {
+        $expired = !is_array($data) || !array_key_exists('data', $data) || (!empty($data['expire']) && $data['expire'] < time());
+        if ($expired || ($validate !== null && !$validate($data['data']))) {
+            $this->mutate(static function () use ($path, $contents, $expired, $validate, $data): void {
                 // Decoding can outlive this version. Compare and unlink under the
                 // publication lock so a stale snapshot cannot remove its replacement.
-                if (@file_get_contents($path) === $contents) {
+                if (@file_get_contents($path) === $contents && ($expired || !$validate($data['data']))) {
                     @unlink($path);
                 }
             });
@@ -292,10 +377,11 @@ class Storage
         $data['write'] = false;
 
         if ($cache and $this->cache) {
-            $this->mutate(function () use ($path, $contents, $key, $data, $context): void {
+            $this->mutate(function () use ($path, $contents, $key, $data, $context, $validate): void {
                 // A decoded snapshot remains a valid response to its in-flight read,
                 // but must not populate memory after a replacement or purge.
-                if (@file_get_contents($path) !== $contents || ($data['expire'] && $data['expire'] < time())) {
+                if (@file_get_contents($path) !== $contents || (!empty($data['expire']) && $data['expire'] < time())
+                    || ($validate !== null && !$validate($data['data']))) {
                     return;
                 }
                 $remaining_lifetime = !empty($data['expire']) ? max(1, (int)$data['expire'] - time()) : 0;
@@ -306,7 +392,7 @@ class Storage
         return $data['data'];
     }
 
-    public function set($data, $key = 'main', $context = 'default', $expire = false, $force = false, $blog_id = 0): bool
+    public function set($data, $key = 'main', $context = 'default', $expire = false, $force = false, $blog_id = 0, ?string $required_file = null): bool
     {
         if (empty($key)) {
             return false;
@@ -324,6 +410,11 @@ class Storage
             'force'  => $force,
             'write'  => $persist
         );
+
+        // References share the target's publication lock and age cutoff.
+        if ($required_file !== null) {
+            return $persist && $this->save($args, $key, $context, $force, $required_file);
+        }
 
         $cached = true;
         if ($this->cache) {

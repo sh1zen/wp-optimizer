@@ -5,9 +5,8 @@
  * @license   http://www.gnu.org/licenses/gpl.html GNU/GPL
  */
 
-use WPS\core\Cache;
 use WPOptimizer\core\Compatibility;
-use WPOptimizer\modules\supporters\StaticCacheRules;
+use WPOptimizer\modules\supporters\DBCacheStorage;
 
 if (!defined('ABSPATH')) {
     return;
@@ -36,6 +35,8 @@ if (function_exists('did_action') && did_action('plugins_loaded')) {
     $WPOPT_BOOTSTRAP_EARLY = false;
 }
 
+require_once __DIR__ . '/dbcache_storage.class.php';
+
 $GLOBALS['wpdb'] = new WPOPT_DB(DB_USER, DB_PASSWORD, DB_NAME, DB_HOST);
 
 /**
@@ -45,12 +46,10 @@ $GLOBALS['wpdb'] = new WPOPT_DB(DB_USER, DB_PASSWORD, DB_NAME, DB_HOST);
 
 class WPOPT_DB extends wpdb
 {
-    private bool $updating_cache_index = false;
+    private const PROJECTED_READ_MAX_ROWS = 32;
 
-    private static function get_cache_group(): string
-    {
-        return 'cache/db';
-    }
+    private $cacheable_read = null;
+    private bool $projected_read = false;
 
     private function cache_config(): array
     {
@@ -118,7 +117,7 @@ class WPOPT_DB extends wpdb
         return isset($wpopt->storage) && $wpopt->storage;
     }
 
-    private function cache_disabled($query): bool
+    private function cache_disabled(string $query, array $tables): bool
     {
         // No query => no cache
         if (!$query) {
@@ -154,7 +153,7 @@ class WPOPT_DB extends wpdb
             || $this->query_uses_woocommerce_session_storage((string)$query)
             || $this->request_has_no_cache_cookie()
             || $this->user_agent_is_excluded()
-            || !$this->query_matches_selected_tables((string)$query)
+            || !$this->query_matches_selected_tables($tables)
         ) {
             return true;
         }
@@ -213,16 +212,6 @@ class WPOPT_DB extends wpdb
         return strpos($query, 'woocommerce_sessions') !== false || strpos($query, '_wc_session_') !== false;
     }
 
-    private function generate_key($query, ...$args): string
-    {
-        if ($this->cache_config_enabled('cache_query_args', false)) {
-            $args[] = $this->get_normalized_query_string();
-        }
-
-        // preg_replace prevents different keys when query contains LIKE %% passed to $wpdb->prepare(...)
-        return Cache::generate_key(preg_replace("#{[^}]+}#", "", $query ?: ''), $args);
-    }
-
     private function request_has_no_cache_cookie(): bool
     {
         if (!$this->cache_config_enabled('no_cache_cookies_enabled', false)) {
@@ -274,7 +263,7 @@ class WPOPT_DB extends wpdb
         return false;
     }
 
-    private function query_matches_selected_tables(string $query): bool
+    private function query_matches_selected_tables(array $query_tables): bool
     {
         $config = $this->cache_config();
 
@@ -289,8 +278,6 @@ class WPOPT_DB extends wpdb
         }
 
         $selected = array_values(array_unique(array_map('strtolower', array_map('strval', $tables))));
-        $query_tables = $this->extract_query_tables($query);
-
         if (empty($query_tables)) {
             return false;
         }
@@ -307,7 +294,7 @@ class WPOPT_DB extends wpdb
         }
 
         $tables = array();
-        $pattern = '/\b(?:from|join|update|into|replace\s+into|delete\s+from)\s+((?:`[^`]+`|[a-zA-Z0-9_$]+)(?:\.(?:`[^`]+`|[a-zA-Z0-9_$]+))?)/i';
+        $pattern = '/\b(?:from|join|straight_join|update|into)\s+((?:`[^`]+`|[a-zA-Z0-9_$]+)(?:\.(?:`[^`]+`|[a-zA-Z0-9_$]+))?)/i';
 
         if (preg_match_all($pattern, $query, $matches)) {
             foreach ($matches[1] as $table) {
@@ -331,11 +318,27 @@ class WPOPT_DB extends wpdb
         }
 
         $identifier = '((?:`[^`]+`|[a-zA-Z0-9_$]+)(?:\.(?:`[^`]+`|[a-zA-Z0-9_$]+))?)';
+        $delete_start = '^\s*delete\s+(?:(?:low_priority|quick|ignore)\s+)*';
+        $target = '(?:' . $identifier . ')(?:\.\*)?';
+        $targets = $target . '(?:\s*,\s*' . $target . ')*';
+        if (preg_match('/' . $delete_start . '(?:' . $targets . '\s+from|from\s+' . $targets . '\s+using)\s+(.+)$/is', $query, $matches)) {
+            // In a joined DELETE the targets can be aliases. Invalidate the referenced physical tables.
+            $references = end($matches);
+            $tables = $this->extract_query_tables('FROM ' . $references);
+            $table_references = preg_split('/\bwhere\b/i', $references, 2)[0];
+            if (preg_match_all('/(?:^|,|\b(?:straight_join|join)\b)\s*\(*\s*' . $identifier . '/i', $table_references, $matches)) {
+                foreach ($matches[1] as $table) {
+                    $tables[] = $this->normalize_sql_table_identifier($table);
+                }
+            }
+            return array_values(array_unique($tables));
+        }
+
         $patterns = array(
             '/\binsert\s+(?:low_priority\s+|delayed\s+|high_priority\s+|ignore\s+)*into\s+' . $identifier . '/i',
             '/\breplace\s+(?:low_priority\s+|delayed\s+)?(?:into\s+)?' . $identifier . '/i',
             '/\bupdate\s+(?:low_priority\s+|ignore\s+)*' . $identifier . '/i',
-            '/\bdelete\s+from\s+' . $identifier . '/i',
+            '/' . $delete_start . 'from\s+' . $identifier . '/i',
             '/\btruncate\s+(?:table\s+)?' . $identifier . '/i',
             '/\balter\s+table\s+' . $identifier . '/i',
             '/\bdrop\s+table\s+(?:if\s+exists\s+)?' . $identifier . '/i',
@@ -391,24 +394,6 @@ class WPOPT_DB extends wpdb
         return stripos($value, $pattern) !== false;
     }
 
-    private function get_current_request_path(): string
-    {
-        $path = parse_url((string)($_SERVER['REQUEST_URI'] ?? '/'), PHP_URL_PATH);
-        $path = rawurldecode((string)($path ?: '/'));
-        $path = preg_replace('#/+#', '/', $path);
-
-        if (function_exists('home_url')) {
-            $site_path = parse_url(home_url('/'), PHP_URL_PATH);
-            $site_path = '/' . trim((string)$site_path, '/');
-
-            if ($site_path !== '/' && (stripos($path, $site_path . '/') === 0 || strcasecmp($path, $site_path) === 0)) {
-                $path = substr($path, strlen($site_path));
-            }
-        }
-
-        return trim((string)$path, '/');
-    }
-
     private function get_normalized_query_string(): string
     {
         if (empty($_GET) || !is_array($_GET)) {
@@ -421,102 +406,119 @@ class WPOPT_DB extends wpdb
         return http_build_query($args, '', '&', PHP_QUERY_RFC3986);
     }
 
-    private function cache_index_ready(): bool
+    private function purge_cached_tables(string $query): void
     {
-        if (!function_exists('sanitize_key')) {
+        if (!$this->cache_config_enabled('auto_purge_content', true) || !$this->cache_ready()
+            || (function_exists('wpopt_cache_auto_purge_is_suspended') && wpopt_cache_auto_purge_is_suspended('wp_db'))) {
+            return;
+        }
+
+        $tables = $this->extract_mutated_query_tables($query);
+        if ($tables) {
+            DBCacheStorage::invalidate($tables);
+        }
+    }
+
+    /** Limit caching to native SELECTs issued by wpdb read accessors. */
+    private function read_with_cache($query, callable $read, bool $projected = false)
+    {
+        $previous_query = $this->cacheable_read;
+        $previous_projection = $this->projected_read;
+        $this->cacheable_read = $query;
+        $this->projected_read = $projected;
+        try {
+            return $read();
+        } finally {
+            $this->cacheable_read = $previous_query;
+            $this->projected_read = $previous_projection;
+        }
+    }
+
+    /** SQL modified by another query filter must execute through wpdb. */
+    private function can_cache_read(string $query): bool
+    {
+        global $wp_filter;
+
+        if (!preg_match('/^\s*SELECT\s/i', $query)
+            || preg_match('/\b(?:SQL_CALC_FOUND_ROWS\b|FOUND_ROWS\s*\(|INTO\s+(?:OUTFILE\b|DUMPFILE\b|@)|FOR\s+(?:UPDATE|SHARE)\b|LOCK\s+IN\s+SHARE\s+MODE\b)/i', $query)) {
             return false;
         }
 
-        if (!class_exists(StaticCacheRules::class)) {
-            $rules_file = defined('WPOPT_SUPPORTERS')
-                ? WPOPT_SUPPORTERS . 'cache/staticcache_rules.class.php'
-                : __DIR__ . '/staticcache_rules.class.php';
-
-            if (is_file($rules_file)) {
-                require_once $rules_file;
+        foreach (($wp_filter['query']->callbacks ?? array()) as $callbacks) {
+            foreach ($callbacks as $callback) {
+                if ($callback['function'] !== array($this, 'remove_placeholder_escape')) {
+                    return false;
+                }
             }
         }
 
-        return class_exists(StaticCacheRules::class);
-    }
-
-    private function record_cache_entry(string $key, string $query): void
-    {
-        if ($this->updating_cache_index || !$this->cache_index_ready()) {
-            return;
-        }
-
-        $tables = $this->extract_query_tables($query);
-        if (empty($tables)) {
-            return;
-        }
-
-        $this->updating_cache_index = true;
-
-        try {
-            StaticCacheRules::record_write(
-                '',
-                $key,
-                $this->get_current_request_path(),
-                0,
-                'wp_db',
-                array('tables' => $tables)
-            );
-        } finally {
-            $this->updating_cache_index = false;
-        }
-    }
-
-    private function purge_cached_tables(array $tables): void
-    {
-        if (
-            $this->updating_cache_index
-            || empty($tables)
-            || !$this->cache_config_enabled('auto_purge_content', true)
-            || !$this->cache_ready()
-            || !$this->cache_index_ready()
-        ) {
-            return;
-        }
-
-        if (function_exists('wpopt_cache_auto_purge_is_suspended') && wpopt_cache_auto_purge_is_suspended('wp_db')) {
-            return;
-        }
-
-        $this->updating_cache_index = true;
-
-        try {
-            StaticCacheRules::clear_by_dependencies(
-                array('tables' => $tables),
-                self::get_cache_group(),
-                'wp_db'
-            );
-        } finally {
-            $this->updating_cache_index = false;
-        }
-    }
-
-    private function maybe_store_cache_result($wpopt, string $key, string $query, $result): void
-    {
-        $elapsed = $this->timer_stop();
-        $lifetime = $this->cache_lifetime();
-
-        if ($lifetime > 0 && $elapsed > $this->cache_store_threshold()) {
-            $wpopt->storage->set($result, $key, self::get_cache_group(), $lifetime);
-            $this->record_cache_entry($key, $query);
-        }
+        return true;
     }
 
     public function query($query)
     {
-        $mutated_tables = $this->updating_cache_index
-            ? array()
-            : $this->extract_mutated_query_tables((string)$query);
+        $cacheable = $this->ready && is_string($query) && $query === $this->cacheable_read;
+        $this->cacheable_read = null;
+        if ($cacheable && $this->can_cache_read($query)) {
+            $sql = $this->remove_placeholder_escape($query);
+            $tables = $this->extract_query_tables($sql);
+            if (!$this->cache_disabled($sql, $tables)) {
+                return $this->query_with_cache($query, $sql, $tables, $this->projected_read);
+            }
+        }
 
         $result = parent::query($query);
+        if ($result !== false && !preg_match('/^\s*SELECT\s/i', (string)$this->last_query)) {
+            $this->purge_cached_tables((string)$this->last_query);
+        }
 
-        if ($result !== false && !empty($mutated_tables)) {
-            $this->purge_cached_tables($mutated_tables);
+        return $result;
+    }
+
+    /** Restore a successful native SELECT snapshot before wpdb projects the requested result. */
+    private function query_with_cache(string $query, string $sql, array $tables, bool $projected)
+    {
+        $request_args = $this->cache_config_enabled('cache_query_args', false) ? $this->get_normalized_query_string() : '';
+        $key = DBCacheStorage::key($sql, $request_args, $this->cache_config_enabled('auto_purge_content', true) ? $tables : array());
+        $storage = DBCacheStorage::snapshots();
+        $snapshot = $storage->load($key, DBCacheStorage::GROUP, false, 0, $expires_at, static function ($data): bool {
+            return is_array($data['rows'] ?? null) && is_array($data['columns'] ?? null);
+        });
+
+        if (is_array($snapshot)) {
+            $this->flush();
+            $this->check_current_query = true;
+            $this->last_query = $sql;
+            $this->func_call = "\$db->query(\"$sql\")";
+            $this->last_result = $snapshot['rows'];
+            $this->col_info = $snapshot['columns'];
+            $this->num_rows = count($this->last_result);
+
+            if (function_exists('wpopt_record_cache_metric')) {
+                wpopt_record_cache_metric('db', 'hit');
+            }
+
+            return $this->num_rows;
+        }
+
+        if (function_exists('wpopt_record_cache_metric')) {
+            wpopt_record_cache_metric('db', 'miss');
+        }
+
+        $start = microtime(true);
+        $result = parent::query($query);
+        $elapsed = microtime(true) - $start;
+        $lifetime = $this->cache_lifetime();
+
+        if ($result !== false && $this->result instanceof \mysqli_result && $this->last_query === $sql
+            && $lifetime > 0 && $elapsed > $this->cache_store_threshold()
+            && (!$projected || $this->num_rows <= self::PROJECTED_READ_MAX_ROWS)) {
+            $this->load_col_info();
+            // Disk-only Storage serializes before returning and decodes each hit independently.
+            $storage->set(array(
+                'rows'    => $this->last_result,
+                'columns' => $this->col_info ?? array(),
+            ), $key, DBCacheStorage::GROUP, $lifetime);
         }
 
         return $result;
@@ -524,117 +526,29 @@ class WPOPT_DB extends wpdb
 
     public function get_var($query = null, $x = 0, $y = 0)
     {
-        if ($this->cache_disabled($query)) {
+        return $this->read_with_cache($query, function () use ($query, $x, $y) {
             return parent::get_var($query, $x, $y);
-        }
-
-        $key = $this->generate_key($query, $x, $y);
-
-        $wpopt = wps('wpopt');
-        $result = $wpopt->storage->get($key, self::get_cache_group());
-
-        if ($result === false) {
-            if (function_exists('wpopt_record_cache_metric')) {
-                wpopt_record_cache_metric('db', 'miss');
-            }
-
-            $this->timer_start();
-            $result = parent::get_var($query, $x, $y);
-            $this->maybe_store_cache_result($wpopt, $key, (string)$query, $result);
-        }
-        else {
-            if (function_exists('wpopt_record_cache_metric')) {
-                wpopt_record_cache_metric('db', 'hit');
-            }
-        }
-
-        return $result;
+        }, true);
     }
 
     public function get_results($query = null, $output = OBJECT)
     {
-        if ($this->cache_disabled($query)) {
+        return $this->read_with_cache($query, function () use ($query, $output) {
             return parent::get_results($query, $output);
-        }
-
-        $key = $this->generate_key($query);
-
-        $wpopt = wps('wpopt');
-        $result = $wpopt->storage->get($key, self::get_cache_group());
-
-        if ($result === false) {
-            if (function_exists('wpopt_record_cache_metric')) {
-                wpopt_record_cache_metric('db', 'miss');
-            }
-
-            $this->timer_start();
-            $result = parent::get_results($query, $output);
-            $this->maybe_store_cache_result($wpopt, $key, (string)$query, $result);
-        }
-        else {
-            if (function_exists('wpopt_record_cache_metric')) {
-                wpopt_record_cache_metric('db', 'hit');
-            }
-        }
-
-        return $result;
+        });
     }
 
     public function get_col($query = null, $x = 0)
     {
-        if ($this->cache_disabled($query)) {
+        return $this->read_with_cache($query, function () use ($query, $x) {
             return parent::get_col($query, $x);
-        }
-
-        $key = $this->generate_key($query, $x);
-
-        $wpopt = wps('wpopt');
-        $result = $wpopt->storage->get($key, self::get_cache_group());
-
-        if ($result === false) {
-            if (function_exists('wpopt_record_cache_metric')) {
-                wpopt_record_cache_metric('db', 'miss');
-            }
-
-            $this->timer_start();
-            $result = parent::get_col($query, $x);
-            $this->maybe_store_cache_result($wpopt, $key, (string)$query, $result);
-        }
-        else {
-            if (function_exists('wpopt_record_cache_metric')) {
-                wpopt_record_cache_metric('db', 'hit');
-            }
-        }
-
-        return $result;
+        });
     }
 
     public function get_row($query = null, $output = OBJECT, $y = 0)
     {
-        if ($this->cache_disabled($query)) {
+        return $this->read_with_cache($query, function () use ($query, $output, $y) {
             return parent::get_row($query, $output, $y);
-        }
-
-        $key = $this->generate_key($query, $y);
-
-        $wpopt = wps('wpopt');
-        $result = $wpopt->storage->get($key, self::get_cache_group());
-
-        if ($result === false) {
-            if (function_exists('wpopt_record_cache_metric')) {
-                wpopt_record_cache_metric('db', 'miss');
-            }
-
-            $this->timer_start();
-            $result = parent::get_row($query, $output, $y);
-            $this->maybe_store_cache_result($wpopt, $key, (string)$query, $result);
-        }
-        else {
-            if (function_exists('wpopt_record_cache_metric')) {
-                wpopt_record_cache_metric('db', 'hit');
-            }
-        }
-
-        return $result;
+        }, true);
     }
 }

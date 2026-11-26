@@ -13,7 +13,7 @@ Core optimization features run on your own server without a required external op
 - **HTML, CSS and JavaScript minification:** reduce page and local asset size, with optional CSS and JavaScript combination.
 - **Used CSS:** generate reduced stylesheets per page in the background, keeping original stylesheets available until ready or if processing fails.
 - **Object and query caching:** optionally use Redis or Memcached for object caching, or cache selected WordPress and database query results.
-- **Cloudflare integration:** optionally purge Cloudflare cache alongside local cache using your API token and Zone ID.
+- **Cloudflare integration:** optionally queue edge-cache purges in WordPress Cron alongside local cache clears, using your API token and Zone ID.
 
 ## Image optimization, WebP and Core Web Vitals
 
@@ -30,11 +30,23 @@ These features can improve loading speed and Core Web Vitals. Results depend on 
 
 Clean revisions, transients, spam and orphaned metadata; optimize tables; inspect autoloaded options; and create or restore SQL backups. Optional media metadata optimization moves attachment metadata to dedicated storage and restores it when disabled.
 
+SQL restores replace the tables included in the selected backup. If a database
+statement fails, the restore stops and reports an error. Changes already applied
+by MySQL can remain in effect. The backup tool uses `mysqldump` when it can run the
+configured executable or find one on the server, with a PHP export as a fallback.
+
 Manage WordPress cron events, control updates and restore configuration backups from the dashboard. Individual modules can also be reset independently.
 
 ## Performance diagnostics
 
-**Page Test** compares a baseline request with WP Optimizer bypassed against your current warmed configuration. It reports response time, Time to First Byte (TTFB), peak memory and response size, with diagnostics for slow queries and expensive callbacks.
+The **Dashboard** shows optimization health, enabled modules, scheduler state,
+persistent cache and tracking. Use the module shortcuts for configuration and
+the sidebar for support, translation, source code and review links. The schedule
+and system status blocks show their values directly on the dashboard.
+
+**Page Test** compares a baseline request with WP Optimizer bypassed against your current warmed configuration. On eligible pages, the signed warmup and active phases use the same page identity as an ordinary visit for Used CSS, script timing and LCP. The report includes response time, Time to First Byte (TTFB), peak memory, response size, slow queries and expensive callbacks.
+
+The Minify module can combine adjacent compatible local stylesheets and classic scripts. Grouped assets use the first tag's attributes, including its WordPress-generated ID when present. Assets with subresource integrity retain their original tags.
 
 **Performance Monitor** helps identify slow plugins, theme code, database queries and requests through configurable sampling.
 
@@ -52,8 +64,17 @@ Create a database backup before database cleanup or media metadata migration. Wh
 
 - WordPress 5.0 or newer and PHP 7.4 or newer.
 - Imagick or GD for local image optimization; available formats depend on your server's image library.
-- A working WordPress Cron setup for background image processing, Used CSS and local CSS/JavaScript minification.
+- A working WordPress Cron setup for background image processing, Used CSS, local CSS/JavaScript minification and Cloudflare purges. Recurring optimization uses a lock in the writable WordPress content directory.
 - Redis or Memcached and its compatible PHP extension only if you enable that object-cache backend.
+
+Active library optimization and orphan scans resume from saved progress after
+an interruption when WordPress Cron runs again. Folder optimization through
+the public PHP API also resumes from its saved position when it queues a
+continuation.
+
+## WordPress AI
+
+In **WP Optimizer → WP Customizer → Miscellanea**, enable **Disable WordPress AI features** to stop prompts, embeddings and AI provider discovery through WordPress's built-in AI API. The option is off by default and applies from WordPress 7.0. Connectors such as Akismet remain available.
 
 ## Compatibility
 
@@ -62,6 +83,12 @@ WP Optimizer supports WordPress Multisite and includes safeguards for WooCommerc
 Apache and LiteSpeed Enterprise use managed `.htaccess` rules. Nginx requires the generated `nginx.conf` file to be included in the site's server configuration. On OpenLiteSpeed, enable **Auto Load from .htaccess**, configure compression and response headers in WebAdmin, and restart the server after rewrite changes.
 
 On Multisite, only network administrators can manage the shared object-cache and database-cache drop-ins; individual sites retain their own performance settings.
+
+Each shared drop-in must be absent or already managed by WP Optimizer before that
+cache layer can be enabled. Installation requires local write access to the
+WordPress content directory and hard-link support when creating a drop-in. The
+database cache uses the configured lifetime unless `WPOPT_CACHE_DB_LIFETIME` is
+explicitly defined in WordPress configuration.
 
 ## Languages
 

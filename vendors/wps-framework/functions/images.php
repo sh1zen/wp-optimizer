@@ -41,6 +41,11 @@ function wps_get_mainImage($post = null, $size = 'large', $useContent = false): 
 
     $post = wps_get_post($post);
 
+    // File-backed pages have no Media Library attachments or post image cache.
+    if (!empty($post->is_virtual)) {
+        return [0, ''];
+    }
+
     if ($mainImage = wps()->options->get($post->ID, "mainImage-$size", "cache", false)) {
         return $mainImage;
     }
@@ -134,6 +139,17 @@ function wps_attachment_path_to_postid($filepath)
         return $id;
     }
 
+    $sql = $wpdb->prepare(
+        "SELECT post_id FROM $wpdb->postmeta WHERE meta_key = '_wp_attached_file' AND meta_value = %s LIMIT 1",
+        wps_attachment_path_lookup_key($filepath)
+    );
+
+    return $wpdb->get_var($sql) ?: 0;
+}
+
+/** Normalize the matching key used by the attachment path lookup. */
+function wps_attachment_path_lookup_key($filepath): string
+{
     $filepath = str_replace(
         UtilEnv::normalize_path(UtilEnv::wp_upload_dir('basedir')),
         '',
@@ -142,14 +158,5 @@ function wps_attachment_path_to_postid($filepath)
 
     $basename = preg_replace('#(.*)(-\d+x\d+)\.([a-z]{1,5})$#', '$1.$3', $filepath);
 
-    if (str_starts_with($basename, '/')) {
-        $basename = substr($basename, 1);
-    }
-
-    $sql = $wpdb->prepare(
-        "SELECT post_id FROM $wpdb->postmeta WHERE meta_key = '_wp_attached_file' AND meta_value = %s LIMIT 1",
-        $basename
-    );
-
-    return $wpdb->get_var($sql) ?: 0;
+    return str_starts_with($basename, '/') ? substr($basename, 1) : $basename;
 }

@@ -12,7 +12,7 @@ use WPS\core\UtilEnv;
 use WPS\modules\Module;
 
 /**
- * Module for updates handling
+ * Customizes built-in WordPress features.
  */
 class Mod_WP_Customizer extends Module
 {
@@ -77,6 +77,12 @@ class Mod_WP_Customizer extends Module
 
     private function customize(): void
     {
+        if ($this->option('disable.ai') && function_exists('wp_supports_ai')) {
+            add_filter('wp_supports_ai', '__return_false', PHP_INT_MAX);
+            // Core prepares the AI registry for connector credentials even when AI is disabled.
+            remove_action('init', '_wp_connectors_pass_default_keys_to_ai_client', 20);
+        }
+
         if ($this->option('blocks-editor')) {
 
             // theme related things
@@ -467,6 +473,7 @@ class Mod_WP_Customizer extends Module
             ),
             $this->group_setting_fields(
                 $this->setting_field(__('Miscellanea', 'wp-optimizer'), false, 'separator'),
+                $this->setting_field(__('Disable WordPress AI features', 'wp-optimizer'), 'disable.ai', 'checkbox'),
                 $this->setting_field(__('Disable WordPress sitemap', 'wp-optimizer'), "core-sitemap", "checkbox"),
                 $this->setting_field(__('Disable pings', 'wp-optimizer'), "ping", "checkbox"),
                 $this->setting_field(__('Disable Self ping', 'wp-optimizer'), "selfping", "checkbox", ['default_value' => true]),
@@ -503,6 +510,7 @@ class Mod_WP_Customizer extends Module
             'disable.oembed_and_rest' => __('Disable public REST API access and oEmbed discovery/output hooks.', 'wp-optimizer'),
             'disable.post_relational_links' => __('Remove adjacent, parent and index relational link tags from page head.', 'wp-optimizer'),
             'disable.xmlrpc'       => __('Disable XML-RPC endpoint usage and remove related RSD/WLW discovery tags.', 'wp-optimizer'),
+            'disable.ai'           => __('Block requests through the built-in AI client and skip AI provider discovery in WordPress 7.0 or later. Other connectors remain available.', 'wp-optimizer'),
             'core-sitemap'         => __('Disable the native WordPress XML sitemap feature.', 'wp-optimizer'),
             'ping'                 => __('Disable outgoing pingbacks/trackbacks handling.', 'wp-optimizer'),
             'selfping'             => __('Prevent self-pingbacks for internal links on the same site.', 'wp-optimizer'),

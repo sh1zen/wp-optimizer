@@ -13,10 +13,11 @@ class HtmlOutputBuffer
     private array $transformers = array();
 
     private bool $started = false;
+    private bool $serving_cached_html = false;
 
     private int $registration_order = 0;
 
-    public function register(string $id, callable $transformer, int $priority = 10): void
+    public function register(string $id, callable $transformer, int $priority = 10, bool $accept_empty = false): void
     {
         $id = trim($id);
 
@@ -26,9 +27,10 @@ class HtmlOutputBuffer
 
         $order = $this->transformers[$id]['order'] ?? $this->registration_order++;
         $this->transformers[$id] = array(
-            'callback' => $transformer,
-            'priority' => $priority,
-            'order'    => $order,
+            'callback'     => $transformer,
+            'priority'     => $priority,
+            'order'        => $order,
+            'accept_empty' => $accept_empty,
         );
 
         $this->start();
@@ -54,14 +56,21 @@ class HtmlOutputBuffer
         ob_start(array($this, 'process'));
     }
 
+    /** Cached responses already contain the output of the HTML pipeline. */
+    public function serve_cached_html(): void
+    {
+        $this->serving_cached_html = true;
+    }
+
     public function process($buffer): string
     {
         $buffer = is_string($buffer) ? $buffer : (string)$buffer;
 
-        if ($buffer === '' || empty($this->transformers)) {
+        if ($this->serving_cached_html || empty($this->transformers)) {
             return $buffer;
         }
 
+        $empty_input = $buffer === '';
         $transformers = $this->transformers;
 
         uasort($transformers, static function (array $left, array $right): int {
@@ -71,6 +80,9 @@ class HtmlOutputBuffer
         });
 
         foreach ($transformers as $id => $transformer) {
+            if ($empty_input && !$transformer['accept_empty']) {
+                continue;
+            }
             try {
                 $result = ($transformer['callback'])($buffer);
             }

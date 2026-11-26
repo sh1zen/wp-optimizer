@@ -357,16 +357,28 @@ class Mod_Pagespeed extends Module
 
     private function force_font_display_swap_in_css(string $css): string
     {
+        $comment = '/\*[\s\S]*?\*/';
+        $opaque = <<<'REGEX'
+"(?:[^"\\]|\\[\s\S])*+"|'(?:[^'\\]|\\[\s\S])*+'
+REGEX;
+        $opaque = '(?:' . $opaque . '|' . $comment . ')';
+        $spacing = '(?:\s|' . $comment . ')*';
         return preg_replace_callback(
-            '#@font-face\s*\{[^{}]*\}#i',
-            static function ($matches) {
-                $block = $matches[0];
+            '~' . $opaque . '(*SKIP)(*F)|(?<open>@font-face' . $spacing . '\{)(?<body>(?:' . $opaque . '|[^{}"\'/]|/(?!\*))*+)\}~i',
+            static function ($matches) use ($opaque, $spacing) {
+                $body = $matches['body'];
+                $body = preg_replace_callback(
+                    '~' . $opaque . '(*SKIP)(*F)|((?:^|;)' . $spacing . 'font-display' . $spacing . ':' . $spacing . ')[\w-]+~i',
+                    static function ($descriptor) { return $descriptor[1] . 'swap'; },
+                    $body,
+                    -1,
+                    $replaced
+                );
+                if ($replaced) { return $matches['open'] . $body . '}'; }
 
-                if (preg_match('#font-display\s*:#i', $block)) {
-                    return preg_replace('#font-display\s*:\s*[^;}\s]+#i', 'font-display: swap', $block, 1);
-                }
-
-                return preg_replace('#\}\s*$#', 'font-display: swap;}', $block, 1);
+                // A final descriptor may omit its semicolon, including before trailing comments.
+                $separator = preg_match('~' . $opaque . '(*SKIP)(*F)|(?:^|;)' . $spacing . '$~', $body) ? '' : ';';
+                return $matches['open'] . $body . $separator . 'font-display: swap;}';
             },
             $css
         );

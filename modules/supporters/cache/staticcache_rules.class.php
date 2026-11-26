@@ -335,7 +335,8 @@ class StaticCacheRules
             ['dependency_type = %s AND rule_id = %s'],
             [self::BASE_DEPENDENCY_TYPE, $rule_id],
             $cache_group,
-            $namespace
+            $namespace,
+            self::normalize_namespace($namespace) === 'static'
         );
     }
 
@@ -356,11 +357,6 @@ class StaticCacheRules
             $params = array_merge($params, [$dependency_type], $hashes);
         }
 
-        if (self::normalize_namespace($namespace) === 'wp_query') {
-            $where[] = 'dependency_type = %s AND has_dependency_metadata = 0';
-            $params[] = self::BASE_DEPENDENCY_TYPE;
-        }
-
         return self::clear_indexed_entries($where, $params, $cache_group, $namespace);
     }
 
@@ -376,12 +372,16 @@ class StaticCacheRules
 
         $hashes = array_map([self::class, 'hash_lookup_value'], $paths);
 
-        return self::clear_indexed_entries(
+        $deleted = self::clear_indexed_entries(
             ['dependency_type = %s AND request_path_hash IN (' . implode(', ', array_fill(0, count($hashes), '%s')) . ')'],
             array_merge([self::BASE_DEPENDENCY_TYPE], $hashes),
             $cache_group,
             $namespace
         );
+        if (self::normalize_namespace($namespace) === 'static') {
+            StaticCacheDirectAccess::clear_paths($paths);
+        }
+        return $deleted;
     }
 
     private static function normalize_dependency_map(array $map): array
@@ -408,12 +408,7 @@ class StaticCacheRules
 
     private static function cache_entries_table(int $blog_id = 0): string
     {
-        $table = defined('WPOPT_TABLE_CACHE_ENTRIES') ? (string)WPOPT_TABLE_CACHE_ENTRIES : '';
-        if ($table !== '' && $blog_id && $blog_id !== get_current_blog_id()) {
-            global $wpdb;
-            $table = $wpdb->get_blog_prefix($blog_id) . substr($table, strlen($wpdb->prefix));
-        }
-        return $table;
+        return defined('WPOPT_TABLE_CACHE_ENTRIES') ? wpopt_db_table_name('cache_entries', $blog_id) : '';
     }
 
     private static function cache_entries_table_is_ready(int $blog_id = 0): bool
@@ -499,7 +494,7 @@ class StaticCacheRules
         );
     }
 
-    private static function clear_indexed_entries(array $where, array $params, string $cache_group, string $namespace): int
+    private static function clear_indexed_entries(array $where, array $params, string $cache_group, string $namespace, bool $clear_direct = false): int
     {
         if (empty($where) || !self::cache_entries_table_is_ready()) {
             return 0;
@@ -511,8 +506,18 @@ class StaticCacheRules
         $namespace = self::normalize_namespace($namespace);
 
         do {
-            $sql = 'SELECT DISTINCT cache_key FROM ' . self::cache_entries_table() . ' WHERE namespace = %s AND ((' . implode(') OR (', $where) . ')) LIMIT ' . self::ENTRY_BATCH_SIZE;
-            $keys = (array)$wpdb->get_col(self::prepare_sql($sql, array_merge([$namespace], $params)));
+            $columns = $clear_direct ? 'cache_key, request_path' : 'cache_key';
+            $sql = 'SELECT DISTINCT ' . $columns . ' FROM ' . self::cache_entries_table() . ' WHERE namespace = %s AND ((' . implode(') OR (', $where) . ')) LIMIT ' . self::ENTRY_BATCH_SIZE;
+            $sql = self::prepare_sql($sql, array_merge([$namespace], $params));
+            $paths = array();
+            if ($clear_direct) {
+                $rows = (array)$wpdb->get_results($sql, ARRAY_A);
+                $paths = array_column($rows, 'request_path');
+                $keys = array_column($rows, 'cache_key');
+            }
+            else {
+                $keys = (array)$wpdb->get_col($sql);
+            }
             $keys = array_values(array_unique(array_filter(array_map('strval', $keys))));
 
             if (empty($keys)) {
@@ -521,6 +526,9 @@ class StaticCacheRules
 
             foreach ($keys as $cache_key) {
                 $deleted += wps('wpopt')->storage->delete($cache_group, $cache_key);
+            }
+            if ($paths) {
+                StaticCacheDirectAccess::clear_paths($paths);
             }
             self::delete_index_batch($keys, $namespace, self::cache_entries_table());
         } while (count($keys) === self::ENTRY_BATCH_SIZE);
@@ -585,13 +593,13 @@ class StaticCacheRules
         return call_user_func_array([$wpdb, 'prepare'], array_merge([$sql], $params));
     }
 
-    public static function clear_all_entries(string $namespace = 'static'): void
+    public static function clear_all_entries(string $namespace = 'static', int $blog_id = 0): void
     {
-        if (self::cache_entries_table_is_ready()) {
+        if (self::cache_entries_table_is_ready($blog_id)) {
             global $wpdb;
 
             $wpdb->delete(
-                self::cache_entries_table(),
+                self::cache_entries_table($blog_id),
                 ['namespace' => self::normalize_namespace($namespace)],
                 ['%s']
             );

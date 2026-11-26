@@ -12,9 +12,10 @@
             Array.prototype.forEach.call(old.attributes, function (attr) {
                 if (attr.name !== 'type' && attr.name !== 'src' && attr.name.indexOf('data-wps-') !== 0) script.setAttribute(attr.name, attr.value);
             });
+            if (old.nonce) script.nonce = old.nonce;
             script.async = false;
             if (old.dataset.wpsType) script.type = old.dataset.wpsType;
-            var external = old.dataset.wpsSrc, module = script.type === 'module';
+            var external = old.dataset.wpsSrc, module = script.type.toLowerCase() === 'module';
             if (external || module) {
                 script.onload = resolve;
                 script.onerror = function () {
@@ -32,8 +33,23 @@
     function start() {
         if (started) return;
         started = true;
+        var scripts = document.querySelectorAll('script[type="application/x-wps-delayed"]');
+        var handles = Object.create(null);
+        scripts.forEach(function (script) { handles[script.dataset.wpsHandle] = true; });
+        scripts.forEach(function (script) {
+            if (!script.dataset.wpsSrc || (script.dataset.wpsDeps || '').split(' ').some(function (dep) { return handles[dep]; })) return;
+            var link = document.createElement('link');
+            link.rel = (script.dataset.wpsType || '').toLowerCase() === 'module' ? 'modulepreload' : 'preload';
+            if (link.rel === 'preload') link.as = 'script';
+            ['crossorigin', 'integrity', 'referrerpolicy', 'fetchpriority'].forEach(function (name) {
+                if (script.hasAttribute(name)) link.setAttribute(name, script.getAttribute(name));
+            });
+            if (script.nonce) link.nonce = script.nonce;
+            link.href = script.dataset.wpsSrc;
+            document.head.appendChild(link);
+        });
         var chain = Promise.resolve();
-        document.querySelectorAll('script[type="application/x-wps-delayed"]').forEach(function (script) {
+        scripts.forEach(function (script) {
             chain = chain.then(function () { return execute(script); });
         });
         chain.then(function () { window.dispatchEvent(new CustomEvent('wps:script-delay-complete', {detail: {failed: Object.keys(failed)}})); });

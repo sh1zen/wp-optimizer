@@ -13,12 +13,68 @@ use WPOptimizerVendor\Sabberworm\CSS\Value\URL;
 /** Per-page Used CSS. Parsing and writing happen exclusively in a scheduled worker. */
 final class UsedCss
 {
+    public const CLEANUP_HOOK = 'wps_used_css_cleanup';
+    private const MAX_SOURCE_BYTES = 1048576;
+
     public static function transform(string $html, array $config): string
     {
-        if (!FrontendAssets::eligible() || !class_exists('WP_HTML_Tag_Processor')
-            || FrontendAssets::matches(FrontendAssets::page(), $config['exclude_pages'] ?? array())) { return $html; }
+        if (!FrontendAssets::eligible() || !class_exists('WP_HTML_Tag_Processor')) { return $html; }
+        $page = FrontendAssets::page();
+        if (FrontendAssets::matches($page, $config['exclude_pages'] ?? array())) { return $html; }
+        $revision = FrontendAssets::revision();
+        $markup = hash('sha256', $html);
+        $memo_key = 'wps_used_css_markup_' . hash('sha256', $page . ':' . $revision);
+        $memo = get_transient($memo_key);
+        if (($memo['markup'] ?? '') !== $markup) {
+            $memo = self::scan($html, $page);
+            if (count($memo['tokens']) > 12000) { return $html; }
+            $memo['markup'] = $markup;
+            $memo['selectors'] = hash('sha256', wp_json_encode(array($memo['tokens'], $memo['dynamic'])));
+            set_transient($memo_key, $memo, DAY_IN_SECONDS);
+        }
+        $assets = array();
+        foreach ($memo['urls'] as $url) {
+            if (FrontendAssets::matches($url, $config['exclude_files'] ?? array())) { continue; }
+            $file = FrontendAssets::local($url);
+            $asset = $file && preg_match('/\.css$/i', $file) && is_readable($file) ? FrontendAssets::file_signature($file) : null;
+            if ($asset !== null && $asset['size'] <= self::MAX_SOURCE_BYTES) { $assets[$url] = $asset; }
+        }
+        if (!$assets || count($assets) > 40) { return $html; }
+
+        $job = array('page' => $page, 'revision' => $revision, 'tokens' => $memo['tokens'],
+            'assets' => $assets, 'dynamic' => $memo['dynamic'], 'config' => $config);
+        $key = hash('sha256', wp_json_encode(array($page, $revision, $memo['selectors'], $assets, $config)));
+        $ready = get_transient('wps_used_css_ready_' . $key);
+        if (!is_array($ready)) {
+            $status = get_transient('wps_used_css_failed_' . $key) ?: self::enqueue($key, $job);
+            FrontendAssets::diagnostic('css', array('status' => $status, 'key' => $key));
+            return $html;
+        }
+        if (!$ready['files']) {
+            self::report_ready($ready, $memo['dynamic'], 0);
+            return $html;
+        }
+        $edit = new \WP_HTML_Tag_Processor($html); $replaced = 0;
+        while ($edit->next_tag('LINK')) {
+            if (!self::can_rewrite_link($edit)) { continue; }
+            $url = FrontendAssets::absolute((string)$edit->get_attribute('href'), $page);
+            if (isset($ready['files'][$url]) && is_file($ready['files'][$url])) {
+                $edit->set_attribute('data-wps-original-href', $url);
+                $edit->set_attribute('href', UtilEnv::path_to_url($ready['files'][$url], true));
+                $edit->set_attribute('data-wps-used-css', substr($key, 0, 12));
+                $replaced++;
+            }
+        }
+        self::report_ready($ready, $memo['dynamic'], $replaced);
+        $runtime = $replaced ? FrontendAssets::inline_runtime('used-css-fallback.js', 'wps-used-css-fallback') : '';
+        return $runtime !== '' ? FrontendAssets::head($edit->get_updated_html(), $runtime) : $html;
+    }
+
+    /** Record the markup inputs independently of local file versions. */
+    private static function scan(string $html, string $page): array
+    {
         $scan = new \WP_HTML_Tag_Processor($html);
-        $tokens = array(); $assets = array(); $dynamic = false;
+        $tokens = array(); $urls = array(); $dynamic = false;
         while ($scan->next_tag()) {
             $tag = $scan->get_tag(); $tokens[strtolower($tag)] = true;
             $id = $scan->get_attribute('id');
@@ -30,48 +86,48 @@ final class UsedCss
             if (!method_exists($scan, 'get_attribute_names_with_prefix') || $scan->get_attribute_names_with_prefix('on')
                 || $scan->get_attribute('contenteditable') !== null
                 || preg_match('/^\s*javascript:/i', (string)$scan->get_attribute('href'))) { $dynamic = true; }
-            if ($tag !== 'LINK' || strtolower((string)$scan->get_attribute('rel')) !== 'stylesheet'
-                || $scan->get_attribute('integrity') !== null || $scan->get_attribute('onload') !== null
-                || $scan->get_attribute('disabled') !== null || $scan->get_attribute('title') !== null) { continue; }
-            $url = FrontendAssets::absolute((string)$scan->get_attribute('href'), FrontendAssets::page());
-            $file = FrontendAssets::local($url);
-            if (!$file || !preg_match('/\.css$/i', $file) || filesize($file) > 1048576
-                || FrontendAssets::matches($url, $config['exclude_files'] ?? array())) { continue; }
-            $assets[$url] = array('file' => $file, 'version' => hash_file('sha256', $file));
+            if ($tag === 'LINK' && self::can_rewrite_link($scan)) {
+                $url = FrontendAssets::absolute((string)$scan->get_attribute('href'), $page);
+                if ($url !== '') { $urls[$url] = true; }
+            }
         }
-        if (!$assets || count($assets) > 40 || count($tokens) > 12000) { return $html; }
         ksort($tokens);
-        $job = array('page' => FrontendAssets::page(), 'revision' => FrontendAssets::revision(), 'tokens' => $tokens,
-            'assets' => $assets, 'dynamic' => $dynamic, 'config' => $config);
-        $key = hash('sha256', wp_json_encode($job));
-        $ready = get_transient('wps_used_css_ready_' . $key);
-        if (!is_array($ready)) {
-            if (!get_transient('wps_used_css_job_' . $key) && !get_transient('wps_used_css_failed_' . $key)) {
-                set_transient('wps_used_css_job_' . $key, $job, DAY_IN_SECONDS);
-                if (!wp_next_scheduled('wps_used_css_build', array($key))) {
-                    wp_schedule_single_event(time() + 10, 'wps_used_css_build', array($key));
-                }
-            }
-            FrontendAssets::diagnostic('css', array('status' => get_transient('wps_used_css_failed_' . $key) ?: 'queued; original stylesheets retained', 'key' => $key));
-            return $html;
-        }
-        $edit = new \WP_HTML_Tag_Processor($html); $replaced = 0;
-        while ($edit->next_tag('LINK')) {
-            if (strtolower((string)$edit->get_attribute('rel')) !== 'stylesheet' || $edit->get_attribute('integrity') !== null
-                || $edit->get_attribute('onload') !== null || $edit->get_attribute('disabled') !== null || $edit->get_attribute('title') !== null) { continue; }
-            $url = FrontendAssets::absolute((string)$edit->get_attribute('href'), FrontendAssets::page());
-            if (isset($ready['files'][$url]) && is_file($ready['files'][$url])) {
-                $edit->set_attribute('data-wps-original-href', $url);
-                $edit->set_attribute('href', UtilEnv::path_to_url($ready['files'][$url], true));
-                $edit->set_attribute('data-wps-used-css', substr($key, 0, 12));
-                $replaced++;
-            }
-        }
+        return array('tokens' => $tokens, 'urls' => array_keys($urls), 'dynamic' => $dynamic);
+    }
+
+    /** Leave alternate, disabled and integrity-protected stylesheets intact. */
+    private static function can_rewrite_link(\WP_HTML_Tag_Processor $link): bool
+    {
+        return strtolower((string)$link->get_attribute('rel')) === 'stylesheet' && $link->get_attribute('integrity') === null
+            && $link->get_attribute('onload') === null && $link->get_attribute('disabled') === null && $link->get_attribute('title') === null;
+    }
+
+    private static function report_ready(array $ready, bool $dynamic, int $replaced): void
+    {
         FrontendAssets::diagnostic('css', array('status' => 'ready', 'replaced_files' => $replaced,
             'removed_selectors' => $ready['removed'], 'dynamic_policy' => $dynamic ? 'JS present: only declared static selectors may be pruned' : 'static document'));
-        $updated = $edit->get_updated_html();
-        $runtime = $replaced ? FrontendAssets::inline_runtime('used-css-fallback.js', 'wps-used-css-fallback') : '';
-        return $replaced ? ($runtime !== '' ? FrontendAssets::head($updated, $runtime) : $html) : $updated;
+    }
+
+    /** A saved payload can be retried until Cron accepts its event. */
+    private static function enqueue(string $key, array $job): string
+    {
+        $hook = 'wps_used_css_build';
+        $args = array($key);
+        $job_key = 'wps_used_css_job_' . $key;
+        if ((int)get_option('wps_used_css_lock_' . $key) > time() - 300) {
+            return 'building; original stylesheets retained';
+        }
+        if (!get_transient($job_key) && !set_transient($job_key, $job, DAY_IN_SECONDS) && !get_transient($job_key)) {
+            return 'cannot save Used CSS job; original stylesheets retained';
+        }
+        if (!wp_next_scheduled($hook, $args)) {
+            $scheduled = wp_schedule_single_event(time() + 10, $hook, $args, true);
+            if (($scheduled === false || is_wp_error($scheduled)) && !wp_next_scheduled($hook, $args)) {
+                $reason = is_wp_error($scheduled) ? $scheduled->get_error_message() : 'Cron rejected the event';
+                return 'cannot schedule Used CSS: ' . $reason . '; original stylesheets retained';
+            }
+        }
+        return 'queued; original stylesheets retained';
     }
 
     public static function build(string $key): void
@@ -89,22 +145,33 @@ final class UsedCss
         try {
             $uploads = wp_upload_dir();
             if (!empty($uploads['error'])) { throw new \RuntimeException('Uploads directory unavailable'); }
-            $dir = $uploads['basedir'] . '/wps-used-css';
+            $day = (string)intdiv(time(), DAY_IN_SECONDS);
+            $dir = $uploads['basedir'] . '/wps-used-css/' . $day;
             if (!wp_mkdir_p($dir)) { throw new \RuntimeException('Generated CSS directory unavailable'); }
+            self::schedule_cleanup($day, ((int)$day + 31) * DAY_IN_SECONDS);
+            if (!get_option('wps_used_css_legacy_cleaned')) {
+                self::schedule_cleanup('', time() + 30 * DAY_IN_SECONDS);
+            }
             $static_selectors = array_fill_keys(FrontendAssets::rules($job['config']['static_selectors'] ?? array()), true);
             $keep_selectors = FrontendAssets::rules($job['config']['keep_selectors'] ?? array());
             foreach ($job['assets'] as $url => $asset) {
-                // Re-resolve the server URL and verify immutable input before publishing any result.
+                // Older queued jobs carry a content hash instead of a file signature.
                 $file = FrontendAssets::local($url);
-                if (!$file || $file !== $asset['file'] || hash_file('sha256', $file) !== $asset['version']) {
+                $signature = $file ? FrontendAssets::file_signature($file) : null;
+                if ($signature === null || $file !== $asset['file'] || $signature['size'] > self::MAX_SOURCE_BYTES
+                    || (isset($asset['size']) && $signature !== $asset)) {
                     throw new \RuntimeException('Stylesheet changed while queued');
                 }
-                $css = file_get_contents($file);
+                $css = @file_get_contents($file, false, null, 0, self::MAX_SOURCE_BYTES + 1);
+                if ($css === false || strlen($css) !== $signature['size'] || FrontendAssets::file_signature($file) !== $signature
+                    || (!isset($asset['size']) && hash('sha256', $css) !== $asset['version'])) {
+                    throw new \RuntimeException('Stylesheet changed while being read');
+                }
                 $result = self::reduce_prepared($css, $job['tokens'], $job['dynamic'], $static_selectors, $keep_selectors, $url);
                 if ($result['removed'] === 0) { continue; }
                 $dest = $dir . '/' . $key . '-' . substr(hash('sha256', $url), 0, 16) . '.css';
                 $tmp = $dest . '.tmp';
-                if (file_put_contents($tmp, $result['css'], LOCK_EX) === false || !rename($tmp, $dest)) {
+                if (file_put_contents($tmp, $result['css'], LOCK_EX) !== strlen($result['css']) || !rename($tmp, $dest)) {
                     throw new \RuntimeException('Cannot publish generated stylesheet');
                 }
                 $files[$url] = $dest; $removed += $result['removed'];
@@ -112,19 +179,52 @@ final class UsedCss
             if ($job['revision'] !== FrontendAssets::revision()) { throw new \RuntimeException('Content changed while building'); }
             set_transient('wps_used_css_ready_' . $key, array('files' => $files, 'removed' => $removed), 7 * DAY_IN_SECONDS);
             do_action('wps_frontend_page_ready', $job['page']);
-            // Immutable outputs outlive the ready record and normal seven-day page caches.
-            $deleted = 0;
-            $cutoff = time() - 30 * DAY_IN_SECONDS;
-            foreach (new \FilesystemIterator($dir, \FilesystemIterator::SKIP_DOTS) as $old) {
-                if ($old->isLink() || !$old->isFile() || $old->getExtension() !== 'css') { continue; }
-                if ($old->getMTime() < $cutoff && unlink($old->getPathname())) {
-                    if (++$deleted === 100) { break; }
-                }
-            }
         } catch (\Throwable $error) {
             set_transient('wps_used_css_failed_' . $key, 'fallback: ' . $error->getMessage(), HOUR_IN_SECONDS);
             FrontendAssets::diagnostic('css', array('status' => 'original stylesheets retained', 'reason' => $error->getMessage()));
         } finally { delete_option($lock); delete_transient('wps_used_css_job_' . $key); }
+    }
+
+    /** Each day's outputs share one expiry event. */
+    private static function schedule_cleanup(string $day, int $when): void
+    {
+        $args = array($day);
+        if (!wp_next_scheduled(self::CLEANUP_HOOK, $args)
+            && !wp_schedule_single_event($when, self::CLEANUP_HOOK, $args)
+            && !wp_next_scheduled(self::CLEANUP_HOOK, $args)) {
+            throw new \RuntimeException('Cannot schedule Used CSS cleanup');
+        }
+    }
+
+    /** Drain an expired day in batches; migrate the old flat directory in a separate pass. */
+    public static function cleanup(string $day): void
+    {
+        if ($day !== '' && (!ctype_digit($day) || (int)$day > intdiv(time(), DAY_IN_SECONDS) - 31)) { return; }
+        $uploads = wp_get_upload_dir();
+        $dir = $uploads['basedir'] . '/wps-used-css' . ($day === '' ? '' : '/' . $day);
+        $cutoff = time() - 30 * DAY_IN_SECONDS;
+        $retry = false;
+        if (!empty($uploads['error'])) {
+            $retry = true;
+        } elseif (is_dir($dir) && !is_link($dir)) {
+            $visited = 0;
+            $entries = new \FilesystemIterator($dir, \FilesystemIterator::SKIP_DOTS);
+            foreach ($entries as $old) {
+                if ($day !== '' && $visited++ === 100) { $retry = true; break; }
+                if ($old->isLink() || !$old->isFile() || !preg_match('/^[a-f0-9]{64}-[a-f0-9]{16}\.css(?:\.tmp)?$/D', $old->getFilename())) { continue; }
+                if (($day === '' && $old->getMTime() >= $cutoff)
+                    || (!@unlink($old->getPathname()) && is_file($old->getPathname()))) {
+                    $retry = true;
+                }
+            }
+            unset($entries);
+            if ($day !== '' && !$retry) { @rmdir($dir); }
+        }
+        if ($retry) {
+            self::schedule_cleanup($day, time() + ($day === '' ? DAY_IN_SECONDS : MINUTE_IN_SECONDS));
+        } elseif ($day === '') {
+            update_option('wps_used_css_legacy_cleaned', '1', false);
+        }
     }
 
     /** The parser owns CSS structure; only plain selectors are eligible for removal. */

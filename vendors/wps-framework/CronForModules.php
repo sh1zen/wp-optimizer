@@ -30,9 +30,13 @@ class CronForModules
 
         $this->modules = wps($this->context)->moduleHandler->get_modules('cron', true);
 
-        CronActions::handle("$this->context-cron", [$this, 'exec_cron']);
+        add_action("$this->context-cron", [$this, 'exec_cron']);
 
         $this->sync_schedule();
+
+        if (wp_doing_cron()) {
+            add_action('init', [$this, 'restore_missing_schedule'], 10001);
+        }
     }
 
     public function cron_setting_validator($input, $filtering): array
@@ -63,13 +67,29 @@ class CronForModules
         return $valid;
     }
 
-    private function set_schedule($time, $recurrence = 'daily'): void
+    private function set_schedule($time, $recurrence = 'daily', bool $restoring = false): void
     {
         if (!$time) {
             return;
         }
 
-        CronActions::schedule("$this->context-cron", $recurrence, [$this, 'exec_cron'], $time, true);
+        $scheduled = CronActions::schedule("$this->context-cron", $recurrence, [$this, 'exec_cron'], $time, true, $restoring);
+        if ($restoring && !$scheduled) {
+            wps_log("Could not restore the $this->context cron event.", 'cron', 'error');
+        }
+    }
+
+    /** Repair the schedule during cron-only traffic, after custom recurrences load. */
+    public function restore_missing_schedule(): void
+    {
+        if ($this->option('active') && wp_next_scheduled("$this->context-cron") === false) {
+            CronLock::run($this->context, function (): bool {
+                if (wp_next_scheduled("$this->context-cron") === false) {
+                    $this->set_schedule($this->option('execution-time', '01:00'), $this->option('recurrence', 'daily'), true);
+                }
+                return true;
+            });
+        }
     }
 
     private function sync_schedule(): void
@@ -119,30 +139,31 @@ class CronForModules
         $this->sync_schedule();
     }
 
+    /** Run one scheduled batch per site and context at a time. */
     public function exec_cron($args = array()): void
     {
-        if (!$this->option('active') or $this->option('running')) {
+        if (!$this->option('active')) {
             return;
         }
 
-        wps($this->context)->settings->update('cron.running', true, true);
+        CronLock::run($this->context, function () use ($args): bool {
+            if (wps_core()->debug) {
+                wps_core()->meter->lap('init_cron');
+            }
 
-        if (wps_core()->debug) {
-            wps_core()->meter->lap('init_cron');
-        }
+            do_action("{$this->context}_exec_cron", $args);
 
-        do_action("{$this->context}_exec_cron", $args);
-
-        if (wps_core()->debug) {
-            wps_core()->meter->lap('end_cron');
-        }
-
-        $this->reset_status();
+            if (wps_core()->debug) {
+                wps_core()->meter->lap('end_cron');
+            }
+            return true;
+        });
     }
 
-    public function reset_status(): void
+    /** Check whether a worker currently holds the lock. */
+    public function is_running(): bool
     {
-        wps($this->context)->settings->update('cron.running', false, true);
+        return CronLock::is_held($this->context);
     }
 
     public function is_active($module)

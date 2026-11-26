@@ -151,37 +151,6 @@ class WPMails extends \WPS\core\List_Table
         return sanitize_text_field(wp_unslash((string)$search));
     }
 
-    private function uses_unsafe_like_subquery_pattern(string $search): bool
-    {
-        return '' !== $search && 1 === preg_match('#^[(\s]*SELECT\s+#i', $search);
-    }
-
-    private function filter_items_by_search(array $items, string $search, array $fields): array
-    {
-        if ('' === $search) {
-            return $items;
-        }
-
-        return array_values(array_filter($items, static function ($item) use ($search, $fields) {
-            foreach ($fields as $field) {
-                $value = '';
-
-                if (is_array($item) && isset($item[$field])) {
-                    $value = (string)$item[$field];
-                }
-                elseif (is_object($item) && isset($item->$field)) {
-                    $value = (string)$item->$field;
-                }
-
-                if ('' !== $value && false !== stripos($value, $search)) {
-                    return true;
-                }
-            }
-
-            return false;
-        }));
-    }
-
     private function render_filter_link(string $name, $value, string $label): string
     {
         return sprintf(
@@ -318,22 +287,11 @@ class WPMails extends \WPS\core\List_Table
         parse_str(parse_url($_REQUEST['_wp_http_referer'] ?? '', PHP_URL_QUERY) ?: '', $referrer_request);
         $request = array_merge($referrer_request, $_REQUEST);
 
-        $search_term = $this->get_search_term($request);
-        $use_php_search_filter = $this->uses_unsafe_like_subquery_pattern($search_term);
-
         $query = $this->parse_query($request)->output(ARRAY_A);
 
         $items_per_page = $this->get_items_per_page('edit_wpopt_mails_log_per_page', 50);
 
         $offset = ($this->get_pagenum() - 1) * $items_per_page;
-
-        if ($use_php_search_filter) {
-            // Keep subquery-shaped input out of the shared query builder.
-            $items = $query->action('select')->columns('*')->query();
-            $items = $this->filter_items_by_search($items, $search_term, ['message', 'subject', 'to_email']);
-
-            return array_slice($items, $offset, $use_limit ? $items_per_page : null);
-        }
 
         if ($use_limit) {
             $query->limit($items_per_page);
@@ -377,7 +335,7 @@ class WPMails extends \WPS\core\List_Table
             }
         }
 
-        if ('' !== $search_term && !$this->uses_unsafe_like_subquery_pattern($search_term)) {
+        if ('' !== $search_term) {
             $query->where(
                 [
                     ['message' => $search_term, 'compare' => 'LIKE'],
@@ -399,25 +357,14 @@ class WPMails extends \WPS\core\List_Table
     public function prepare_items()
     {
         $query = $this->parse_query();
-        $search_term = $this->get_search_term($_REQUEST);
-        $use_php_search_filter = $this->uses_unsafe_like_subquery_pattern($search_term);
-
         $items_per_page = $this->get_items_per_page('edit_wpopt_mails_log_per_page', 50);
 
         $this->_column_headers = array($this->get_columns(), $this->get_hidden_columns(), $this->get_sortable_columns());
 
         $offset = ($this->get_pagenum() - 1) * $items_per_page;
 
-        if ($use_php_search_filter) {
-            $items = $query->action('select')->columns('*')->query();
-            $items = $this->filter_items_by_search($items, $search_term, ['message', 'subject', 'to_email']);
-            $total_items = count($items);
-            $this->items = array_slice($items, $offset, $items_per_page);
-        }
-        else {
-            $total_items = $query->action('select')->columns('COUNT(*)')->query(true);
-            $this->items = $query->limit($items_per_page)->offset($offset)->action('select')->columns('*')->recompile()->query();
-        }
+        $total_items = $query->action('select')->columns('COUNT(*)')->query(true);
+        $this->items = $query->limit($items_per_page)->offset($offset)->action('select')->columns('*')->recompile()->query();
 
         $this->set_pagination_args(array(
             'total_items' => $total_items,

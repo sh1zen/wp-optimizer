@@ -39,7 +39,7 @@ class CronActions
 
     private bool $check_reschedule_time = false;
 
-    private function __construct($hook, $callback, $interval, $next_execution_time, $args, $check_reschedule_time)
+    private function __construct($hook, $callback, $interval, $next_execution_time, $args, $check_reschedule_time, bool $schedule_during_cron)
     {
         $this->hook = trim($hook);
 
@@ -76,7 +76,7 @@ class CronActions
             ];
         }
 
-        if (!wp_doing_cron() and !wp_doing_ajax()) {
+        if (($schedule_during_cron || !wp_doing_cron()) && !wp_doing_ajax()) {
             $this->scheduled = $this->schedule_event();
         }
 
@@ -233,9 +233,10 @@ class CronActions
      * @param callable|null $callback
      * @param int $time specific time like 12:30 or time() + 50
      * @param bool $check_reschedule_time
+     * @param bool $schedule_during_cron Allow a cron request to restore a missing recurring event.
      * @return bool
      */
-    public static function schedule(string $hook, $interval, ?callable $callback = null, $time = 0, bool $check_reschedule_time = false): bool
+    public static function schedule(string $hook, $interval, ?callable $callback = null, $time = 0, bool $check_reschedule_time = false, bool $schedule_during_cron = false): bool
     {
         if (self::$suspended) {
             return false;
@@ -245,7 +246,7 @@ class CronActions
             $check_reschedule_time = true;
         }
 
-        $instance = new self($hook, $callback, $interval, $time, [], $check_reschedule_time);
+        $instance = new self($hook, $callback, $interval, $time, [], $check_reschedule_time, $schedule_during_cron);
 
         return $instance->scheduled();
     }
@@ -352,7 +353,7 @@ class CronActions
             $events = array();
         }
 
-        if (!isset($events[$hook]['timestamp']) or $events[$hook]['timestamp'] != $timestamp) {
+        if (($events[$hook]['timestamp'] ?? null) != $timestamp || ($events[$hook]['accepted_args'] ?? null) !== count($args)) {
 
             $events[$hook] = array(
                 'timestamp'     => $timestamp,
@@ -360,13 +361,14 @@ class CronActions
                 'function'      => $callback
             );
 
-            update_option('wps#cron-events', $events, 'no');
-
-            return self::schedule_single_event($hook, $args, $timestamp, true);
+            if (!update_option('wps#cron-events', $events, 'no')) {
+                return false;
+            }
         }
 
-        // already scheduled nothing to do for now
-        return true;
+        // The callback record can survive a failed write or consumption of the WordPress event.
+        return isset(_get_cron_array()[$timestamp][$hook][Cache::generate_key(...$args)])
+            || self::schedule_single_event($hook, $args, $timestamp, true);
     }
 
     public static function get_scheduled_function($hook)

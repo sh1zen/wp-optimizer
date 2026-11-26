@@ -7,12 +7,11 @@
 
 namespace WPOptimizer\modules\supporters;
 
-use WPS\core\UtilEnv;
-
 class DBSupport
 {
     private static DBSupport $_Instance;
     private const COUNT_CACHE_TTL = 300;
+    private const SWEEP_BATCH_SIZE = 500;
     private const AUTOLOAD_ENABLED_VALUES = array('yes', 'on', 'auto', 'auto-on');
 
     private function __construct()
@@ -119,7 +118,7 @@ class DBSupport
                 $count = $wpdb->get_var($wpdb->prepare("SELECT COUNT(*) FROM $wpdb->comments WHERE (comment_approved = %s OR comment_approved = %s)", 'trash', 'post-trashed'));
                 break;
             case 'transient_options':
-                $count = $wpdb->get_var($wpdb->prepare("SELECT COUNT(*) FROM $wpdb->options WHERE option_name LIKE (%s)", '%_transient_%'));
+                $count = $wpdb->get_var("SELECT COUNT(*) FROM $wpdb->options WHERE " . self::transient_condition());
                 break;
             case 'orphan_postmeta':
                 $count = $wpdb->get_var("SELECT COUNT(*) FROM $wpdb->postmeta WHERE post_id NOT IN (SELECT ID FROM $wpdb->posts)");
@@ -134,37 +133,23 @@ class DBSupport
                 $count = $wpdb->get_var("SELECT COUNT(*) FROM $wpdb->termmeta WHERE term_id NOT IN (SELECT term_id FROM $wpdb->terms)");
                 break;
             case 'orphan_term_relationships':
-                $count = $wpdb->get_var("SELECT COUNT(*) FROM $wpdb->term_relationships AS tr INNER JOIN $wpdb->term_taxonomy AS tt ON tr.term_taxonomy_id = tt.term_taxonomy_id WHERE tr.object_id NOT IN (SELECT ID FROM $wpdb->posts)"); // WPCS: unprepared SQL ok.
+                $count = $wpdb->get_var('SELECT COUNT(*)' . self::orphan_relationships_query());
                 break;
             case 'unused_terms':
                 $count = $wpdb->get_var("SELECT COUNT(*) FROM $wpdb->term_taxonomy AS tt WHERE tt.count = 0 AND tt.parent <> 0 AND tt.parent NOT IN (SELECT term_id FROM $wpdb->term_taxonomy WHERE count = 0 )");
                 break;
             case 'duplicated_postmeta':
-                $query = $wpdb->get_col($wpdb->prepare("SELECT COUNT(*) AS count FROM $wpdb->postmeta GROUP BY post_id, meta_key, meta_value HAVING count > %d", 1));
-                if (is_array($query)) {
-                    $count = array_sum(array_map('intval', $query));
-                }
-                break;
             case 'duplicated_commentmeta':
-                $query = $wpdb->get_col($wpdb->prepare("SELECT COUNT(*) AS count FROM $wpdb->commentmeta GROUP BY comment_id, meta_key, meta_value HAVING count > %d", 1));
-                if (is_array($query)) {
-                    $count = array_sum(array_map('intval', $query));
-                }
-                break;
             case 'duplicated_usermeta':
-                $query = $wpdb->get_col($wpdb->prepare("SELECT COUNT(*) AS count FROM $wpdb->usermeta GROUP BY user_id, meta_key, meta_value HAVING count > %d", 1));
-                if (is_array($query)) {
-                    $count = array_sum(array_map('intval', $query));
-                }
-                break;
             case 'duplicated_termmeta':
-                $query = $wpdb->get_col($wpdb->prepare("SELECT COUNT(*) AS count FROM $wpdb->termmeta GROUP BY term_id, meta_key, meta_value HAVING count > %d", 1));
-                if (is_array($query)) {
-                    $count = array_sum(array_map('intval', $query));
-                }
+                [$table, $id, $owner] = self::metadata_table(substr($name, strlen('duplicated_')));
+                $match = self::duplicate_match($owner);
+                $newer = self::duplicate_lookup($table, $id, $match, '>');
+                $older = self::duplicate_lookup($table, $id, $match, '<');
+                $count = $wpdb->get_var("SELECT COUNT(*) FROM $table m WHERE EXISTS (SELECT 1 $newer) OR EXISTS (SELECT 1 $older)");
                 break;
             case 'oembed_postmeta':
-                $count = $wpdb->get_var($wpdb->prepare("SELECT COUNT(*) FROM $wpdb->postmeta WHERE meta_key LIKE(%s)", '%_oembed_%'));
+                $count = $wpdb->get_var("SELECT COUNT(*) FROM $wpdb->postmeta WHERE " . self::oembed_condition());
                 break;
         }
 
@@ -603,6 +588,193 @@ class DBSupport
     }
 
     /**
+     * Match the literal prefixes used for transient data and timeout options.
+     */
+    private static function transient_condition(): string
+    {
+        global $wpdb;
+
+        return $wpdb->prepare(
+            "option_name LIKE CAST(%s AS BINARY) ESCAPE '=' OR option_name LIKE CAST(%s AS BINARY) ESCAPE '='",
+            '=_transient=_%',
+            '=_site=_transient=_%'
+        );
+    }
+
+    /** Match the literal prefix used for cached oEmbed values and timestamps. */
+    private static function oembed_condition(): string
+    {
+        global $wpdb;
+
+        return $wpdb->prepare("meta_key LIKE CAST(%s AS BINARY) ESCAPE '='", '=_oembed=_%');
+    }
+
+    /**
+     * A missing post proves a relationship is orphaned only for post-only taxonomies.
+     */
+    private static function orphan_relationships_query(bool $scheduled = false): string
+    {
+        global $wpdb;
+
+        $post_types = get_post_types();
+        // WordPress links use a separate table even if a post type named link is registered.
+        unset($post_types['link']);
+        $taxonomies = array();
+        foreach (get_taxonomies(array(), 'objects') as $taxonomy) {
+            if ($scheduled && $taxonomy->name !== 'category') {
+                continue;
+            }
+            if ($taxonomy->object_type && !array_diff($taxonomy->object_type, $post_types)) {
+                $taxonomies[] = $taxonomy->name;
+            }
+        }
+
+        $orphan = '1 = 0';
+        if ($taxonomies) {
+            $placeholders = implode(', ', array_fill(0, count($taxonomies), '%s'));
+            $orphan = $wpdb->prepare("tt.taxonomy IN ($placeholders)", $taxonomies) . ' AND p.ID IS NULL';
+        }
+        if ($scheduled) {
+            $orphan = "tt.term_taxonomy_id IS NULL OR ($orphan)";
+        }
+
+        return " FROM $wpdb->term_relationships AS tr
+                 LEFT JOIN $wpdb->term_taxonomy AS tt ON tr.term_taxonomy_id = tt.term_taxonomy_id
+                 LEFT JOIN $wpdb->posts AS p ON tr.object_id = p.ID
+                 WHERE ($orphan)";
+    }
+
+    /** Identify the owner and primary key of each supported metadata table. */
+    private static function metadata_table(string $name): array
+    {
+        global $wpdb;
+
+        return [
+            'postmeta' => [$wpdb->postmeta, 'meta_id', 'post_id', $wpdb->posts, 'ID'],
+            'commentmeta' => [$wpdb->commentmeta, 'meta_id', 'comment_id', $wpdb->comments, 'comment_ID'],
+            'usermeta' => [$wpdb->usermeta, 'umeta_id', 'user_id', $wpdb->users, 'ID'],
+            'termmeta' => [$wpdb->termmeta, 'meta_id', 'term_id', $wpdb->terms, 'term_id'],
+        ][$name];
+    }
+
+    /** Match metadata using the database collation and the sweep's NULL semantics. */
+    private static function duplicate_match(string $owner, bool $scheduled = false): string
+    {
+        $equals = $scheduled ? '=' : '<=>';
+        return "n.$owner = m.$owner AND n.meta_key $equals m.meta_key AND n.meta_value $equals m.meta_value";
+    }
+
+    /** Find duplicates within an owner's indexed rows and stop after the first match. */
+    private static function duplicate_lookup(string $table, string $id, string $match, string $direction): string
+    {
+        return "FROM $table n WHERE n.$id $direction m.$id AND $match";
+    }
+
+    /** Window the current primary-key range, including sparse IDs and the initial lower bound. */
+    private static function sweep_id_windows(string $table, string $id): \Generator
+    {
+        global $wpdb;
+
+        $upper = $wpdb->get_var("SELECT MAX($id) FROM $table");
+        if ($wpdb->last_error) {
+            return false;
+        }
+        if ($upper === null) {
+            return true;
+        }
+
+        $upper = $wpdb->prepare('%s', $upper);
+        $last = null;
+        $limit = self::SWEEP_BATCH_SIZE;
+        do {
+            $after = $last === null ? '' : " AND $id > $last";
+            $ids = $wpdb->get_col("SELECT $id FROM $table WHERE $id <= $upper$after ORDER BY $id LIMIT $limit");
+            if ($wpdb->last_error) {
+                return false;
+            }
+            if (!$ids) {
+                return true;
+            }
+            $first = $wpdb->prepare('%s', reset($ids));
+            $last = $wpdb->prepare('%s', end($ids));
+            yield [$first, $last];
+        } while ($last !== $upper && count($ids) === $limit);
+        return true;
+    }
+
+    /** Bound the work and locks of each metadata delete to a primary-key window. */
+    private static function delete_in_windows(string $table, string $id, string $condition): int
+    {
+        global $wpdb;
+
+        $count = 0;
+        foreach (self::sweep_id_windows($table, $id) as [$first, $last]) {
+            $deleted = $wpdb->query("DELETE FROM $table WHERE $id BETWEEN $first AND $last AND ($condition)");
+            if ($deleted === false) {
+                break;
+            }
+            $count += $deleted;
+        }
+        return $count;
+    }
+
+    /** Keep the newest row and count groups once, when their last redundant row is removed. */
+    private static function sweep_duplicates(string $name, bool $scheduled, ?int &$remaining = null): int
+    {
+        global $wpdb;
+
+        [$table, $id, $owner] = self::metadata_table($name);
+        $match = self::duplicate_match($owner, $scheduled);
+        $newer = self::duplicate_lookup($table, $id, $match, '>');
+        $windows = self::sweep_id_windows($table, $id);
+        $count = 0;
+        $exact = true;
+        $last = null;
+        foreach ($windows as [$first, $last]) {
+            $another = $scheduled ? '' : ", (SELECT n.$id $newer LIMIT 1 OFFSET 1) AS another";
+            $rows = $wpdb->get_results("SELECT m.$id AS id, (SELECT MAX(n.$id) $newer) AS keeper$another
+                FROM $table m WHERE m.$id BETWEEN $first AND $last HAVING keeper IS NOT NULL", ARRAY_A);
+            if ($wpdb->last_error) {
+                return $count;
+            }
+            if (!$rows) {
+                continue;
+            }
+
+            $ids = $keepers = [];
+            $groups = 0;
+            foreach ($rows as $row) {
+                // WordPress metadata identifiers are unsigned integers.
+                $target = (string)$row['id'];
+                $keeper = (string)$row['keeper'];
+                if (!ctype_digit($target) || !ctype_digit($keeper)) {
+                    return $count;
+                }
+                $ids[] = $target;
+                $keepers[] = "WHEN $target THEN $keeper";
+                $groups += !$scheduled && $row['another'] === null ? 1 : 0;
+            }
+            $ids = implode(', ', $ids);
+            $keepers = implode(' ', $keepers);
+            $deleted = $wpdb->query("DELETE m FROM $table m JOIN $table n ON n.$id = CASE m.$id $keepers END
+                AND $match WHERE m.$id IN ($ids)");
+            if ($deleted === false) {
+                return $count;
+            }
+            $exact = $exact && $deleted === count($rows);
+            $count += $scheduled ? $deleted : $groups;
+        }
+        if (!$scheduled && $exact && $windows->getReturn()) {
+            $after = $last === null ? '' : "WHERE $id > $last";
+            $new_row = $wpdb->get_var("SELECT $id FROM $table $after ORDER BY $id LIMIT 1");
+            if ($new_row === null && !$wpdb->last_error) {
+                $remaining = 0;
+            }
+        }
+        return $count;
+    }
+
+    /**
      * Return details about a sweep
      *
      * @param string $name
@@ -637,7 +809,7 @@ class DBSupport
                 $details = $wpdb->get_col($wpdb->prepare("SELECT comment_author FROM $wpdb->comments WHERE (comment_approved = %s OR comment_approved = %s) LIMIT %d", 'trash', 'post-trashed', $ajax_limit));
                 break;
             case 'transient_options':
-                $details = $wpdb->get_col($wpdb->prepare("SELECT option_name FROM $wpdb->options WHERE option_name LIKE(%s) LIMIT %d", '%_transient_%', $ajax_limit));
+                $details = $wpdb->get_col("SELECT option_name FROM $wpdb->options WHERE " . self::transient_condition() . " LIMIT $ajax_limit");
                 break;
             case 'orphan_postmeta':
                 $details = $wpdb->get_col($wpdb->prepare("SELECT meta_key FROM $wpdb->postmeta WHERE post_id NOT IN (SELECT ID FROM $wpdb->posts) LIMIT %d", $ajax_limit));
@@ -652,7 +824,7 @@ class DBSupport
                 $details = $wpdb->get_col($wpdb->prepare("SELECT meta_key FROM $wpdb->termmeta WHERE term_id NOT IN (SELECT term_id FROM $wpdb->terms) LIMIT %d", $ajax_limit));
                 break;
             case 'orphan_term_relationships':
-                $details = $wpdb->get_col($wpdb->prepare("SELECT tt.taxonomy FROM {$wpdb->term_relationships} AS tr, {$wpdb->term_taxonomy} AS tt WHERE tr.term_taxonomy_id = tt.term_taxonomy_id AND tr.object_id NOT IN (SELECT ID FROM $wpdb->posts) LIMIT %d", $ajax_limit));
+                $details = $wpdb->get_col('SELECT tt.taxonomy' . self::orphan_relationships_query() . " LIMIT $ajax_limit");
                 break;
             case 'unused_terms':
                 $ids = $wpdb->get_col($wpdb->prepare("SELECT tt.term_id FROM $wpdb->term_taxonomy AS tt WHERE tt.count = 0 AND tt.parent <> 0 AND tt.parent NOT IN (SELECT term_id FROM $wpdb->term_taxonomy WHERE count = 0 ) LIMIT %d", $ajax_limit));
@@ -661,39 +833,18 @@ class DBSupport
                 }
                 break;
             case 'duplicated_postmeta':
-                $query = $wpdb->get_results($wpdb->prepare("SELECT COUNT(*) AS count, meta_key FROM $wpdb->postmeta GROUP BY post_id, meta_key, meta_value HAVING count > %d LIMIT %d", 1, $ajax_limit));
-                if ($query) {
-                    foreach ($query as $meta) {
-                        $details[] = $meta->meta_key;
-                    }
-                }
-                break;
             case 'duplicated_commentmeta':
-                $query = $wpdb->get_results($wpdb->prepare("SELECT COUNT(*) AS count, meta_key FROM $wpdb->commentmeta GROUP BY comment_id, meta_key, meta_value HAVING count > %d LIMIT %d", 1, $ajax_limit));
-                if ($query) {
-                    foreach ($query as $meta) {
-                        $details[] = $meta->meta_key;
-                    }
-                }
-                break;
             case 'duplicated_usermeta':
-                $query = $wpdb->get_results($wpdb->prepare("SELECT COUNT(*) AS count, meta_key FROM $wpdb->usermeta GROUP BY user_id, meta_key, meta_value HAVING count > %d LIMIT %d", 1, $ajax_limit));
-                if ($query) {
-                    foreach ($query as $meta) {
-                        $details[] = $meta->meta_key;
-                    }
-                }
-                break;
             case 'duplicated_termmeta':
-                $query = $wpdb->get_results($wpdb->prepare("SELECT COUNT(*) AS count, meta_key FROM $wpdb->termmeta GROUP BY term_id, meta_key, meta_value HAVING count > %d LIMIT %d", 1, $ajax_limit));
-                if ($query) {
-                    foreach ($query as $meta) {
-                        $details[] = $meta->meta_key;
-                    }
-                }
+                [$table, $id, $owner] = self::metadata_table(substr($name, strlen('duplicated_')));
+                $match = self::duplicate_match($owner);
+                $newer = self::duplicate_lookup($table, $id, $match, '>');
+                $older = self::duplicate_lookup($table, $id, $match, '<');
+                $details = $wpdb->get_col("SELECT m.meta_key FROM $table m WHERE NOT EXISTS (SELECT 1 $newer)
+                    AND EXISTS (SELECT 1 $older) ORDER BY m.$owner, m.meta_key, m.$id LIMIT $ajax_limit");
                 break;
             case 'oembed_postmeta':
-                $details = $wpdb->get_col($wpdb->prepare("SELECT meta_key FROM $wpdb->postmeta WHERE meta_key LIKE(%s) LIMIT %d", '%_oembed_%', $ajax_limit));
+                $details = $wpdb->get_col("SELECT meta_key FROM $wpdb->postmeta WHERE " . self::oembed_condition() . " LIMIT $ajax_limit");
                 break;
         }
 
@@ -717,194 +868,160 @@ class DBSupport
         return false;
     }
 
-    /**
-     * Does the sweeping/cleaning up
-     *
-     * @param string $name Sweep name.
-     * @param array $args
-     * @return string Processed message
-     */
-    public static function sweep(string $name, array $args = array())
+    /** Retrieve successive bounded selections while preserving WordPress deletion hooks. */
+    private static function sweep_rows(string $sql, array $keys): \Generator
+    {
+        global $wpdb;
+
+        $last = null;
+        $order = implode(', ', $keys);
+        $limit = self::SWEEP_BATCH_SIZE;
+        do {
+            $after = '';
+            if ($last !== null) {
+                $first = $keys[0];
+                $value = $wpdb->prepare('%s', $last[substr(strrchr('.' . $first, '.'), 1)]);
+                $after = " AND $first > $value";
+                if (isset($keys[1])) {
+                    $second = $keys[1];
+                    $second_value = $wpdb->prepare('%s', $last[substr(strrchr('.' . $second, '.'), 1)]);
+                    $after = " AND ($first > $value OR ($first = $value AND $second > $second_value))";
+                }
+            }
+            $rows = $wpdb->get_results("$sql$after ORDER BY $order LIMIT $limit", ARRAY_A);
+            if ($wpdb->last_error || !$rows) {
+                break;
+            }
+            $last = end($rows);
+            yield from $rows;
+        } while (count($rows) === $limit);
+    }
+
+    /** Snapshot unused terms before deleting any, since deletions can change another term's eligibility. */
+    private static function sweep_unused_terms(): int
+    {
+        global $wpdb;
+
+        $snapshot = tmpfile();
+        if (!$snapshot) {
+            return 0;
+        }
+
+        try {
+            $sql = "SELECT tt.term_id, tt.taxonomy, tt.term_taxonomy_id FROM $wpdb->term_taxonomy AS tt
+                WHERE tt.count = 0 AND tt.parent <> 0
+                AND tt.parent NOT IN (SELECT term_id FROM $wpdb->term_taxonomy WHERE count = 0)";
+            foreach (self::sweep_rows($sql, ['tt.term_taxonomy_id']) as $row) {
+                $line = base64_encode(serialize($row)) . "\n";
+                if (fwrite($snapshot, $line) !== strlen($line)) {
+                    return 0;
+                }
+            }
+            if ($wpdb->last_error || !rewind($snapshot)) {
+                return 0;
+            }
+
+            $count = 0;
+            $check_terms = false;
+            while (($line = fgets($snapshot)) !== false) {
+                $term = unserialize(base64_decode($line), ['allowed_classes' => false]);
+                if (taxonomy_exists($term['taxonomy'])) {
+                    wp_delete_term((int)$term['term_id'], $term['taxonomy']);
+                }
+                else {
+                    $wpdb->query($wpdb->prepare("DELETE FROM $wpdb->term_taxonomy WHERE term_taxonomy_id = %d", $term['term_taxonomy_id']));
+                    $check_terms = true;
+                }
+                $count++;
+            }
+            if ($check_terms) {
+                self::delete_in_windows($wpdb->terms, 'term_id', "term_id NOT IN (SELECT term_id FROM $wpdb->term_taxonomy)");
+            }
+            return $count;
+        }
+        finally {
+            fclose($snapshot);
+        }
+    }
+
+    /** Return the sweep count. A completed duplicate sweep also knows its remaining count. */
+    public static function sweep(string $name, array $args = array(), ?int &$remaining = null)
     {
         global $wpdb;
 
         set_time_limit(60);
-
-        $query = array();
+        $remaining = null;
+        $count = 0;
 
         switch ($name) {
-
             case 'revisions':
             case 'auto_drafts':
             case 'deleted_posts':
-
-                if ($name == "revisions") {
-                    $query = $wpdb->get_col($wpdb->prepare("SELECT ID FROM $wpdb->posts WHERE post_type = %s", 'revision'));
-                }
-                else {
-                    $post_status = [
-                            'auto_drafts'   => 'auto-draft',
-                            'deleted_posts' => 'trash',
-                    ][$name];
-
-                    $query = $wpdb->get_col($wpdb->prepare("SELECT ID FROM $wpdb->posts WHERE post_status = %s", $post_status));
-                }
-
-                if ($query) {
-                    foreach ($query as $id) {
-                        wp_delete_post((int)$id, true);
-                    }
+                $predicate = [
+                    'revisions' => "post_type = 'revision'",
+                    'auto_drafts' => "post_status = 'auto-draft'",
+                    'deleted_posts' => "post_status = 'trash'",
+                ][$name];
+                foreach (self::sweep_rows("SELECT ID FROM $wpdb->posts WHERE $predicate", ['ID']) as $row) {
+                    wp_delete_post((int)$row['ID'], true);
+                    $count++;
                 }
                 break;
 
             case 'unapproved_comments':
             case 'spam_comments':
             case 'deleted_comments':
-
-                if ($name == 'unapproved_comments') {
-                    $query = $wpdb->get_col($wpdb->prepare("SELECT comment_ID FROM $wpdb->comments WHERE comment_approved = %s", '0'));
-                }
-                elseif ($name == 'deleted_comments') {
-                    $query = $wpdb->get_col($wpdb->prepare("SELECT comment_ID FROM $wpdb->comments WHERE (comment_approved = %s OR comment_approved = %s)", 'trash', 'post-trashed'));
-                }
-                else {
-                    $query = $wpdb->get_col($wpdb->prepare("SELECT comment_ID FROM $wpdb->comments WHERE comment_approved = %s", 'spam'));
-                }
-
-
-                if ($query) {
-                    foreach ($query as $id) {
-                        wp_delete_comment((int)$id, true);
-                    }
+                $predicate = [
+                    'unapproved_comments' => "comment_approved = '0'",
+                    'spam_comments' => "comment_approved = 'spam'",
+                    'deleted_comments' => "comment_approved IN ('trash', 'post-trashed')",
+                ][$name];
+                foreach (self::sweep_rows("SELECT comment_ID FROM $wpdb->comments WHERE $predicate", ['comment_ID']) as $row) {
+                    wp_delete_comment((int)$row['comment_ID'], true);
+                    $count++;
                 }
                 break;
 
             case 'transient_options':
-                $query = $wpdb->get_col($wpdb->prepare("SELECT option_id FROM $wpdb->options WHERE option_name LIKE(%s)", '%_transient_%'));
-                if (!empty($query)) {
-                    $wpdb->query("DELETE FROM $wpdb->options WHERE option_id IN (" . implode(', ', $query) . ") ");
-                }
+                $count = $wpdb->query("DELETE FROM $wpdb->options WHERE " . self::transient_condition());
+                break;
+
+            case 'oembed_postmeta':
+                $count = self::delete_in_windows($wpdb->postmeta, 'meta_id', self::oembed_condition());
                 break;
 
             case 'orphan_postmeta':
-            case 'oembed_postmeta':
-
-                if ($name === 'orphan_postmeta')
-                    $query = $wpdb->get_col("SELECT meta_id FROM $wpdb->postmeta WHERE post_id NOT IN (SELECT ID FROM $wpdb->posts)");
-                else
-                    $query = $wpdb->get_col($wpdb->prepare("SELECT meta_id FROM $wpdb->postmeta WHERE meta_key LIKE (%s)", '%_oembed_%'));
-
-                if (!empty($query)) {
-
-                    $wpdb->query("DELETE FROM $wpdb->postmeta WHERE meta_id IN (" . implode(', ', $query) . ")");
-
-                }
-                break;
-
             case 'orphan_commentmeta':
-                $query = $wpdb->get_col("SELECT meta_id FROM $wpdb->commentmeta WHERE comment_id NOT IN (SELECT comment_ID FROM $wpdb->comments)");
-
-                if (!empty($query)) {
-
-                    $wpdb->query("DELETE FROM $wpdb->commentmeta WHERE meta_id IN (" . implode(', ', $query) . ") ");
-                }
-                break;
-
             case 'orphan_usermeta':
-                $query = $wpdb->get_col("SELECT umeta_id FROM $wpdb->usermeta WHERE user_id NOT IN (SELECT ID FROM $wpdb->users)");
-                if (!empty($query)) {
-
-                    $wpdb->query("DELETE FROM $wpdb->usermeta WHERE umeta_id IN (" . implode(', ', $query) . ")");
-                }
-                break;
-
             case 'orphan_termmeta':
-                $query = $wpdb->get_col("SELECT meta_id FROM $wpdb->termmeta WHERE term_id NOT IN (SELECT term_id FROM $wpdb->terms)");
-                if (!empty($query)) {
-
-                    $wpdb->query("DELETE FROM $wpdb->termmeta WHERE meta_id IN (" . implode(', ', $query) . ") ");
-                }
+                [$table, $id, $owner, $parent_table, $parent_id] = self::metadata_table(substr($name, strlen('orphan_')));
+                $count = self::delete_in_windows($table, $id, "$owner NOT IN (SELECT $parent_id FROM $parent_table)");
                 break;
 
             case 'orphan_term_relationships':
-                $query = $wpdb->get_results("SELECT tr.object_id, tr.term_taxonomy_id, tt.term_id, tt.taxonomy FROM $wpdb->term_relationships AS tr INNER JOIN $wpdb->term_taxonomy AS tt ON tr.term_taxonomy_id = tt.term_taxonomy_id WHERE tr.object_id NOT IN (SELECT ID FROM $wpdb->posts)"); // WPCS: unprepared SQL ok.
-                if ($query) {
-                    foreach ($query as $tax) {
-                        $wp_remove_object_terms = wp_remove_object_terms((int)$tax->object_id, (int)$tax->term_id, $tax->taxonomy);
-                        if (true !== $wp_remove_object_terms) {
-                            $wpdb->query($wpdb->prepare("DELETE FROM $wpdb->term_relationships WHERE object_id = %d AND term_taxonomy_id = %d", $tax->object_id, $tax->term_taxonomy_id));
-                        }
+                $sql = 'SELECT tr.object_id, tr.term_taxonomy_id, tt.term_id, tt.taxonomy' . self::orphan_relationships_query();
+                foreach (self::sweep_rows($sql, ['tr.object_id', 'tr.term_taxonomy_id']) as $row) {
+                    $object = (int)$row['object_id'];
+                    if (true !== wp_remove_object_terms($object, (int)$row['term_id'], $row['taxonomy'])) {
+                        $wpdb->query($wpdb->prepare("DELETE FROM $wpdb->term_relationships WHERE object_id = %d AND term_taxonomy_id = %d", $object, $row['term_taxonomy_id']));
                     }
+                    $count++;
                 }
                 break;
 
             case 'unused_terms':
-                //SELECT tt.term_taxonomy_id, t.term_id, tt.taxonomy FROM $wpdb->terms AS t INNER JOIN $wpdb->term_taxonomy AS tt ON t.term_id = tt.term_id WHERE tt.count = %d AND t.term_id
-                $query = $wpdb->get_results("SELECT tt.term_id, tt.taxonomy, tt.term_taxonomy_id FROM $wpdb->term_taxonomy  AS tt WHERE tt.count = 0 AND tt.parent <> 0 AND tt.parent NOT IN (SELECT term_id FROM $wpdb->term_taxonomy WHERE count = 0 )"); // WPCS: unprepared SQL ok.
-                if ($query) {
-                    $check_wp_terms = false;
-                    foreach ($query as $tax) {
-                        if (taxonomy_exists($tax->taxonomy)) {
-                            wp_delete_term((int)$tax->term_id, $tax->taxonomy);
-                        }
-                        else {
-                            $wpdb->query($wpdb->prepare("DELETE FROM $wpdb->term_taxonomy WHERE term_taxonomy_id = %d", (int)$tax->term_taxonomy_id));
-                            $check_wp_terms = true;
-                        }
-                    }
-                    // We need this for invalid taxonomies.
-                    if ($check_wp_terms) {
-                        $wpdb->get_results("DELETE FROM $wpdb->terms WHERE term_id NOT IN (SELECT term_id FROM $wpdb->term_taxonomy)");
-                    }
-                }
+                $count = self::sweep_unused_terms();
                 break;
 
             case 'duplicated_postmeta':
-                $query = $wpdb->get_results($wpdb->prepare("SELECT GROUP_CONCAT(meta_id) AS ids, post_id, COUNT(*) AS count FROM $wpdb->postmeta GROUP BY post_id, meta_key, meta_value HAVING count > %d", 1));
-                if ($query) {
-                    foreach ($query as $meta) {
-                        $ids = array_map('intval', explode(',', $meta->ids));
-                        array_pop($ids);
-                        $wpdb->query($wpdb->prepare("DELETE FROM $wpdb->postmeta WHERE meta_id IN (" . implode(',', $ids) . ') AND post_id = %d', (int)$meta->post_id)); // WPCS: unprepared SQL ok.
-                    }
-                }
-                break;
-
             case 'duplicated_commentmeta':
-                $query = $wpdb->get_results($wpdb->prepare("SELECT GROUP_CONCAT(meta_id) AS ids, comment_id, COUNT(*) AS count FROM $wpdb->commentmeta GROUP BY comment_id, meta_key, meta_value HAVING count > %d", 1));
-                if ($query) {
-                    foreach ($query as $meta) {
-                        $ids = array_map('intval', explode(',', $meta->ids));
-                        array_pop($ids);
-                        $wpdb->query($wpdb->prepare("DELETE FROM $wpdb->commentmeta WHERE meta_id IN (" . implode(',', $ids) . ') AND comment_id = %d', (int)$meta->comment_id)); // WPCS: unprepared SQL ok.
-                    }
-                }
-                break;
-
             case 'duplicated_usermeta':
-                $query = $wpdb->get_results($wpdb->prepare("SELECT GROUP_CONCAT(umeta_id) AS ids, user_id, COUNT(*) AS count FROM $wpdb->usermeta GROUP BY user_id, meta_key, meta_value HAVING count > %d", 1));
-                if ($query) {
-                    foreach ($query as $meta) {
-                        $ids = array_map('intval', explode(',', $meta->ids));
-                        array_pop($ids);
-                        $wpdb->query($wpdb->prepare("DELETE FROM $wpdb->usermeta WHERE umeta_id IN (" . implode(',', $ids) . ') AND user_id = %d', (int)$meta->user_id)); // WPCS: unprepared SQL ok.
-                    }
-                }
-                break;
-
             case 'duplicated_termmeta':
-                $query = $wpdb->get_results($wpdb->prepare("SELECT GROUP_CONCAT(meta_id) AS ids, term_id, COUNT(*) AS count FROM $wpdb->termmeta GROUP BY term_id, meta_key, meta_value HAVING count > %d", 1));
-                if ($query) {
-                    foreach ($query as $meta) {
-                        $ids = array_map('intval', explode(',', $meta->ids));
-                        array_pop($ids);
-                        $wpdb->query($wpdb->prepare("DELETE FROM $wpdb->termmeta WHERE meta_id IN (" . implode(',', $ids) . ') AND term_id = %d', (int)$meta->term_id)); // WPCS: unprepared SQL ok.
-                    }
-                }
+                $count = self::sweep_duplicates(substr($name, strlen('duplicated_')), false, $remaining);
                 break;
         }
 
-        return empty($query) ? 0 : number_format_i18n(count($query));
+        return $count ? number_format_i18n($count) : 0;
     }
 
     public static function cron_job()
@@ -916,7 +1033,7 @@ class DBSupport
         /*
          * Clear wp transients
          */
-        $results += $wpdb->query("DELETE FROM {$wpdb->options}options WHERE option_name LIKE '%_transient_%';");
+        $results += $wpdb->query("DELETE FROM $wpdb->options WHERE " . self::transient_condition());
 
         /*
          * Delete posts and pages auto-draft
@@ -926,17 +1043,21 @@ class DBSupport
         /*
         * Delete orphaned post attachments
         */
-        $results += $wpdb->query("DELETE p1 FROM wp_posts p1 LEFT JOIN wp_posts p2 ON p1.post_parent = p2.ID WHERE p1.post_parent > 0 AND p1.post_type = 'attachment' AND p2.ID IS NULL");
+        $removed_attachments = $wpdb->query("DELETE p1 FROM wp_posts p1 LEFT JOIN wp_posts p2 ON p1.post_parent = p2.ID WHERE p1.post_parent > 0 AND p1.post_type = 'attachment' AND p2.ID IS NULL");
+        $results += $removed_attachments;
+        if ($removed_attachments) {
+            MediaStatistics::invalidate_counts();
+        }
 
         /*
          * Delete orphaned comments
          */
-        $results += $wpdb->query("DELETE FROM {$wpdb->commentmeta} WHERE comment_id NOT IN (SELECT comment_id FROM {$wpdb->comments});");
+        $results += self::delete_in_windows($wpdb->commentmeta, 'meta_id', "comment_id NOT IN (SELECT comment_id FROM $wpdb->comments)");
 
         /*
          * Delete duplicated post meta
          */
-        $results += $wpdb->query("DELETE t1 FROM {$wpdb->postmeta} t1 INNER JOIN {$wpdb->postmeta} t2 WHERE t1.meta_id < t2.meta_id AND t1.meta_key = t2.meta_key AND t1.meta_value = t2.meta_value AND t1.post_id = t2.post_id");
+        $results += self::sweep_duplicates('postmeta', true);
 
         /*
          * Delete useless post meta
@@ -950,18 +1071,18 @@ class DBSupport
         /*
          * Delete orphaned post meta
          */
-        $results += $wpdb->query("DELETE pm FROM {$wpdb->postmeta} AS pm LEFT JOIN {$wpdb->posts} wp ON wp.ID = pm.post_id WHERE wp.ID IS NULL;");
+        $results += self::delete_in_windows($wpdb->postmeta, 'meta_id', "NOT EXISTS (SELECT 1 FROM $wpdb->posts p WHERE p.ID = $wpdb->postmeta.post_id)");
 
         /*
         * Delete empty postmeta
         */
-        $results += $wpdb->query("DELETE FROM {$wpdb->postmeta} WHERE meta_value = '';");
+        $results += self::delete_in_windows($wpdb->postmeta, 'meta_id', "meta_value = ''");
 
         /*
         * Clear terms relationships
         */
         $results += $wpdb->query("DELETE tr FROM {$wpdb->term_taxonomy} AS tr LEFT JOIN {$wpdb->terms} ON tr.term_id = {$wpdb->terms}.term_id WHERE {$wpdb->terms}.term_id is NULL;");
-        $results += $wpdb->query("DELETE tr FROM {$wpdb->term_relationships} AS tr LEFT JOIN {$wpdb->posts} ON tr.object_id = {$wpdb->posts}.ID LEFT JOIN {$wpdb->term_taxonomy} ON tr.term_taxonomy_id = {$wpdb->term_taxonomy}.term_taxonomy_id WHERE {$wpdb->posts}.ID is NULL AND ({$wpdb->term_taxonomy}.taxonomy = 'category' OR {$wpdb->term_taxonomy}.taxonomy is NULL);");
+        $results += $wpdb->query('DELETE tr' . self::orphan_relationships_query(true));
 
         return $results;
     }
@@ -1038,10 +1159,12 @@ class DBSupport
             case 'repair':
 
                 foreach ($tables as $table) {
-                    $query_result = $wpdb->get_results("REPAIR TABLE " . $table);
-                    $succeeded++;
-                    if (isset($query_result[0]->Msg_type)) {
-                        $succeeded--;
+                    $query_result = $wpdb->get_results('REPAIR TABLE ' . self::quote_table_name($table));
+                    foreach ($query_result ?: array() as $result) {
+                        if (strcasecmp($result->Msg_type ?? '', 'status') === 0 && strcasecmp($result->Msg_text ?? '', 'OK') === 0) {
+                            $succeeded++;
+                            break;
+                        }
                     }
                 }
                 break;
@@ -1050,207 +1173,340 @@ class DBSupport
         return $succeeded;
     }
 
+    /** Read and check the whole dump before applying any of its statements. */
     public static function restore_db($backup)
     {
         global $wpdb;
 
-        $tables = $wpdb->get_col('SHOW TABLES');
-
-        foreach ($tables as $table) {
-            $wpdb->query("DROP TABLE {$table}");
+        if (!is_file($backup) || !($file = @fopen($backup, 'rb'))) {
+            return false;
         }
 
-        $query = '';
-
-        $lines = file($backup);
-
-        foreach ($lines as $line) {
-
-            if (str_starts_with($line, '--') || $line == '') {
-                continue;
+        $previous_suppression = $wpdb->suppress_errors();
+        try {
+            $identifier = '(`(?:``|[^`])+`|[a-z0-9_$]+)';
+            $create_table = '/^CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?' . $identifier . '\s*\(/i';
+            $drop_table = '/^DROP\s+TABLE\s+(?:IF\s+EXISTS\s+)?' . $identifier . '$/iD';
+            $create_view = '/^\/\*!\d+\s+(?:CREATE\s+)?VIEW\s+' . $identifier . '\s/i';
+            $creates = $drops = array();
+            $statements = self::backup_statements($file);
+            foreach ($statements as $sql) {
+                if (preg_match($create_table, $sql, $match) || preg_match($create_view, $sql, $match)) {
+                    $creates[self::dump_table_name($match[1])] = true;
+                }
+                elseif (preg_match('/^DROP\s+TABLE\b/i', $sql)) {
+                    if (!preg_match($drop_table, $sql, $match)) {
+                        return false;
+                    }
+                    $drops[self::dump_table_name($match[1])] = true;
+                }
+            }
+            if (!$statements->getReturn() || !$creates || array_diff_key($drops, $creates) || !rewind($file)) {
+                return false;
             }
 
-            $query .= $line;
-
-            if (str_ends_with(trim($line), ';')) {
-
-                $wpdb->query($query);
-
-                $query = '';
+            $statements = self::backup_statements($file);
+            foreach ($statements as $sql) {
+                // PHP dumps contain CREATE TABLE without the preceding mysqldump DROP.
+                if (preg_match($create_table, $sql, $match)) {
+                    $table = self::dump_table_name($match[1]);
+                    if (!isset($drops[$table]) && $wpdb->query('DROP TABLE IF EXISTS ' . self::quote_table_name($table)) === false) {
+                        return false;
+                    }
+                }
+                if ($wpdb->query($sql) === false) {
+                    return false;
+                }
             }
-
-            set_time_limit(30);
+            return $statements->getReturn();
         }
-        return true;
+        finally {
+            $wpdb->suppress_errors($previous_suppression);
+            fclose($file);
+        }
     }
 
+    /** Read the statement and delimiter layout emitted by the backup writers. */
+    private static function backup_statements($file): \Generator
+    {
+        $delimiter = ';';
+        $statement = '';
+        $native_dump = $native_footer = false;
+        while (($line = fgets($file)) !== false) {
+            $trimmed = trim($line);
+            if ($statement === '') {
+                if (substr($trimmed, 0, 2) === '--') {
+                    $native_dump = $native_dump || preg_match('/^-- (?:MySQL|MariaDB) dump\b/', $trimmed);
+                    $native_footer = $native_footer || preg_match('/^-- Dump completed(?: on .+)?$/D', $trimmed);
+                    continue;
+                }
+                if ($trimmed === '' || $trimmed[0] === '#') {
+                    continue;
+                }
+                if (preg_match('/^DELIMITER\s+(\S+)$/iD', $trimmed, $match)) {
+                    $delimiter = $match[1];
+                    continue;
+                }
+            }
+
+            $length = strlen($delimiter);
+            if (substr($trimmed, -$length) === $delimiter) {
+                $sql = trim($statement . substr($trimmed, 0, -$length));
+                if ($sql !== '') {
+                    set_time_limit(30);
+                    yield $sql;
+                }
+                $statement = '';
+            }
+            else {
+                $statement .= $line;
+            }
+        }
+        return feof($file) && trim($statement) === '' && $delimiter === ';' && (!$native_dump || $native_footer);
+    }
+
+    /** Decode a table name from a generated SQL statement. */
+    private static function dump_table_name(string $identifier): string
+    {
+        return $identifier[0] === '`' ? str_replace('``', '`', substr($identifier, 1, -1)) : $identifier;
+    }
+
+    /** Quote a table name as a single SQL identifier. */
+    private static function quote_table_name(string $table): string
+    {
+        return '`' . str_replace('`', '``', $table) . '`';
+    }
+
+    /** Find a complete, non-null unique index that can order every exported row. */
+    private static function dump_cursor_columns(array $indexes): array
+    {
+        $keys = array();
+        foreach ($indexes as $index) {
+            if ((int)$index['Non_unique'] === 0) {
+                $keys[$index['Key_name']][(int)$index['Seq_in_index']] =
+                    !empty($index['Column_name']) && empty($index['Null']) && $index['Sub_part'] === null
+                    && $index['Index_type'] === 'BTREE' && ($index['Visible'] ?? 'YES') === 'YES'
+                    && ($index['Ignored'] ?? 'NO') === 'NO' ? $index['Column_name'] : null;
+            }
+        }
+        if (isset($keys['PRIMARY'])) {
+            $keys = array('PRIMARY' => $keys['PRIMARY']) + $keys;
+        }
+        foreach ($keys as $columns) {
+            if (!in_array(null, $columns, true)) {
+                ksort($columns);
+                return array_values($columns);
+            }
+        }
+        return array();
+    }
+
+    /** Expand a composite cursor into indexable ranges, with equality on its preceding columns. */
+    private static function dump_cursor_condition(array $columns, array $last): string
+    {
+        global $wpdb;
+
+        $ranges = $prefix = array();
+        foreach ($columns as $column) {
+            $quoted = self::quote_table_name($column);
+            $literal = $wpdb->prepare('%s', $last[$column]);
+            $ranges[] = '(' . implode(' AND ', array_merge($prefix, array("$quoted > $literal"))) . ')';
+            $prefix[] = "$quoted = $literal";
+        }
+        return ' WHERE ' . implode(' OR ', $ranges);
+    }
+
+    /** Write a PHP-generated SQL backup in batches. */
     public static function queryDump_db($SQLfilename, $_excluded_tables = array(), $row_number = 500)
     {
         global $wpdb;
 
-        $tables = $wpdb->get_col('SHOW TABLES');
-        $output = '';
+        $row_number = (int)$row_number;
+        if ($row_number < 1) {
+            return false;
+        }
 
-        if (file_exists($SQLfilename))
-            unlink($SQLfilename);
+        return self::publish_backup($SQLfilename, static function (string $temporary) use ($wpdb, $_excluded_tables, $row_number): bool {
+            $tables = $wpdb->get_col('SHOW TABLES');
+            if ($wpdb->last_error || !($file = @fopen($temporary, 'wb'))) {
+                return false;
+            }
 
-        $file_descriptor = fopen($SQLfilename, 'w');
-
-        $available_memory = UtilEnv::size2bytes(@ini_get('memory_limit'));
-
-        foreach ($tables as $table) {
-
-            set_time_limit(60);
-
-            if (empty($_excluded_tables) or !(in_array($table, $_excluded_tables))) {
-
-                /**
-                 * Rules for CREATE TABLE
-                 */
-                $result = $wpdb->get_row('SHOW CREATE TABLE ' . $table, ARRAY_N);
-                $output .= $result[1] . ";" . PHP_EOL . PHP_EOL;
-
-                $iter = 0;
-
-                while ($result = $wpdb->get_results("SELECT * FROM {$table} LIMIT {$row_number} OFFSET " . ($iter++ * $row_number), ARRAY_N)) {
-
-                    $nres = count($result) - 1;
-
-                    $output .= 'INSERT INTO ' . $table . ' VALUES';
-                    foreach ($result as $n => $row) {
-
-                        $row = array_map(array($wpdb, '_real_escape'), $row);
-
-                        $output .= '( "' . implode('", "', $row) . '" )';
-
-                        if ($n < $nres) $output .= ', ';
+            $written = false;
+            try {
+                foreach (array_diff($tables, (array)$_excluded_tables) as $table) {
+                    set_time_limit(60);
+                    $table = self::quote_table_name($table);
+                    $definition = $wpdb->get_row("SHOW CREATE TABLE $table", ARRAY_N);
+                    if (empty($definition[1]) || $wpdb->last_error) {
+                        return false;
+                    }
+                    $sql = $definition[1] . ";\n\n";
+                    if (@fwrite($file, $sql) !== strlen($sql)) {
+                        return false;
                     }
 
-                    $output .= ';' . PHP_EOL;
-
-                    if ($available_memory - memory_get_usage() < 10485760) {
-                        fwrite($file_descriptor, $output);
-                        $output = '';
-                        $wpdb->flush();
+                    $indexes = stripos($definition[1], 'CREATE TABLE ') === 0
+                        ? $wpdb->get_results("SHOW INDEX FROM $table", ARRAY_A) : array();
+                    if ($wpdb->last_error) {
+                        return false;
                     }
+                    $columns = self::dump_cursor_columns($indexes);
+                    $fields = array_fill_keys($columns, true);
+                    $order = $columns ? ' ORDER BY ' . implode(', ', array_map([self::class, 'quote_table_name'], $columns)) : '';
+                    $last = null;
+                    for ($offset = 0; ; $offset += $row_number) {
+                        $where = $last === null ? '' : self::dump_cursor_condition($columns, $last);
+                        // Tables without a usable unique index still need positional pagination.
+                        $limit = $columns ? "LIMIT $row_number" : "LIMIT $row_number OFFSET $offset";
+                        $rows = $wpdb->get_results("SELECT * FROM $table$where$order $limit", ARRAY_A);
+                        if ($wpdb->last_error) {
+                            return false;
+                        }
+                        if (!$rows) {
+                            break;
+                        }
 
+                        $tuples = array();
+                        foreach ($rows as $row) {
+                            $values = array();
+                            foreach ($row as $value) {
+                                $values[] = $value === null ? 'NULL' : "'" . $wpdb->remove_placeholder_escape($wpdb->_real_escape($value)) . "'";
+                            }
+                            $tuples[] = '(' . implode(', ', $values) . ')';
+                        }
+                        $sql = "INSERT INTO $table VALUES " . implode(', ', $tuples) . ";\n";
+                        if (@fwrite($file, $sql) !== strlen($sql)) {
+                            return false;
+                        }
+                        if (count($rows) < $row_number) {
+                            break;
+                        }
+                        if ($columns) {
+                            $cursor = array_intersect_key(end($rows), $fields);
+                            if (count($cursor) !== count($columns)) {
+                                // A key can refer to an invisible column omitted by SELECT *.
+                                $columns = array();
+                                $last = null;
+                            }
+                            elseif ($last === $cursor) {
+                                return false;
+                            }
+                            else {
+                                $last = $cursor;
+                            }
+                        }
+                    }
                 }
-                fwrite($file_descriptor, $output);
-                $output = '';
+                $written = fflush($file);
+            }
+            finally {
+                $closed = fclose($file);
                 $wpdb->flush();
             }
-        }
 
-        $wpdb->flush();
-
-        fclose($file_descriptor);
-
-        return true;
+            return $written && $closed;
+        });
     }
 
+    /** Run mysqldump with WordPress's database connection parameters. */
     public static function mysqlDump_db($SQLfilename, $_excluded_tables = array(), $mysqldump_locations = '')
-    {
-        set_time_limit(120);
-
-        $host = explode(':', DB_HOST, 2);
-
-        $host = $host[0];
-        $port = str_contains(DB_HOST, ':') ? $host[1] : '';
-
-        // Path to the mysqldump executable
-        $cmd = escapeshellarg(self::get_mysqlDump_cmd_path($mysqldump_locations));
-
-        // We don't want to create a new DB
-        $cmd .= ' --single-transaction --no-create-db --hex-blob';
-
-        // Username
-        $cmd .= ' -u ' . escapeshellarg(DB_USER);
-
-        // Don't pass the password if it's blank
-        if (DB_PASSWORD) {
-            $cmd .= ' -p' . escapeshellarg(DB_PASSWORD);
-        }
-
-        // Set the host
-        $cmd .= ' -h ' . escapeshellarg($host);
-
-        // Set the port if it was set
-        if (!empty($port) and is_numeric($port)) {
-            $cmd .= ' -P ' . $port;
-        }
-
-        // The file we're saving too
-        $cmd .= ' -r ' . escapeshellarg($SQLfilename);
-
-        $excluded_tables = self::filter_existing_table_names((array)$_excluded_tables);
-
-        if (!empty($excluded_tables)) {
-            foreach ($excluded_tables as $table) {
-                $cmd .= ' --ignore-table=' . escapeshellarg(DB_NAME . '.' . $table);
-            }
-        }
-
-        // The database we're dumping
-        $cmd .= ' ' . escapeshellarg(DB_NAME);
-
-        // Pipe STDERR to STDOUT
-        $cmd .= ' 2>&1';
-
-        $gone_ok = @shell_exec($cmd);
-
-        if (!$gone_ok) {
-
-            if (file_exists($SQLfilename))
-                unlink($SQLfilename);
-
-            return false;
-        }
-
-        // If we have an empty file delete it
-        if (UtilEnv::filesize($SQLfilename) === 0) {
-            unlink($SQLfilename);
-            return false;
-        }
-
-        return true;
-    }
-
-    private static function filter_existing_table_names(array $tables): array
     {
         global $wpdb;
 
-        $existing_tables = array_flip(array_map('strval', (array)$wpdb->get_col('SHOW TABLES')));
-        $valid_tables = [];
+        $executable = self::get_mysqlDump_cmd_path($mysqldump_locations);
+        if ($executable === false) {
+            return false;
+        }
+        $connection = $wpdb->parse_db_host(DB_HOST);
+        if ($connection === false) {
+            return false;
+        }
 
-        foreach ($tables as $table) {
-            $table = (string)$table;
-
-            if ('' === $table || !preg_match('/^[A-Za-z0-9_$]+$/', $table)) {
-                continue;
+        set_time_limit(120);
+        list($host, $port, $socket) = $connection;
+        $command = array($executable, '--single-transaction', '--no-create-db', '--hex-blob', '--user=' . DB_USER, '--host=' . $host);
+        if (DB_PASSWORD !== '') {
+            $command[] = '--password=' . DB_PASSWORD;
+        }
+        if ($port !== null) {
+            $command[] = '--port=' . $port;
+            if ($socket === null) {
+                $command[] = '--protocol=TCP';
             }
-
-            if (isset($existing_tables[$table])) {
-                $valid_tables[$table] = $table;
+        }
+        if ($socket !== null) {
+            $command[] = '--socket=' . $socket;
+        }
+        foreach ((array)$_excluded_tables as $table) {
+            if (is_string($table) && $table !== '') {
+                $command[] = '--ignore-table=' . DB_NAME . '.' . $table;
             }
         }
 
-        return array_values($valid_tables);
+        return self::publish_backup($SQLfilename, static function (string $temporary) use ($command): bool {
+            $command[] = '--result-file=' . $temporary;
+            $command[] = '--';
+            $command[] = DB_NAME;
+            $null = DIRECTORY_SEPARATOR === '\\' ? 'NUL' : '/dev/null';
+            $process = @proc_open($command, array(
+                0 => array('file', $null, 'r'),
+                1 => array('file', $null, 'w'),
+                2 => array('file', $null, 'w'),
+            ), $pipes, null, null, array('bypass_shell' => true));
+
+            return is_resource($process) && proc_close($process) === 0;
+        });
     }
 
-    public static function get_mysqlDump_cmd_path($mysqldump_path = '')
+    /** Keep partial writes outside the backup list and publish only complete files. */
+    private static function publish_backup(string $filename, callable $write): bool
     {
-        // Check shell_exec is available
-        if (!UtilEnv::is_shell_exec_available())
+        $directory = realpath(dirname($filename));
+        if ($directory === false || !is_dir($directory)) {
             return false;
-
-        if (!empty($mysqldump_locations)) {
-
-            return @is_executable(UtilEnv::normalize_path($mysqldump_locations));
+        }
+        $temporary = @tempnam($directory, '.wpopt-db-');
+        if ($temporary === false) {
+            return false;
         }
 
-        // check mysqldump command
-        if (is_null(shell_exec('hash mysqldump 2>&1'))) {
-            return 'mysqldump';
+        try {
+            if (realpath(dirname($temporary)) !== $directory || !$write($temporary)) {
+                return false;
+            }
+            clearstatcache(true, $temporary);
+            return is_file($temporary) && filesize($temporary) > 0 && @rename($temporary, $filename);
+        }
+        finally {
+            if (is_file($temporary)) {
+                unlink($temporary);
+            }
+        }
+    }
+
+    /** Resolve the configured executable, or search PATH and common install locations. */
+    public static function get_mysqlDump_cmd_path($mysqldump_path = '')
+    {
+        if (!function_exists('proc_open') || !function_exists('proc_close')) {
+            return false;
+        }
+
+        $mysqldump_path = (string)$mysqldump_path;
+        if ($mysqldump_path !== '') {
+            $path = realpath($mysqldump_path);
+            return $path !== false && is_file($path) && is_executable($path) ? $path : false;
+        }
+
+        $suffix = DIRECTORY_SEPARATOR === '\\' ? '.exe' : '';
+        foreach (explode(PATH_SEPARATOR, (string)getenv('PATH')) as $directory) {
+            if ($directory === '') {
+                continue;
+            }
+            $path = realpath(trim($directory, '"') . DIRECTORY_SEPARATOR . 'mysqldump' . $suffix);
+            if ($path !== false && is_file($path) && is_executable($path)) {
+                return $path;
+            }
         }
 
         $mysqldump_locations = array(
@@ -1272,15 +1528,14 @@ class DBSupport
             '/Program Files/MySQL/MySQL Server 4.1/bin/mysqldump'
         );
 
-        $mysqldump_command_path = '';
-
-        // Find the one which works
-        foreach ((array)$mysqldump_locations as $location) {
-            if (@is_executable(UtilEnv::normalize_path($location)))
-                $mysqldump_command_path = $location;
+        foreach ($mysqldump_locations as $location) {
+            $path = realpath($location . $suffix);
+            if ($path !== false && is_file($path) && is_executable($path)) {
+                return $path;
+            }
         }
 
-        return empty($mysqldump_command_path) ? false : $mysqldump_command_path;
+        return false;
     }
 
 }

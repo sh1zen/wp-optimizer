@@ -18,11 +18,12 @@ class Minify_HTML extends Minify
     private int $_placeholderCount = 0;
 
     // Pre-compiled regex patterns (compiled once, reused)
-    private const PATTERN_SCRIPT = '~(\s*)(<script\b[^>]*>)([\s\S]*?)</script>(\s*)~iu';
-    private const PATTERN_STYLE = '~\s*(<style\b[^>]*>)([\s\S]*?)</style>\s*~iu';
-    private const PATTERN_COMMENT = '~<!--([\s\S]*?)-->~u';
-    private const PATTERN_PRE = '~\s*(<pre\b[^>]*>[\s\S]*?</pre>)\s*~iu';
-    private const PATTERN_TEXTAREA = '~\s*(<textarea\b[^>]*>[\s\S]*?</textarea>)\s*~iu';
+    private const PATTERN_OPAQUE = <<<'REGEX'
+~<!--(?<comment>[\s\S]*?)-->|(?<open><(?<tag>script|style|textarea|title)(?=[\s/>])(?:[^"'<>]|"[^"]*"|'[^']*')*>)(?<body>[\s\S]*?)</\k<tag>\s*>|(?<markup></?[a-z](?:[^"'<>]|"[^"]*"|'[^']*')*>)~i
+REGEX;
+    private const PATTERN_PRE = <<<'REGEX'
+~<pre(?=[\s/>])(?:[^"'<>]|"[^"]*"|'[^']*')*>[\s\S]*?</pre\s*>~i
+REGEX;
     private const PATTERN_DATA_URI = '~(=(["\'])data:.*\2)~Ui';
     private const PATTERN_TRIM_LINES = '~^\s+|\s+$~mu';
     private const PATTERN_OUTSIDE_TAG = '~>([^<]+)<~';
@@ -30,10 +31,6 @@ class Minify_HTML extends Minify
     private const PATTERN_CDATA_CHECK = '~[<&]|--|]]>~';
     private const PATTERN_HTML_COMMENT_CSS = '~^\s*<!--|-->\s*$~';
     private const PATTERN_HTML_COMMENT_JS = '~^\s*<!--\s*|\s*(?://)?\s*-->\s*$~u';
-
-    // Block elements pattern (built once)
-    private const BLOCK_ELEMENTS = 'area|article|aside|basefont|base|blockquote|body|canvas|caption|center|colgroup|col|dd|dir|div|dl|dt|fieldset|figcaption|figure|footer|form|frameset|frame|h[1-6]|head|header|hgroup|hr|html|legend|li|link|main|map|menu|meta|nav|ol|optgroup|option|output|p|param|section|table|tbody|thead|td|th|tr|tfoot|title|ul|video|block|svg';
-    private ?string $blockElementsPattern = null;
 
     public function __construct(string $html, array $options = [])
     {
@@ -83,20 +80,25 @@ class Minify_HTML extends Minify
     {
         $content = $this->content;
 
-        // Replace SCRIPTs with placeholders
-        $content = preg_replace_callback(self::PATTERN_SCRIPT, [$this, '_removeScriptCB'], $content);
-
-        // Replace STYLEs with placeholders
-        $content = preg_replace_callback(self::PATTERN_STYLE, [$this, '_removeStyleCB'], $content);
-
-        // Remove HTML comments (not containing IE conditional comments)
-        if (!$this->keepComments) {
-            $content = preg_replace_callback(self::PATTERN_COMMENT, [$this, '_commentCB'], $content);
-        }
-
-        // Replace PREs and TEXTAREAs with placeholders
-        $content = preg_replace_callback(self::PATTERN_PRE, [$this, '_removeCB'], $content);
-        $content = preg_replace_callback(self::PATTERN_TEXTAREA, [$this, '_removeCB'], $content);
+        // Consume raw-text blocks and comments in document order.
+        $content = preg_replace_callback(self::PATTERN_OPAQUE, function (array $match): string {
+            if (isset($match['markup'])) { return $match[0]; }
+            switch (strtolower($match['tag'] ?? '')) {
+                case 'script':
+                    return $this->_removeScriptCB($match['open'], $match['body']);
+                case 'style':
+                    return $this->_removeStyleCB($match['open'], $match['body']);
+                case '':
+                    $comment = $match['comment'];
+                    if (!$this->keepComments && ($comment[0] ?? '') !== '[' && strpos($comment, '<![') === false) {
+                        return '';
+                    }
+            }
+            return $this->_reservePlace($match[0]);
+        }, $content);
+        $content = preg_replace_callback(self::PATTERN_PRE, function (array $match): string {
+            return $this->_reservePlace($match[0]);
+        }, $content);
 
         // Replace data: URIs with placeholders
         $content = preg_replace_callback(self::PATTERN_DATA_URI, [$this, '_removeDataURICB'], $content);
@@ -104,10 +106,7 @@ class Minify_HTML extends Minify
         // Trim each line
         $content = preg_replace(self::PATTERN_TRIM_LINES, ' ', $content);
 
-        // Remove ws around block elements
-        $content = preg_replace($this->getBlockElementsPattern(), '$1', $content);
-
-        // Remove ws outside all elements
+        // Keep each text boundary's space. CSS can lay out adjacent tags inline.
         $content = preg_replace_callback(self::PATTERN_OUTSIDE_TAG, [$this, '_outsideTagCB'], $content);
 
         // Normalize whitespace in open tags
@@ -132,21 +131,9 @@ class Minify_HTML extends Minify
         $this->content = $content;
     }
 
-    private function getBlockElementsPattern(): string
-    {
-        return $this->blockElementsPattern ??= '~\s+(</?(?:' . self::BLOCK_ELEMENTS . ')\b[^>]*>)~iu';
-    }
-
-    protected function _commentCB(array $m): string
-    {
-        // Preserve IE conditional comments
-        $comment = $m[1];
-        return ($comment[0] === '[' || strpos($comment, '<![') !== false) ? $m[0] : '';
-    }
-
     protected function _outsideTagCB(array $m): string
     {
-        return '>' . trim($m[1], " \t\n\r\0\x0B") . '<';
+        return '>' . preg_replace('~^[ \t\r\n\f]+|[ \t\r\n\f]+$~', ' ', $m[1]) . '<';
     }
 
     protected function _reservePlace(string $content): string
@@ -156,21 +143,13 @@ class Minify_HTML extends Minify
         return $placeholder;
     }
 
-    protected function _removeCB(array $m): string
-    {
-        return $this->_reservePlace($m[1]);
-    }
-
     protected function _removeDataURICB(array $m): string
     {
         return $this->_reservePlace($m[1]);
     }
 
-    protected function _removeStyleCB(array $m): string
+    private function _removeStyleCB(string $openStyle, string $css): string
     {
-        $openStyle = $m[1];
-        $css = $m[2];
-
         // Remove HTML comments
         $css = preg_replace(self::PATTERN_HTML_COMMENT_CSS, '', $css);
 
@@ -188,13 +167,8 @@ class Minify_HTML extends Minify
         return $this->_reservePlace("{$openStyle}{$css}</style>");
     }
 
-    protected function _removeScriptCB(array $m): string
+    private function _removeScriptCB(string $openScript, string $js): string
     {
-        $ws1 = $m[1] === '' ? '' : ' ';
-        $ws2 = $m[4] === '' ? '' : ' ';
-        $openScript = $m[2];
-        $js = $m[3];
-
         if (!$this->keepComments) {
             // Remove HTML comments
             $js = preg_replace(self::PATTERN_HTML_COMMENT_JS, '', $js);
@@ -208,9 +182,9 @@ class Minify_HTML extends Minify
         $js = $this->options['minify_js'] ? Minify_JS::minify($js) : trim($js);
 
         if ($this->isXhtml && preg_match(self::PATTERN_CDATA_CHECK, $js)) {
-            return $this->_reservePlace("{$ws1}{$openScript}/*<![CDATA[*/{$js}/*]]>*/</script>{$ws2}");
+            return $this->_reservePlace("{$openScript}/*<![CDATA[*/{$js}/*]]>*/</script>");
         }
 
-        return $this->_reservePlace("{$ws1}{$openScript}{$js}</script>{$ws2}");
+        return $this->_reservePlace("{$openScript}{$js}</script>");
     }
 }

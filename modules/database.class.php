@@ -363,7 +363,7 @@ class Mod_Database extends Module
     {
         global $wpdb;
 
-        $mysql_dump = DBSupport::get_mysqlDump_cmd_path();
+        $mysql_dump = DBSupport::get_mysqlDump_cmd_path($this->option('backup.mysqldump_path', ''));
         $database_size = $wpdb->get_var(
             $wpdb->prepare(
                 "SELECT SUM(data_length + index_length) AS size FROM information_schema.tables WHERE table_schema = %s GROUP BY table_schema;",
@@ -479,11 +479,12 @@ class Mod_Database extends Module
                     break;
                 }
 
-                $sweep = DBSupport::sweep($sweep_name, $this->option('sweep', array()));
+                $remaining = null;
+                $sweep = DBSupport::sweep($sweep_name, $this->option('sweep', array()), $remaining);
 
                 DBSupport::clear_count_cache(array($sweep_name), array($sweep_type));
 
-                $count = DBSupport::count($sweep_name, $this->option('sweep', array()));
+                $count = $remaining ?? DBSupport::count($sweep_name, $this->option('sweep', array()));
 
                 $total_count = DBSupport::total_count($sweep_type);
 
@@ -679,31 +680,19 @@ class Mod_Database extends Module
                     break;
                 }
 
-                $backup_path = self::BACKUP_PATH . substr(md5(time()), 0, 7) . '.sql';
-
-                $res = false;
-
-                if (DBSupport::get_mysqlDump_cmd_path($this->option('backup.mysqldump_path', ''))) {
-
-                    $res = DBSupport::mysqlDump_db(
-                            $backup_path,
-                            $this->option('backup.excluded_tables', []),
-                            $this->option('backup.mysqldump_path', '')
-                    );
-                }
+                $backup_path = self::BACKUP_PATH . bin2hex(random_bytes(8)) . '.sql';
+                $excluded_tables = $this->option('backup.excluded_tables', []);
+                $res = DBSupport::mysqlDump_db($backup_path, $excluded_tables, $this->option('backup.mysqldump_path', ''));
 
                 if (!$res) {
-                    $res = DBSupport::queryDump_db(
-                            $backup_path,
-                            $this->option('backup.excluded_tables', [])
-                    );
+                    $res = DBSupport::queryDump_db($backup_path, $excluded_tables);
                 }
 
                 if ($res) {
                     $response = $this->new_response(__('Backup correctly done.', 'wp-optimizer'), 'success');
                 }
                 else {
-                    $response = $this->new_response(__('Something went wrong. Try again.', 'wp-optimizer'), 'success');
+                    $response = $this->new_response(__('Something went wrong. Try again.', 'wp-optimizer'), 'error');
                 }
 
                 break;

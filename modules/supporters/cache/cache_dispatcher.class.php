@@ -20,7 +20,6 @@ class Cache_Dispatcher
     protected array $options = array();
 
     protected bool $is_cacheable;
-    protected bool $is_cached_content = false;
 
     protected function __construct($lifetime, array $options = [])
     {
@@ -46,7 +45,6 @@ class Cache_Dispatcher
     protected function reset(): void
     {
         $this->cache_key = '';
-        $this->is_cached_content = false;
     }
 
     protected function launcher()

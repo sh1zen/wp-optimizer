@@ -15,6 +15,7 @@ class ModuleHandler
     private const DEFINITION_CLASS = 1;
     private const DEFINITION_NAME = 2;
     private const DEFINITION_SCOPES = 3;
+    private const DEFINITION_NAV_ICONS = 4;
 
     private array $module_catalog = array();
 
@@ -100,11 +101,22 @@ class ModuleHandler
                 return is_scalar($scope) ? trim((string)$scope) : '';
             }, $scopes))));
 
+            $nav_icons = array();
+            $entry_icons = $entry['nav_icons'] ?? array();
+            $entry_icons = is_array($entry_icons) ? $entry_icons : array();
+            foreach (array('settings', 'tools') as $section) {
+                $icon = $entry_icons[$section] ?? null;
+                if (is_string($icon) && preg_match('/^[a-z0-9-]+$/D', $icon)) {
+                    $nav_icons[$section] = $icon;
+                }
+            }
+
             $this->module_catalog[$slug] = array(
-                self::DEFINITION_FILE   => $directory . DIRECTORY_SEPARATOR . $slug . '.class.php',
-                self::DEFINITION_CLASS  => $namespace . '\\Mod_' . $slug,
-                self::DEFINITION_NAME   => $name,
-                self::DEFINITION_SCOPES => $scopes,
+                self::DEFINITION_FILE      => $directory . DIRECTORY_SEPARATOR . $slug . '.class.php',
+                self::DEFINITION_CLASS     => $namespace . '\\Mod_' . $slug,
+                self::DEFINITION_NAME      => $name,
+                self::DEFINITION_SCOPES    => $scopes,
+                self::DEFINITION_NAV_ICONS => $nav_icons,
             );
         }
 
@@ -344,6 +356,12 @@ class ModuleHandler
     public function module_is_active($module_slug): bool
     {
         return $this->module_is_active_in_settings($module_slug, $this->module_settings);
+    }
+
+    /** Return a catalog icon for the module's settings or tools navigation. */
+    public function get_module_nav_icon(string $slug, string $section): ?string
+    {
+        return $this->module_catalog[$slug][self::DEFINITION_NAV_ICONS][$section] ?? null;
     }
 
     public function module_is_active_in_settings($module_slug, array $module_settings): bool

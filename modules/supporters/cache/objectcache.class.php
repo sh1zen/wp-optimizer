@@ -7,32 +7,31 @@
 
 namespace WPOptimizer\modules\supporters;
 
-use WPS\core\Disk;
+require_once __DIR__ . '/cache_dropin.class.php';
 
 class ObjectCache extends Cache_Dispatcher
 {
-    public static function activate(bool $disable_admin_cache = true)
+    public static function activate(bool $disable_admin_cache = true): bool
     {
-        Disk::write(
-            WP_CONTENT_DIR . DIRECTORY_SEPARATOR . "object-cache.php",
-            "<?php\n\n// WP-Optimizer object cache drop-in\n" .
-            "defined('WPOPT_ADMIN_CACHE_DISABLED') || define('WPOPT_ADMIN_CACHE_DISABLED', " . ($disable_admin_cache ? 'true' : 'false') . ");\n" .
-            "include_once('" . WPOPT_SUPPORTERS . "cache/object-cache.php');\n",
-            0
+        return CacheDropIn::install(
+            CacheDropIn::OBJECT_CACHE,
+            "defined('WPOPT_ADMIN_CACHE_DISABLED') || define('WPOPT_ADMIN_CACHE_DISABLED', " . ($disable_admin_cache ? 'true' : 'false') . ");"
         );
     }
 
     public static function deactivate(): void
     {
-        wp_cache_flush();
-        wp_cache_close();
+        CacheDropIn::remove(CacheDropIn::OBJECT_CACHE);
 
-        Disk::delete(WP_CONTENT_DIR . DIRECTORY_SEPARATOR . "object-cache.php");
+        if (function_exists('wpopt_ensure_cache_object')) {
+            wp_cache_flush();
+            wp_cache_close();
+        }
     }
 
     public static function flush($lifetime = false, $blog_id = ''): void
     {
-        if ($lifetime) {
+        if ($lifetime || !function_exists('wpopt_ensure_cache_object')) {
             return;
         }
 

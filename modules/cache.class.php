@@ -16,6 +16,7 @@ use WPS\core\Settings;
 use WPS\core\UtilEnv;
 use WPS\modules\Module;
 
+use WPOptimizer\modules\supporters\CacheDropIn;
 use WPOptimizer\modules\supporters\DBCache;
 use WPOptimizer\modules\supporters\ObjectCache;
 use WPOptimizer\modules\supporters\QueryCache;
@@ -137,7 +138,10 @@ class Mod_Cache extends Module
         }
 
         if ($can_manage_global_dropins && $this->activating('object_cache.active', $new_valid)) {
-            ObjectCache::activate($this->layer_admin_cache_disabled_from_settings($new_valid, 'object_cache'));
+            if (!ObjectCache::activate($this->layer_admin_cache_disabled_from_settings($new_valid, 'object_cache'))) {
+                $new_valid['object_cache']['active'] = false;
+                $this->report_dropin_install_failure(CacheDropIn::OBJECT_CACHE);
+            }
         }
 
         if ($can_manage_global_dropins && $this->deactivating('object_cache.active', $new_valid)) {
@@ -145,11 +149,14 @@ class Mod_Cache extends Module
         }
 
         if ($can_manage_global_dropins && ($this->activating('wp_db.active', $new_valid) || !empty($dynamic_options_changed['wp_db'])) && !empty($new_valid['wp_db']['active'])) {
-            DBCache::activate($this->layer_options_from_settings($new_valid, 'wp_db'));
+            if (!DBCache::activate($this->layer_options_from_settings($new_valid, 'wp_db'))) {
+                $new_valid['wp_db'] = (array)$this->option('wp_db', array());
+                $this->report_dropin_install_failure(CacheDropIn::DATABASE);
+            }
         }
 
         if ($can_manage_global_dropins && $wp_db_deactivating) {
-            Disk::delete(WP_CONTENT_DIR . DIRECTORY_SEPARATOR . "db.php");
+            CacheDropIn::remove(CacheDropIn::DATABASE);
             $this->flush_single_cache_layer('wp_db');
         }
 
@@ -190,7 +197,7 @@ class Mod_Cache extends Module
             $new_value = (bool)$this->read_layer_input($layer, $input, $filtering, $option_key, $current_value);
             $layer_settings[$option_key] = $new_value;
 
-            if ($option_key !== 'auto_purge_content') {
+            if ($option_key !== 'auto_purge_content' || $layer === 'wp_query') {
                 $options_changed = $this->layer_input_changed($layer, $input, $filtering, $option_key, $current_value, $new_value) || $options_changed;
             }
         }
@@ -356,6 +363,13 @@ class Mod_Cache extends Module
         return !is_multisite() || current_user_can('manage_network_options');
     }
 
+    private function report_dropin_install_failure(string $name): void
+    {
+        $message = sprintf(__('Could not install the %s cache drop-in. Check for an existing drop-in and verify that the content directory is writable.', 'wp-optimizer'), $name);
+        $this->add_notices('error', $message);
+        error_log($message);
+    }
+
     private function protect_global_dropin_settings(array $settings): array
     {
         if ($this->can_manage_global_dropins()) {
@@ -383,7 +397,7 @@ class Mod_Cache extends Module
         $response = $this->toggle_static_direct_access_rules(StaticCacheDirectAccess::has_enabled_sites(), $static_settings);
         if ($this->can_manage_global_dropins()) {
             ObjectCache::deactivate();
-            Disk::delete(WP_CONTENT_DIR . DIRECTORY_SEPARATOR . "db.php");
+            $response = CacheDropIn::remove(CacheDropIn::DATABASE) && $response;
             $this->flush_single_cache_layer('wp_db');
         }
         $this->deactivate_static_cache_layer();
@@ -410,11 +424,17 @@ class Mod_Cache extends Module
         }
 
         if ($this->can_manage_global_dropins() && Settings::get_option($settings, 'object_cache.active')) {
-            ObjectCache::activate($this->layer_admin_cache_disabled_from_settings($settings, 'object_cache'));
+            if (!ObjectCache::activate($this->layer_admin_cache_disabled_from_settings($settings, 'object_cache'))) {
+                $this->report_dropin_install_failure(CacheDropIn::OBJECT_CACHE);
+                $response = false;
+            }
         }
 
         if ($this->can_manage_global_dropins() && Settings::get_option($settings, 'wp_db.active')) {
-            DBCache::activate($this->layer_options_from_settings($settings, 'wp_db'));
+            if (!DBCache::activate($this->layer_options_from_settings($settings, 'wp_db'))) {
+                $this->report_dropin_install_failure(CacheDropIn::DATABASE);
+                $response = false;
+            }
         }
 
         $this->schedule_expired_cache_cleanup($settings);
@@ -428,38 +448,41 @@ class Mod_Cache extends Module
             return;
         }
 
-        $this->require_cache_supporter('cache/cache_dispatcher.class.php');
-
-        $this->require_cache_supporter('cache/staticcache_rules.class.php');
-        $this->require_cache_supporter('cache/cache_request_policy.class.php');
-        $this->require_cache_supporter('cache/staticcache_direct.class.php');
-        $this->require_cache_supporter('cache/dbcache.class.php');
-        $this->require_cache_supporter('cache/querycache.class.php');
-        $this->require_cache_supporter('cache/staticcache_runtime.class.php');
-        $this->require_cache_supporter('cache/objectcache.class.php');
+        require_once WPOPT_SUPPORTERS . 'cache/staticcache.class.php';
+        require_once WPOPT_SUPPORTERS . 'cache/dbcache.class.php';
+        require_once WPOPT_SUPPORTERS . 'cache/querycache.class.php';
+        require_once WPOPT_SUPPORTERS . 'cache/objectcache.class.php';
         require_once WPOPT_SUPPORTERS . 'optisec/localConf.php';
 
         $this->dependencies_loaded = true;
     }
 
-    private function require_cache_supporter(string $relative_path): void
-    {
-        $path = WPOPT_SUPPORTERS . $relative_path;
-
-        if (function_exists('opcache_invalidate') && is_file($path)) {
-            @opcache_invalidate($path, true);
-        }
-
-        require_once $path;
-    }
-
     public function flush_cache_blog($blog_id): void
     {
+        $blog_id = absint($blog_id);
+        if (!$blog_id) {
+            return;
+        }
+
         $this->load_dependencies();
 
-        $this->flush_single_cache_layer('wp_db', absint($blog_id));
-        $this->flush_single_cache_layer('static_pages', absint($blog_id));
-        $this->flush_single_cache_layer('wp_query', absint($blog_id));
+        $this->flush_single_cache_layer('wp_db', $blog_id);
+        $this->flush_single_cache_layer('static_pages', $blog_id);
+        $this->flush_single_cache_layer('wp_query', $blog_id);
+    }
+
+    /** Flush each site in the network identified by WordPress's network-cache hook. */
+    public function flush_cache_network($network_id): void
+    {
+        $network_id = absint($network_id);
+        if (!$network_id) {
+            return;
+        }
+
+        $site_ids = get_sites(array('network_id' => $network_id, 'fields' => 'ids', 'number' => 0));
+        foreach ($site_ids as $site_id) {
+            $this->flush_cache_blog($site_id);
+        }
     }
 
     public function flush_handler($arg = null): void
@@ -467,74 +490,35 @@ class Mod_Cache extends Module
         $this->flush_cache();
     }
 
-    public function purge_query_cache_for_post_id($post_id = 0): void
+    public function purge_query_cache_for_post_id($post_id = 0, ?\WP_Post $post = null): void
     {
-        if (!$this->wp_query_auto_purge_is_enabled()) {
+        $post_id = absint($post_id);
+        if (!$this->wp_query_auto_purge_is_enabled() || !$post_id) {
             return;
         }
 
-        $criteria = $this->get_query_cache_post_criteria(absint($post_id));
-
-        if (!empty($criteria)) {
-            QueryCache::clear_by_dependencies($criteria);
+        $post = $post ?? get_post($post_id);
+        if ($post instanceof \WP_Post) {
+            QueryCache::invalidate_post($post);
+        }
+        else {
+            QueryCache::invalidate_scopes(array('all'));
         }
     }
 
-    public function purge_query_cache_for_comment($comment_id = 0): void
+    /** The regular post-cache hook covers the new type. Invalidate the old type as well. */
+    public function purge_query_cache_for_post_type_change(int $post_id, \WP_Post $after, \WP_Post $before): void
     {
-        if (!$this->wp_query_auto_purge_is_enabled()) {
-            return;
-        }
-
-        $post_ids = array();
-
-        foreach ((array)$comment_id as $single_comment_id) {
-            $comment = get_comment($single_comment_id);
-
-            if ($comment && !empty($comment->comment_post_ID)) {
-                $post_ids[] = (string)absint($comment->comment_post_ID);
-            }
-        }
-
-        if (!empty($post_ids)) {
-            QueryCache::clear_by_dependencies(array(
-                'post_ids' => $post_ids,
-            ));
+        if ($before->post_type !== $after->post_type && $this->wp_query_auto_purge_is_enabled()) {
+            QueryCache::invalidate_post_type($before->post_type);
         }
     }
 
-    public function purge_query_cache_for_terms($ids = array(), $taxonomy = ''): void
+    public function purge_query_cache_for_comments(): void
     {
-        if (!$this->wp_query_auto_purge_is_enabled()) {
-            return;
-        }
-
-        $term_ids = array_map('absint', (array)$ids);
-        $criteria = array(
-            'terms' => $term_ids,
-        );
-
-        if (is_string($taxonomy) && $taxonomy !== '') {
-            $criteria['taxonomies'] = array($taxonomy);
-        }
-
-        QueryCache::clear_by_dependencies($criteria);
-    }
-
-    public function purge_query_cache_for_object_terms($object_ids = array()): void
-    {
-        if (!$this->wp_query_auto_purge_is_enabled()) {
-            return;
-        }
-
-        $criteria = array();
-
-        foreach ((array)$object_ids as $object_id) {
-            $criteria = $this->merge_query_cache_criteria($criteria, $this->get_query_cache_post_criteria(absint($object_id)));
-        }
-
-        if (!empty($criteria)) {
-            QueryCache::clear_by_dependencies($criteria);
+        // Native comment-count changes already clean the affected post cache.
+        if ($this->wp_query_auto_purge_is_enabled()) {
+            QueryCache::invalidate_scopes(array('comments'));
         }
     }
 
@@ -544,25 +528,15 @@ class Mod_Cache extends Module
             return;
         }
 
-        QueryCache::clear_by_dependencies(array(
-            'taxonomies' => array($taxonomy),
-        ));
+        QueryCache::invalidate_scopes(array('terms'));
     }
 
     public function purge_query_cache_for_user($user = 0): void
     {
-        if (!$this->wp_query_auto_purge_is_enabled()) {
-            return;
+        $user_id = is_object($user) ? absint($user->ID ?? 0) : absint($user);
+        if ($this->wp_query_auto_purge_is_enabled() && $user_id) {
+            QueryCache::invalidate_scopes(array('users'));
         }
-
-        $user_id = is_object($user) && isset($user->ID) ? absint($user->ID) : absint($user);
-        if (!$user_id) {
-            return;
-        }
-
-        QueryCache::clear_by_dependencies(array(
-            'authors' => array((string)$user_id),
-        ));
     }
 
     private function flush_cache($just_expired = false): void
@@ -1054,14 +1028,15 @@ class Mod_Cache extends Module
     private function flush_single_cache_layer(string $layer, int $blog_id = 0): void
     {
         if ($layer === 'wp_query') {
+            QueryCache::invalidate_scopes(array('all'), $blog_id);
             $this->flush_cache_storage_group(QueryCache::get_storage_cache_group(), $blog_id);
-            StaticCacheRules::clear_all_entries('wp_query');
             return;
         }
 
         if ($layer === 'wp_db') {
+            DBCache::invalidate($blog_id);
             $this->flush_cache_storage_group(DBCache::get_storage_cache_group(), $blog_id);
-            StaticCacheRules::clear_all_entries('wp_db');
+            StaticCacheRules::clear_all_entries('wp_db', $blog_id);
             return;
         }
 
@@ -1070,13 +1045,12 @@ class Mod_Cache extends Module
 
     private function flush_static_cache_layer(int $blog_id = 0): void
     {
+        require_once WPOPT_SUPPORTERS . 'cache/staticcache.class.php';
         $this->flush_cache_storage_group(StaticCache::get_storage_cache_group(), $blog_id);
 
-        if ($blog_id === 0) {
-            $this->flush_static_direct_index();
-        }
+        StaticCacheDirectAccess::clear_index($blog_id);
 
-        StaticCacheRules::clear_all_entries();
+        StaticCacheRules::clear_all_entries('static', $blog_id);
     }
 
     private function deactivate_static_cache_layer(): void
@@ -1529,8 +1503,10 @@ class Mod_Cache extends Module
             return;
         }
 
-        $this->load_dependencies();
-        StaticCacheDirectAccess::register_multisite_hooks();
+        if (is_multisite()) {
+            require_once WPOPT_SUPPORTERS . 'cache/staticcache_direct.class.php';
+            StaticCacheDirectAccess::register_multisite_hooks();
+        }
 
         $this->cache_flush_hooks();
 
@@ -1855,67 +1831,6 @@ class Mod_Cache extends Module
         $GLOBALS['wpopt_cache_runtime_suspended_layers'] = array_keys(array_filter($this->cache_runtime_suspensions));
     }
 
-    private function get_query_cache_post_criteria(int $post_id): array
-    {
-        if (!$post_id) {
-            return array();
-        }
-
-        $criteria = array(
-            'post_ids' => array((string)$post_id),
-        );
-
-        $post = get_post($post_id);
-        if (!$post instanceof \WP_Post) {
-            return $criteria;
-        }
-
-        $criteria['post_types'] = array((string)$post->post_type);
-        $criteria['authors'] = array((string)$post->post_author);
-
-        foreach (get_object_taxonomies($post->post_type) as $taxonomy) {
-            $term_ids = wp_get_object_terms($post_id, $taxonomy, array('fields' => 'ids'));
-
-            if (is_wp_error($term_ids) || empty($term_ids)) {
-                continue;
-            }
-
-            $criteria['taxonomies'][] = (string)$taxonomy;
-
-            foreach ($term_ids as $term_id) {
-                $criteria['terms'][] = (string)absint($term_id);
-            }
-        }
-
-        return $this->normalize_query_cache_criteria($criteria);
-    }
-
-    private function merge_query_cache_criteria(array $base, array $extra): array
-    {
-        foreach ($extra as $key => $values) {
-            $base[$key] = array_merge((array)($base[$key] ?? array()), (array)$values);
-        }
-
-        return $this->normalize_query_cache_criteria($base);
-    }
-
-    private function normalize_query_cache_criteria(array $criteria): array
-    {
-        $normalized = array();
-
-        foreach ($criteria as $key => $values) {
-            $values = array_values(array_unique(array_filter(array_map(static function ($value): string {
-                return sanitize_key((string)$value);
-            }, (array)$values))));
-
-            if (!empty($values)) {
-                $normalized[sanitize_key((string)$key)] = $values;
-            }
-        }
-
-        return $normalized;
-    }
-
     public function purge_static_cache_for_post(int $post_id, \WP_Post $post, bool $update): void
     {
         if ($update || wp_is_post_revision($post_id) || wp_is_post_autosave($post_id)) {
@@ -2110,17 +2025,17 @@ class Mod_Cache extends Module
         if ($this->option('wp_query.active') or $this->option('wp_db.active') or $this->option('static_pages.active')) {
 
             add_action('clean_site_cache', array($this, 'flush_cache_blog'), 10, 1); //blog_id
-            add_action('clean_network_cache', array($this, 'flush_cache_blog'), 10, 1); //network_id
+            add_action('clean_network_cache', array($this, 'flush_cache_network'), 10, 1);
         }
 
         if ($this->option('wp_query.active') && $this->dynamic_auto_purge_is_enabled('wp_query')) {
-            add_action('clean_post_cache', array($this, 'purge_query_cache_for_post_id'), 10, 1);
-            add_action('clean_page_cache', array($this, 'purge_query_cache_for_post_id'), 10, 1);
+            add_action('clean_post_cache', array($this, 'purge_query_cache_for_post_id'), 10, 2);
             add_action('clean_attachment_cache', array($this, 'purge_query_cache_for_post_id'), 10, 1);
-            add_action('clean_comment_cache', array($this, 'purge_query_cache_for_comment'), 10, 1);
+            add_action('post_updated', array($this, 'purge_query_cache_for_post_type_change'), 10, 3);
+            add_action('clean_comment_cache', array($this, 'purge_query_cache_for_comments'), 10, 0);
 
-            add_action('clean_term_cache', array($this, 'purge_query_cache_for_terms'), 10, 2);
-            add_action('clean_object_term_cache', array($this, 'purge_query_cache_for_object_terms'), 10, 1);
+            add_action('set_object_terms', array($this, 'purge_query_cache_for_post_id'), 10, 1);
+            add_action('deleted_term_relationships', array($this, 'purge_query_cache_for_post_id'), 10, 1);
             add_action('clean_taxonomy_cache', array($this, 'purge_query_cache_for_taxonomy'), 10, 1);
 
             add_action('clean_user_cache', array($this, 'purge_query_cache_for_user'), 10, 1);
@@ -2154,10 +2069,14 @@ class Mod_Cache extends Module
     private function loader(): void
     {
         if ($this->option('wp_query.active')) {
+            require_once WPOPT_SUPPORTERS . 'cache/cache_dispatcher.class.php';
+            require_once WPOPT_SUPPORTERS . 'cache/cache_request_policy.class.php';
+            require_once WPOPT_SUPPORTERS . 'cache/querycache.class.php';
             QueryCache::getInstance($this->option('wp_query.lifespan', '04:00:00'), $this->layer_options('wp_query'));
         }
 
         if ($this->option('static_pages.active')) {
+            require_once WPOPT_SUPPORTERS . 'cache/staticcache.class.php';
             StaticCache::getInstance($this->option('static_pages.lifespan', self::DEFAULT_STATIC_LIFESPAN . ':00'), $this->layer_options('static_pages'));
         }
     }

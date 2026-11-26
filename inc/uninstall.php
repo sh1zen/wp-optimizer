@@ -3,6 +3,9 @@
  * Multisite-aware uninstall helpers.
  */
 
+use WPOptimizer\modules\supporters\MediaDirectoryWalk;
+use WPOptimizer\modules\supporters\MediaStatistics;
+
 function wpopt_uninstall_site_ids(): iterable
 {
     if (!is_multisite()) {
@@ -59,8 +62,14 @@ function wpopt_uninstall_current_site_data(): void
     global $wpdb;
 
     wpopt_cleanup_media_cron_hooks();
+    wpopt_remove_cron_hooks(array('wpopt_cloudflare_purge', 'wps_used_css_cleanup'));
+    require_once WPOPT_SUPPORTERS . 'media/MediaDirectoryWalk.class.php';
+    require_once WPOPT_SUPPORTERS . 'media/MediaStatistics.class.php';
+    MediaDirectoryWalk::clear(MediaDirectoryWalk::FOLDER_JOB);
+    MediaDirectoryWalk::clear(MediaDirectoryWalk::ORPHAN_JOB);
+    MediaStatistics::uninstall();
 
-    foreach (array('wpopt', 'wpopt.media.todo', 'wpopt_activated_at', 'wpopt_welcome_seen') as $option_name) {
+    foreach (array('wpopt', 'wpopt.media.todo', 'wpopt_activated_at', 'wpopt_welcome_seen', 'wps_used_css_legacy_cleaned') as $option_name) {
         delete_option($option_name);
     }
 

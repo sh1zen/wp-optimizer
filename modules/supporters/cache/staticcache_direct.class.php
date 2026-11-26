@@ -9,6 +9,7 @@ namespace WPOptimizer\modules\supporters;
 
 use WPS\core\Disk;
 use WPS\core\Settings;
+use WPS\core\Storage;
 use WPS\core\UtilEnv;
 use WPOptimizer\core\Compatibility;
 
@@ -114,7 +115,7 @@ class StaticCacheDirectAccess
         );
     }
 
-    public static function record(string $request_path, string $query_string, string $cache_key, string $cache_group, array $options): bool
+    public static function record(string $request_path, string $query_string, string $cache_key, string $cache_group, array $options, ?int $expires_at = null): bool
     {
         if (empty($options['direct_access_enabled']) || !self::is_supported()) {
             return false;
@@ -139,37 +140,78 @@ class StaticCacheDirectAccess
             return false;
         }
 
-        $signature = self::signature($request_path, $query_string, self::cookie_vary_fragment($options));
-        $index_file = self::index_file($signature);
-
-        $cache_file = wps('wpopt')->storage->get_path($cache_group, $cache_key);
-        $relative_cache_file = self::relative_path(ABSPATH, $cache_file);
-        $entry = array(
-            'cache_file' => $relative_cache_file,
-            'cache_key'  => $cache_key,
-            'created'    => time(),
-        );
-        $contents = "<?php\nreturn " . var_export($entry, true) . ";\n";
-        if (is_file($index_file)) {
-            // Compare generated data without executing a possibly incomplete PHP file.
-            $existing = file_get_contents($index_file);
-            $timestamp_line = '/^  \'created\' => [0-9]+,\r?\n/m';
-            if ($existing !== false && preg_replace($timestamp_line, '', $existing)
-                === preg_replace($timestamp_line, '', $contents)) {
-                return true;
-            }
+        $page_storage = wps('wpopt')->storage;
+        if ($expires_at === null) {
+            $page_storage->load($cache_key, $cache_group, false, 0, $expires_at);
         }
-        if (!Disk::make_path(dirname($index_file), true)) {
+        $cache_file = $page_storage->get_path($cache_group, $cache_key);
+        clearstatcache(true, $cache_file);
+        $ttl = (int)$expires_at - time();
+        if ($ttl <= 0 || !is_file($cache_file)) {
             return false;
         }
-        return Disk::write($index_file, $contents, 0);
+
+        $storage = self::index_storage();
+        $group = self::index_group(0, $request_path);
+        $key = self::index_key($request_path, $query_string, $options);
+        $entry = array('cache_file' => self::relative_path(ABSPATH, $cache_file), 'cache_key' => $cache_key);
+        $current = $storage->load($key, $group, false, 0, $current_expiry);
+        if ($current === $entry && $current_expiry === $expires_at) {
+            return true;
+        }
+
+        return $storage->set($entry, $key, $group, $ttl, true, 0, $cache_file);
     }
 
-    public static function clear_index(): void
+    /** Remove an expired or orphaned route before a PHP cache miss renders. */
+    public static function prune_request_index(string $request_path, string $query_string, string $cache_group, array $options): void
     {
-        if (is_dir(self::index_dir())) {
-            Disk::delete(self::index_dir(), 0, '*');
+        self::index_storage()->load(
+            self::index_key($request_path, $query_string, $options),
+            self::index_group(0, $request_path),
+            false,
+            0,
+            $expires_at,
+            static function ($entry) use ($cache_group): bool {
+                $key = $entry['cache_key'] ?? '';
+                if (!is_string($key) || !preg_match('/^[a-zA-Z0-9_-]+$/D', $key)) {
+                    return false;
+                }
+                $path = wps('wpopt')->storage->get_path($cache_group, $key);
+                clearstatcache(true, $path);
+                return is_file($path);
+            }
+        );
+    }
+
+    /** Direct variants of the same path share one directory. */
+    public static function clear_paths(array $paths): void
+    {
+        foreach (array_unique($paths) as $path) {
+            self::index_storage()->delete(self::index_group(0, $path));
         }
+    }
+
+    public static function clear_expired_index(int $blog_id, int $lifetime): void
+    {
+        if ($lifetime > 0) {
+            self::index_storage()->delete_old(self::index_group($blog_id), $lifetime);
+        }
+    }
+
+    /** Age out the previous PHP index layout when refreshing the standalone reader. */
+    public static function clear_legacy_indexes(): void
+    {
+        foreach (self::site_config_paths() as $config_path) {
+            foreach (glob(dirname($config_path) . '/index/[0-9a-f][0-9a-f]', GLOB_ONLYDIR) ?: array() as $legacy_dir) {
+                self::delete_directory($legacy_dir);
+            }
+        }
+    }
+
+    public static function clear_index(int $blog_id = 0): void
+    {
+        self::index_storage()->delete(self::index_group($blog_id));
     }
 
     public static function get_index_size(): int
@@ -569,9 +611,22 @@ class StaticCacheDirectAccess
         return function_exists('is_multisite') && is_multisite();
     }
 
-    private static function index_file(string $signature): string
+    private static function index_storage(): Storage
     {
-        return trailingslashit(self::index_dir()) . substr($signature, 0, 2) . '/' . $signature . '.php';
+        static $storage;
+        return $storage ?? ($storage = new Storage('wpopt', true, false, false, false, true));
+    }
+
+    private static function index_group(int $blog_id = 0, ?string $path = null): string
+    {
+        $identity = $blog_id ? self::site_identity($blog_id) : self::current_site_identity();
+        $group = 'direct-static/sites/' . $identity['tenant'] . '/' . self::INDEX_DIR;
+        return $path === null ? $group : $group . '/' . hash('sha256', trim($path, '/'));
+    }
+
+    private static function index_key(string $path, string $query, array $options): string
+    {
+        return self::signature($path, $query, self::cookie_vary_fragment($options)) . '.php';
     }
 
     private static function signature(string $request_path, string $query_string, string $cookie_vary = ''): string
@@ -691,7 +746,8 @@ class StaticCacheDirectAccess
 
     private static function script_source(string $sites_path): string
     {
-        return "<?php\n\nconst WPOPT_STATIC_DIRECT_SITES_PATH = " . var_export($sites_path, true) . ";\n" . <<<'PHP'
+        return "<?php\n\nconst WPOPT_STATIC_DIRECT_SITES_PATH = " . var_export($sites_path, true) . ";\n"
+            . 'const WPOPT_STATIC_DIRECT_INDEX_PREFIX = ' . var_export(Storage::PHP_RECORD_PREFIX, true) . ";\n" . <<<'PHP'
 
 const WPOPT_STATIC_DIRECT_DEFAULT_USER_SCOPE = 'not_logged_in';
 const WPOPT_STATIC_DIRECT_DEFAULT_STATUS_POLICY = array('2xx', '4xx', '5xx');
@@ -1042,7 +1098,8 @@ function wpopt_static_direct_index_file(array $config, string $path, string $que
         . ($cookie_vary !== '' ? "\n" . $cookie_vary : '')
     );
 
-    return rtrim(wpopt_static_direct_resolve_path((string)($config['index_dir'] ?? '')), '/\\') . DIRECTORY_SEPARATOR . substr($signature, 0, 2) . DIRECTORY_SEPARATOR . $signature . '.php';
+    return rtrim(wpopt_static_direct_resolve_path((string)($config['index_dir'] ?? '')), '/\\')
+        . DIRECTORY_SEPARATOR . hash('sha256', trim($path, '/')) . DIRECTORY_SEPARATOR . $signature . '.php';
 }
 
 function wpopt_static_direct_status_is_allowed(array $config, int $status): bool
@@ -1101,19 +1158,22 @@ if (!is_file($index_file)) {
     wpopt_static_direct_fallback($config);
 }
 
-$entry = require $index_file;
+$index_contents = (string)@file_get_contents($index_file);
+$index_prefix_length = strlen(WPOPT_STATIC_DIRECT_INDEX_PREFIX);
+$index = strncmp($index_contents, WPOPT_STATIC_DIRECT_INDEX_PREFIX, $index_prefix_length) === 0
+    ? @unserialize(substr($index_contents, $index_prefix_length), array('allowed_classes' => false))
+    : null;
+$entry = is_array($index) && (int)($index['expire'] ?? 0) >= time() ? ($index['data'] ?? null) : null;
 $cache_file = is_array($entry) && !empty($entry['cache_file'])
     ? wpopt_static_direct_resolve_path((string)$entry['cache_file'])
     : '';
 if (!is_array($entry) || $cache_file === '' || !is_file($cache_file)) {
-    @unlink($index_file);
     wpopt_static_direct_fallback($config);
 }
 
 $stored = @unserialize((string)@file_get_contents($cache_file), array('allowed_classes' => false));
 if (!is_array($stored) || empty($stored['data']) || (!empty($stored['expire']) && (int)$stored['expire'] < time())) {
-    @unlink($index_file);
-    @unlink($cache_file);
+    // WordPress Storage owns cleanup and compares snapshots under its publication lock.
     wpopt_static_direct_fallback($config);
 }
 

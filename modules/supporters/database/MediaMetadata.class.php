@@ -7,9 +7,11 @@ class MediaMetadata
     const STATE_OPTION = 'wpopt_media_metadata_enabled';
     const META_TYPE = 'wpopt_media';
     const KEYS = ['_wp_attached_file', '_wp_attachment_metadata'];
+    private const PROJECTION_CACHE = 'wpopt_media_row';
 
     private static ?self $instance = null;
-    private int $lock_depth = 0;
+    private bool $writing = false;
+    private array $write_ids = [];
     private bool $passthrough = false;
 
     public static function bootstrap(): self
@@ -21,6 +23,7 @@ class MediaMetadata
         // Register independently of the Database module: stored media must remain
         // available in REST, cron, AJAX and when that module is hidden/disabled.
         add_filter('get_post_metadata', [$self, 'get'], 1, 5);
+        add_filter('update_post_metadata_cache', [$self, 'prime_projection'], 100, 2);
         add_filter('add_post_metadata', [$self, 'add'], 1, 5);
         add_filter('update_post_metadata', [$self, 'update'], 1, 5);
         add_filter('delete_post_metadata', [$self, 'delete'], 1, 5);
@@ -32,6 +35,8 @@ class MediaMetadata
         add_filter('attachment_url_to_postid', [$self, 'attachment_url'], 20, 2);
         add_filter('attachment_path_to_postid', [$self, 'attachment_path'], 20, 2);
         add_action('before_delete_post', [$self, 'delete_object']);
+        // Core captures the attachment's file paths before this action.
+        add_action('delete_attachment', [$self, 'delete_object'], 100);
         add_action('switch_blog', [$self, 'register_table']);
         add_filter('add_wpopt_media_metadata', [$self, 'allocate_id'], 10, 5);
         foreach (['add', 'added', 'update', 'updated', 'delete', 'deleted'] as $event) {
@@ -84,12 +89,17 @@ class MediaMetadata
         return get_option(self::STATE_OPTION, null) !== null;
     }
 
-    private function database_enabled(): bool
+    /** Read routing directly, optionally holding its mode row for the transaction. */
+    private function database_enabled(string $lock = ''): bool
     {
         global $wpdb;
-        return $wpdb->get_var($wpdb->prepare(
-            'SELECT option_value FROM ' . $this->quote($wpdb->options) . ' WHERE option_name = %s', self::STATE_OPTION
-        )) === '1';
+        $mode = $wpdb->get_var($wpdb->prepare(
+            'SELECT option_value FROM ' . $this->quote($wpdb->options) . ' WHERE option_name = %s' . $lock, self::STATE_OPTION
+        ));
+        if ($wpdb->last_error || ($lock !== '' && $mode === null)) {
+            throw new \RuntimeException('Could not read the media metadata storage mode.');
+        }
+        return $mode === '1';
     }
 
     private function query(string $sql): int
@@ -102,22 +112,21 @@ class MediaMetadata
         return (int)$result;
     }
 
-    private function locked(callable $callback)
+    /** Serialize schema preparation and mode changes. Ordinary writes use row locks. */
+    private function lock_migration(callable $callback)
     {
         global $wpdb;
-        if ($this->lock_depth) {
-            return $callback();
+        if ($this->writing) {
+            throw new \RuntimeException('Cannot switch media storage during a metadata write.');
         }
         $name = 'wpopt_media_' . md5(DB_NAME . ':' . $wpdb->prefix);
-        if ((int)$wpdb->get_var($wpdb->prepare('SELECT GET_LOCK(%s, 30)', $name)) !== 1) {
+        if ((int)$wpdb->get_var($wpdb->prepare('SELECT GET_LOCK(%s, 2)', $name)) !== 1) {
             throw new \RuntimeException(__('Another media migration is running. Please try again when it finishes.', 'wp-optimizer'));
         }
-        $this->lock_depth++;
         try {
             return $callback();
         }
         finally {
-            $this->lock_depth--;
             $wpdb->get_var($wpdb->prepare('SELECT RELEASE_LOCK(%s)', $name));
         }
     }
@@ -178,7 +187,7 @@ class MediaMetadata
 
     public function set_enabled(bool $enabled): void
     {
-        $this->locked(function () use ($enabled) {
+        $this->lock_migration(function () use ($enabled) {
             global $wpdb;
             $was_enabled = $this->database_enabled();
             if ($was_enabled === $enabled && $this->managed()) {
@@ -202,8 +211,12 @@ class MediaMetadata
             $journal = $this->quote($wpdb->wpopt_mediameta);
             $media = $this->quote($this->table('media_metadata'));
             $ids = [];
-            $this->query('START TRANSACTION');
+            $initialized = false;
             try {
+                // Publish the initial mode row before trying to acquire its transaction lock.
+                if (!$this->managed()) { $initialized = add_option(self::STATE_OPTION, '0', '', false); }
+                $this->query('START TRANSACTION');
+                $was_enabled = $this->database_enabled(' FOR UPDATE');
                 if (!$was_enabled) {
                     if ((int)$wpdb->get_var("SELECT COUNT(*) FROM $journal")) {
                         throw new \RuntimeException(__('A previous media rollback journal still contains data. Migration stopped to protect it.', 'wp-optimizer'));
@@ -269,6 +282,7 @@ class MediaMetadata
             }
             catch (\Throwable $error) {
                 $wpdb->query('ROLLBACK');
+                if ($initialized) { delete_option(self::STATE_OPTION); }
                 throw $error;
             }
             finally {
@@ -287,7 +301,7 @@ class MediaMetadata
     {
         wp_cache_delete($id, self::META_TYPE . '_meta');
         wp_cache_delete($id, 'post_meta');
-        wp_cache_delete($id, 'wpopt_media_row');
+        wp_cache_delete($id, self::PROJECTION_CACHE);
         do_action('wpopt_media_metadata_invalidated', $id);
     }
 
@@ -324,6 +338,47 @@ class MediaMetadata
         $this->invalidate($id);
     }
 
+    /** Fetch both projected values and cache absent rows as empty arrays. */
+    private function projection_rows(array $ids): ?array
+    {
+        global $wpdb;
+        $placeholders = implode(', ', array_fill(0, count($ids), '%d'));
+        $rows = $wpdb->get_results($wpdb->prepare(
+            'SELECT object_id, _wp_attached_file, _wp_attachment_metadata FROM ' .
+            $this->quote($this->table('media_metadata')) . " WHERE object_id IN ($placeholders)", $ids
+        ), ARRAY_A);
+        if ($wpdb->last_error) { return null; }
+        return array_column($rows, null, 'object_id') + array_fill_keys($ids, []);
+    }
+
+    /** Prime the projection alongside WordPress's ordinary multi-post cache warming. */
+    public function prime_projection($check, array $ids)
+    {
+        if ($check !== null || $this->writing || count($ids) < 2 || !$this->enabled()) { return $check; }
+        foreach (array_chunk(array_unique($ids), 128) as $batch) {
+            $posts = $this->cached_values($batch, 'posts');
+            $candidates = array_keys(array_filter($posts, static function ($post) {
+                return $post === false || ($post->post_type ?? '') === 'attachment';
+            }));
+            if (!$candidates) { continue; }
+            $missing = array_keys($this->cached_values($candidates, self::PROJECTION_CACHE), false, true);
+            if (!$missing) { continue; }
+            foreach ($this->projection_rows($missing) ?? [] as $id => $row) {
+                wp_cache_add($id, $row, self::PROJECTION_CACHE);
+            }
+        }
+        return $check;
+    }
+
+    /** WordPress versions before 5.5 expose only single-key cache reads. */
+    private function cached_values(array $ids, string $group): array
+    {
+        if (function_exists('wp_cache_get_multiple')) { return wp_cache_get_multiple($ids, $group); }
+        $values = [];
+        foreach ($ids as $id) { $values[$id] = wp_cache_get($id, $group); }
+        return $values;
+    }
+
     public function get($raw, $id, $key, $single, $type = 'post')
     {
         if ($raw !== null || $this->passthrough || !$this->enabled() || ($key !== '' && !in_array($key, self::KEYS, true))) {
@@ -331,11 +386,10 @@ class MediaMetadata
         }
         $this->register_table();
         if ($key !== '' && $single) {
-            global $wpdb;
-            $row = wp_cache_get($id, 'wpopt_media_row');
+            $row = $this->writing ? false : wp_cache_get($id, self::PROJECTION_CACHE);
             if ($row === false) {
-                $row = $wpdb->get_row($wpdb->prepare('SELECT * FROM ' . $this->quote($this->table('media_metadata')) . ' WHERE object_id = %d', $id), ARRAY_A) ?: [];
-                wp_cache_set($id, $row, 'wpopt_media_row');
+                $row = $this->projection_rows([$id])[$id] ?? null;
+                if (!$this->writing && $row !== null) { wp_cache_add($id, $row, self::PROJECTION_CACHE); }
             }
             // Core unwraps index zero, including arrays, false and empty strings.
             return isset($row[$key]) ? [maybe_unserialize($row[$key])] : null;
@@ -354,44 +408,62 @@ class MediaMetadata
         return array_merge($original, $values ?: []);
     }
 
-    private function write($raw, string $key, callable $callback, callable $fallback)
+    /** Lock the unique projection row, creating it with empty values if needed. */
+    private function lock_object(int $id): void
+    {
+        global $wpdb;
+        $this->query($wpdb->prepare('INSERT INTO ' . $this->quote($this->table('media_metadata')) .
+            ' (object_id) VALUES (%d) ON DUPLICATE KEY UPDATE object_id = VALUES(object_id)', $id));
+        wp_cache_delete($id, self::META_TYPE . '_meta');
+    }
+
+    private function write($raw, string $key, ?int $object_id, callable $callback, callable $fallback)
     {
         if ($raw !== null || $this->passthrough || !$this->managed() || !in_array($key, self::KEYS, true)) {
             return $raw;
         }
+        global $wpdb;
+        $outer = !$this->writing;
         try {
-            return $this->locked(function () use ($callback, $fallback) {
-                global $wpdb;
-                if (!$this->database_enabled()) {
-                    $this->passthrough = true;
-                    try { return $fallback(); }
-                    finally { $this->passthrough = false; }
-                }
-                $this->register_table();
+            if ($outer) {
                 $this->query('START TRANSACTION');
-                $ids = [];
-                try {
-                    // Callback returns affected objects even for delete-all.
-                    [$result, $ids] = $callback();
-                    foreach ($ids as $id) {
-                        $this->project((int)$id);
-                    }
-                    $this->query('COMMIT');
-                    return $result;
+                $this->writing = true;
+            }
+            if (!$this->database_enabled($object_id === null ? ' FOR UPDATE' : ' LOCK IN SHARE MODE')) {
+                $this->passthrough = true;
+                try { $result = $fallback(); }
+                finally { $this->passthrough = false; }
+            } else {
+                $this->register_table();
+                if ($object_id !== null) {
+                    $this->write_ids[$object_id] = true;
+                    $this->lock_object($object_id);
                 }
-                catch (\Throwable $error) {
-                    $wpdb->query('ROLLBACK');
-                    throw $error;
+                // Callback returns affected objects even for delete-all.
+                [$result, $ids] = $callback();
+                foreach ($ids as $id) {
+                    $this->write_ids[$id] = true;
+                    $this->project((int)$id);
                 }
-                finally {
-                    foreach ($ids as $id) { $this->invalidate((int)$id); }
-                }
-            });
+            }
+            if ($outer) { $this->query('COMMIT'); }
+            return $result;
         }
         catch (\Throwable $error) {
-            // False short-circuits Core; never fall back to splitting the data.
-            return false;
+            if (!$outer) { throw $error; }
+            if ($this->writing) { $wpdb->query('ROLLBACK'); }
         }
+        finally {
+            if ($outer) {
+                $this->writing = false;
+                $ids = array_keys($this->write_ids);
+                $this->write_ids = [];
+                foreach ($ids as $id) { $this->invalidate((int)$id); }
+            }
+        }
+        do_action('wpopt_media_metadata_write_failed', $object_id, $key, $error);
+        // False short-circuits Core and protects the selected storage mode.
+        return false;
     }
 
     public function allocate_id($raw, $id, $key, $value, $unique)
@@ -423,7 +495,7 @@ class MediaMetadata
 
     public function add($raw, $id, $key, $value, $unique = false)
     {
-        return $this->write($raw, $key, function () use ($id, $key, $value, $unique) {
+        return $this->write($raw, $key, (int)$id, function () use ($id, $key, $value, $unique) {
             return [add_metadata(self::META_TYPE, $id, $key, wp_slash($value), $unique), [$id]];
         }, function () use ($id, $key, $value, $unique) {
             return add_metadata('post', $id, $key, wp_slash($value), $unique);
@@ -432,7 +504,7 @@ class MediaMetadata
 
     public function update($raw, $id, $key, $value, $previous = '')
     {
-        return $this->write($raw, $key, function () use ($id, $key, $value, $previous) {
+        return $this->write($raw, $key, (int)$id, function () use ($id, $key, $value, $previous) {
             return [update_metadata(self::META_TYPE, $id, $key, wp_slash($value), $previous), [$id]];
         }, function () use ($id, $key, $value, $previous) {
             return update_metadata('post', $id, $key, wp_slash($value), $previous);
@@ -441,7 +513,7 @@ class MediaMetadata
 
     public function delete($raw, $id, $key, $value = '', $all = false)
     {
-        return $this->write($raw, $key, function () use ($id, $key, $value, $all) {
+        return $this->write($raw, $key, $all ? null : (int)$id, function () use ($id, $key, $value, $all) {
             global $wpdb;
             $ids = $all ? $wpdb->get_col($wpdb->prepare('SELECT DISTINCT wpopt_media_id FROM ' . $this->quote($wpdb->wpopt_mediameta) . ' WHERE meta_key = %s', $key)) : [$id];
             return [delete_metadata(self::META_TYPE, $id, $key, $value, $all), $ids];
@@ -466,7 +538,7 @@ class MediaMetadata
         $meta = $this->get_by_mid(null, $mid);
         if (!$meta || $raw !== null) { return $raw; }
         // Renaming out of the optimized keys must return that row to postmeta.
-        return $this->write($raw, $meta->meta_key, function () use ($meta, $mid, $value, $key) {
+        return $this->write($raw, $meta->meta_key, (int)$meta->post_id, function () use ($meta, $mid, $value, $key) {
             global $wpdb;
             $new_key = $key === false ? $meta->meta_key : $key;
             if (!is_string($new_key)) { return [false, []]; }
@@ -485,7 +557,7 @@ class MediaMetadata
     {
         $meta = $this->get_by_mid(null, $mid);
         if (!$meta || $raw !== null) { return $raw; }
-        return $this->write($raw, $meta->meta_key, function () use ($meta, $mid) {
+        return $this->write($raw, $meta->meta_key, (int)$meta->post_id, function () use ($meta, $mid) {
             return [delete_metadata_by_mid(self::META_TYPE, $mid), [$meta->post_id]];
         }, function () use ($mid) { return delete_metadata_by_mid('post', $mid); });
     }
@@ -539,10 +611,124 @@ class MediaMetadata
         return (int)($rows[0]['object_id'] ?? 0);
     }
 
+    /** Batch the core attached-file lookup while retaining the path filter for every file. */
+    public function directly_attached_paths(array $paths): ?array
+    {
+        global $wpdb;
+
+        $found = $lookup = [];
+        foreach ($paths as $relative => $absolute) {
+            $id = apply_filters('attachment_path_to_postid', null, $absolute);
+            if ($wpdb->last_error) {
+                return null;
+            }
+            if ($id) {
+                $found[$relative] = true;
+            }
+            elseif ($id === null) {
+                $lookup[$relative] = wps_attachment_path_lookup_key($absolute);
+            }
+        }
+        if (!$lookup) {
+            return $found;
+        }
+
+        $matches = $arguments = [];
+        $relative_paths = array_keys($lookup);
+        foreach (array_values($lookup) as $index => $key) {
+            $matches[] = "IF(meta_value = %s, $index, NULL)";
+            $arguments[] = $key;
+        }
+        $flags = implode(', ', $matches);
+        $placeholders = implode(', ', array_fill(0, count($arguments), '%s'));
+        $rows = $wpdb->get_col($wpdb->prepare(
+            "SELECT DISTINCT CONCAT_WS(',', $flags) AS matched_paths FROM $wpdb->postmeta
+            WHERE meta_key = '_wp_attached_file' AND meta_value IN ($placeholders)",
+            array_merge($arguments, $arguments)
+        ));
+        if ($wpdb->last_error) {
+            return null;
+        }
+        foreach ($rows as $row) {
+            foreach (explode(',', $row) as $index) {
+                $found[$relative_paths[(int)$index]] = true;
+            }
+        }
+        return $found;
+    }
+
+    /** Find possible owners of a path stored as an attachment, derivative or backup. */
+    public function attachment_reference_candidates(string $path, string $absolute_path): ?array
+    {
+        $candidates = $this->attachment_reference_candidates_for_paths([$path => $absolute_path]);
+        return $candidates === null ? null : $candidates[$path];
+    }
+
+    /** Test all paths in the current batch during one pass over each metadata source. */
+    public function attachment_reference_candidates_for_paths(array $paths): ?array
+    {
+        global $wpdb;
+
+        $candidates = array_fill_keys(array_keys($paths), []);
+        if (!$paths) {
+            return $candidates;
+        }
+
+        $projection = $this->table('media_metadata');
+        $has_projection = $this->enabled() || (!$this->managed() && $this->exists($projection));
+        if ($wpdb->last_error) {
+            return null;
+        }
+
+        $keys = array_keys($paths);
+        $arguments = [];
+        foreach ($paths as $path => $absolute) {
+            array_push($arguments, $path, $absolute);
+            foreach ([basename($path), $path, $absolute] as $value) {
+                $arguments[] = '%' . $wpdb->esc_like(serialize($value)) . '%';
+            }
+        }
+
+        $sources = [[
+            $wpdb->postmeta, 'post_id', "m.meta_key = '_wp_attached_file' AND m.meta_value",
+            "m.meta_key IN ('_wp_attachment_metadata', '_wp_attachment_backup_sizes') AND",
+            'm.meta_value',
+            " AND m.meta_key IN ('_wp_attached_file', '_wp_attachment_metadata', '_wp_attachment_backup_sizes')",
+        ]];
+        if ($has_projection) {
+            $sources[] = [$this->quote($projection), 'object_id', 'm._wp_attached_file', '', 'm._wp_attachment_metadata', ''];
+        }
+
+        foreach ($sources as [$table, $id, $attached, $serialized_key, $serialized, $where]) {
+            $matches = [];
+            foreach ($keys as $index => $path) {
+                $matches[] = "IF(($attached IN (%s, %s)) OR ($serialized_key
+                    ($serialized LIKE %s OR $serialized LIKE %s OR $serialized LIKE %s)), $index, NULL)";
+            }
+            $flags = implode(', ', $matches);
+            $rows = $wpdb->get_results($wpdb->prepare(
+                "SELECT m.$id AS id, CONCAT_WS(',', $flags) AS matched_paths FROM $table m
+                INNER JOIN $wpdb->posts p ON p.ID = m.$id WHERE p.post_type = 'attachment'$where
+                HAVING matched_paths <> ''",
+                $arguments
+            ), ARRAY_A);
+            if ($wpdb->last_error) {
+                return null;
+            }
+            foreach ($rows as $row) {
+                foreach (explode(',', $row['matched_paths']) as $index) {
+                    $id = (int)$row['id'];
+                    $candidates[$keys[(int)$index]][$id] = $id;
+                }
+            }
+        }
+        return array_map('array_values', $candidates);
+    }
+
     public function delete_object($id): void
     {
         if (!$this->enabled()) { return; }
-        $result = $this->write(null, self::KEYS[0], function () use ($id) {
+        $result = $this->write(null, self::KEYS[0], (int)$id, function () use ($id) {
             foreach (self::KEYS as $key) {
                 if (metadata_exists(self::META_TYPE, $id, $key) && !delete_metadata(self::META_TYPE, $id, $key)) {
                     throw new \RuntimeException('Could not delete media metadata.');

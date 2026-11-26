@@ -367,9 +367,10 @@ class GD
         return ((is_resource($image) and 'gd' === get_resource_type($image)) or (is_object($image) and $image instanceof \GdImage));
     }
 
+    /** Resize the image and record the dimensions of the resulting GD resource. */
     public function scaleImage($width, $height, $bestfit = false)
     {
-        if ($this->width <= $width and $this->height <= $height) {
+        if (!$this->image || $width < 1 || $height < 1 || ($this->width <= $width && $this->height <= $height)) {
             return false;
         }
 
@@ -382,14 +383,17 @@ class GD
             $ratio = min($widthRatio, $heightRatio);
 
             // Calculate new image dimensions.
-            $newWidth = intval($this->width * $ratio);
-            $newHeight = intval($this->height * $ratio);
+            $newWidth = max(1, (int)($this->width * $ratio));
+            $newHeight = max(1, (int)($this->height * $ratio));
 
             if (function_exists('imagecreatetruecolor')) {
                 $scaledImage = imagecreatetruecolor($newWidth, $newHeight);
             }
             else {
                 $scaledImage = imagecreate($newWidth, $newHeight);
+            }
+            if (!$scaledImage) {
+                return false;
             }
 
             if (function_exists('imagealphablending') and function_exists('imagesavealpha')) {
@@ -398,19 +402,22 @@ class GD
                 imagesavealpha($scaledImage, true);
             }
 
-            imagecopyresampled($scaledImage, $this->image, 0, 0, 0, 0, $newWidth, $newHeight, $this->width, $this->height);
-
-            // Free up the memory.
-            imagedestroy($this->image);
-
-            $this->image = $scaledImage;
+            if (!imagecopyresampled($scaledImage, $this->image, 0, 0, 0, 0, $newWidth, $newHeight, $this->width, $this->height)) {
+                imagedestroy($scaledImage);
+                return false;
+            }
         }
         else {
-            imagescale($this->image, $width, $height, IMG_BILINEAR_FIXED);
+            $scaledImage = imagescale($this->image, $width, $height, IMG_BILINEAR_FIXED);
+            if (!$scaledImage) {
+                return false;
+            }
         }
 
-        $this->width = $width;
-        $this->height = $height;
+        imagedestroy($this->image);
+        $this->image = $scaledImage;
+        $this->width = imagesx($scaledImage);
+        $this->height = imagesy($scaledImage);
 
         return true;
     }

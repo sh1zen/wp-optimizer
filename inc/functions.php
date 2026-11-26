@@ -6,6 +6,7 @@
  */
 
 use WPS\core\CronActions;
+use WPS\core\CronLock;
 use WPOptimizer\core\PluginInit;
 use WPOptimizer\modules\supporters\ImagesProcessor;
 
@@ -29,31 +30,64 @@ function wpopt_optimize_image(string $path, bool $replace = true, array $setting
 }
 
 /**
- * wpopt utility useful to scan a directory and optimize images present
+ * Optimize a folder and resume the packed job supplied by WordPress Cron.
+ * @param string|array $path Folder path on public calls, or the stored Cron job.
  */
-function wpopt_optimize_media_path(string $path, array $settings = []): bool
+function wpopt_optimize_media_path($path, array $settings = []): bool
 {
     if (!wps('wpopt')) {
+        return false;
+    }
+
+    $checkpoint = null;
+    $continuation = is_array($path);
+    if ($continuation) {
+        // CronActions passes one array argument. Older events contain only path and settings.
+        [$path, $settings, $checkpoint] = $path + [null, [], null];
+    }
+    if (!is_string($path) || strpos($path, "\0") !== false || !is_array($settings)) {
+        return false;
+    }
+    if ($checkpoint !== null && (!is_array($checkpoint) || !is_string($checkpoint['root'] ?? null)
+        || !is_string($checkpoint['next'] ?? null) || !is_array($checkpoint['offsets'] ?? null))) {
         return false;
     }
 
     require_once WPOPT_SUPPORTERS . '/media/ImagesProcessor.class.php';
 
     $settings = array_merge(wps('wpopt')->settings->get('media'), $settings);
+    $ran = false;
+    $hook = 'wpopt_optimize_media_path';
+    $result = CronLock::run('wpopt:optimization', static function () use ($path, $settings, $checkpoint, $hook, &$ran): bool {
+        $ran = true;
+        $options = wps('wpopt')->options;
+        if ($options->get('status', 'optimization', 'media', '', false) !== 'library-running'
+            && !$options->upsert('status', 'optimization', 'running', 'media')) {
+            return false;
+        }
 
-    wps('wpopt')->options->update("status", 'optimization', 'running', "media");
+        try {
+            $status = ImagesProcessor::getInstance($settings)->scan_dir($path, $checkpoint);
+        }
+        catch (\RuntimeException $error) {
+            wps_log('Could not resume media folder optimization: ' . $error->getMessage(), 'cron', 'error');
+            return false;
+        }
+        if ($status === \WPOptimizer\modules\supporters\IPC_TIME_LIMIT) {
+            return CronActions::schedule_function($hook, $hook, time() + 30, [$path, $settings, $checkpoint]);
+        }
 
-    $scan_res = ImagesProcessor::getInstance($settings)->scan_dir($path);
+        wpopt_remove_cron_hooks([$hook]);
+        if ($options->get('status', 'optimization', 'media', '', false) === 'running') {
+            $options->upsert('status', 'optimization', 'paused', 'media');
+        }
+        return $status === \WPOptimizer\modules\supporters\IPC_SUCCESS;
+    });
 
-    if ($scan_res === \WPOptimizer\modules\supporters\IPC_TIME_LIMIT) {
-        CronActions::schedule_function('wpopt_optimize_media_path', 'wpopt_optimize_media_path', time() + 30, [$path, $settings]);
-    }
-    else {
-        wpopt_remove_cron_hooks(array('wpopt_optimize_media_path'));
-        wps('wpopt')->options->update("status", 'optimization', 'paused', "media");
-    }
-
-    return true;
+    // A library batch may own the lock when WordPress consumes a folder continuation.
+    return (!$ran && $continuation)
+        ? CronActions::schedule_function($hook, $hook, time() + 30, [$path, $settings, $checkpoint])
+        : $result;
 }
 
 function wpopt_remove_cron_hooks(array $hooks): bool

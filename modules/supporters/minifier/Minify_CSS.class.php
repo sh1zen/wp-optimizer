@@ -14,6 +14,10 @@ class Minify_CSS extends Minify
     private const PLACEHOLDER_PREFIX = "\x1A";
     private const PLACEHOLDER_SUFFIX = "\x1B";
 
+    private const STRING_TOKEN = <<<'REGEX'
+"(?:[^"\\]|\\[\s\S])*+"|'(?:[^'\\]|\\[\s\S])*+'
+REGEX;
+
     private array $preserved = [];
     private int $preservedIndex = 0;
 
@@ -21,81 +25,68 @@ class Minify_CSS extends Minify
     {
         $css = $this->content;
 
-        if (strlen($css) < 50) {
-            $this->content = trim($css);
-            return;
-        }
-
         $this->preserved = [];
         $this->preservedIndex = 0;
 
-        // 1. Preserve important comments /*! ... */
-        $css = preg_replace_callback(
-            '#/\*![\s\S]*?\*/#',
-            fn($m) => $this->preserve($m[0]),
-            $css
-        );
-
-        // 2. Preserve calc(), min(), max(), clamp() with balanced parentheses
+        $base = $this->options['source_url'] ?? '';
+        if ($base === '' && !empty($this->options['file_path'])) {
+            $path = str_replace('\\', '/', $this->options['file_path']);
+            $directory = substr($path, -1) === '/' ? $path : dirname($path);
+            $base = rtrim(UtilEnv::path_to_url($directory), '/') . '/stylesheet.css';
+        }
+        // Recognize import strings and URL tokens outside strings and comments.
+        $css = $this->preserveTokens($css, $base);
         $css = $this->preserveMathFunctions($css);
 
-        // 3. Preserve url() content
-        $css = preg_replace_callback(
-            '#url\(\s*(["\']?)(.+?)\1\s*\)#i',
-            fn($m) => 'url(' . $this->preserve($m[1] . $m[2] . $m[1]) . ')',
-            $css
-        );
-
-        // 4. Preserve quoted content values
-        $css = preg_replace_callback(
-            '#(content\s*:\s*)(["\'])(.+?)\2#i',
-            fn($m) => $m[1] . $this->preserve($m[2] . $m[3] . $m[2]),
-            $css
-        );
-
-        // 5. Remove regular comments
-        $css = preg_replace('#/\*[^*]*\*+([^/*][^*]*\*+)*/#', '', $css);
-
-        // 6. Normalize whitespace
+        // Normalize whitespace while retaining descendant combinators.
         $css = preg_replace('#[\r\n\t]+#', ' ', $css);
         $css = preg_replace('#  +#', ' ', $css);
-
-        // 7. Remove spaces carefully
-        $css = preg_replace('#\s*([{};:,>~+\])])\s*#', '$1', $css);
+        $css = preg_replace('#\s*([{};,])\s*#', '$1', $css);
+        $css = preg_replace('#\s*([\])])#', '$1', $css);
         $css = preg_replace('#([\[(])\s*#', '$1', $css);
+        $css = preg_replace('#:\s+#', ':', $css);
 
-        // 8. Remove last semicolon before }
+        // Remove the optional last semicolon before }.
         $css = str_replace(';}', '}', $css);
 
-        // 9. Optimize standalone zero units (not in shorthand middle positions)
-        // Match zero with unit only when followed by ; } , or !
-        $css = preg_replace('#:0(\.0*)?(px|em|rem|%|ex|ch|vw|vh|vmin|vmax|cm|mm|in|pt|pc)(?=[;}!,])#i', ':0', $css);
+        $this->content = trim($this->restorePreserved($css));
+    }
 
-        // 10. Strip leading zero from decimals
-        $css = preg_replace('#(:|\s)0+\.(\d)#', '$1.$2', $css);
+    /** Protect CSS tokens and resolve relocatable references against their original URL. */
+    private function preserveTokens(string $css, string $base): string
+    {
+        $pattern = <<<'REGEX'
+~
+    (?<import>@import(?:[\t\n\r\f ]|/\*[\s\S]*?\*/)+)(?<import_value>%1$s)
+    | (?<![\w\\-])url\(\s*(?<url_value>%1$s|(?:[^"'()\\\s]|\\[\s\S])*+)\s*\)
+    | (?<comment>/\*[\s\S]*?\*/)
+    | %1$s
+    | \\(?:[a-f0-9]{1,6}[ \t\n\r\f]?|[^\r\n])
+~ix
+REGEX;
+        return preg_replace_callback(sprintf($pattern, self::STRING_TOKEN), function (array $match) use ($base): string {
+            if (isset($match['comment']) && $match['comment'] !== '') {
+                return substr($match[0], 0, 3) === '/*!' ? $this->preserve($match[0]) : '';
+            }
+            if (!empty($match['import'])) {
+                return '@import ' . $this->preserve($this->rebaseReference($match['import_value'], $base));
+            }
+            if (isset($match['url_value'])) {
+                return $this->preserve('url(' . $this->rebaseReference($match['url_value'], $base) . ')');
+            }
+            return $this->preserve($match[0]);
+        }, $css);
+    }
 
-        // 11. Shorten hex colors #aabbcc -> #abc
-        $css = preg_replace('/#([a-f0-9])\1([a-f0-9])\2([a-f0-9])\3(?=[;\s},!)]|$)/i', '#$1$2$3', $css);
+    /** Keep CSS quoting and same-document fragment references. */
+    private function rebaseReference(string $value, string $base): string
+    {
+        if ($base === '' || $value === '') { return $value; }
+        $quote = $value[0] === '"' || $value[0] === "'" ? $value[0] : '';
+        $url = $quote === '' ? $value : substr($value, 1, -1);
+        if ($url === '' || preg_match('~^(?:[/#]|[a-z][a-z\d+.-]*:)~i', $url)) { return $value; }
 
-        // 12. border/outline: none -> 0
-        $css = preg_replace('#(border|outline):none(?=[;}!])#i', '$1:0', $css);
-
-        // 13. font-weight: normal/bold -> 400/700
-        $css = preg_replace_callback(
-            '#font-weight:(normal|bold)(?=[;}!])#i',
-            fn($m) => 'font-weight:' . (strtolower($m[1]) === 'normal' ? '400' : '700'),
-            $css
-        );
-
-        // 14. Restore preserved content
-        $css = $this->restorePreserved($css);
-
-        // 15. Fix relative URLs if needed
-        if (!empty($this->options['file_path'])) {
-            $css = $this->fixUrls($css);
-        }
-
-        $this->content = trim($css);
+        return $quote . \WP_Http::make_absolute_url($url, $base) . $quote;
     }
 
     private function preserve(string $content): string
@@ -150,45 +141,7 @@ class Minify_CSS extends Minify
             return $css;
         }
 
-        return str_replace(
-            array_keys($this->preserved),
-            array_values($this->preserved),
-            $css
-        );
-    }
-
-    private function fixUrls(string $css): string
-    {
-        if (stripos($css, 'url(') === false) {
-            return $css;
-        }
-
-        $basePath = dirname($this->options['file_path']);
-        $targetDir = UtilEnv::normalize_path(WPOPT_STORAGE . 'minify/css/');
-
-        return preg_replace_callback(
-            '#url\(\s*(["\']?)([^)]+?)\1\s*\)#i',
-            function ($matches) use ($basePath, $targetDir) {
-                $quote = $matches[1];
-                $url = trim($matches[2]);
-
-                // Skip data URIs, absolute URLs, protocol-relative, absolute paths
-                if (preg_match('#^(data:|https?://|//|/)#i', $url)) {
-                    return $matches[0];
-                }
-
-                $realPath = UtilEnv::realpath($basePath . '/' . dirname($url), false, true);
-
-                if ($realPath === false) {
-                    return $matches[0];
-                }
-
-                $relativePath = UtilEnv::relativePath($targetDir, $realPath);
-                $basename = basename($url);
-
-                return "url({$quote}{$relativePath}{$basename}{$quote})";
-            },
-            $css
-        );
+        $preserved = array_reverse($this->preserved, true);
+        return str_replace(array_keys($preserved), array_values($preserved), $css);
     }
 }

@@ -10,83 +10,39 @@ final class LcpImages
         if (!class_exists('WP_HTML_Tag_Processor')) { return $html; }
         foreach (array('images', 'classes', 'urls') as $rule) { $exclusions[$rule] = FrontendAssets::rules($exclusions[$rule] ?? array()); }
         $page = FrontendAssets::page();
-        $scan = new \WP_HTML_Tag_Processor($html);
-        $images = array(); $sources = array(); $versions = array(); $fingerprint = array(); $owners = array();
-        $picture = array(); $pictureExcluded = false; $index = 0;
-        while ($learn && $scan->next_tag(array('tag_closers' => 'visit'))) {
-            $tag = $scan->get_tag();
-            if ($tag === 'PICTURE') {
-                $picture = array();
-                $pictureExcluded = !$scan->is_tag_closer() && (
-                    FrontendAssets::matches((string)$scan->get_attribute('id'), $exclusions['images'] ?? array())
-                    || FrontendAssets::matches((string)$scan->get_attribute('class'), $exclusions['classes'] ?? array()));
-                $fingerprint[] = array('PICTURE', $pictureExcluded);
-            }
-            if ($scan->is_tag_closer()) { continue; }
-            if (in_array($tag, array('IMG', 'SOURCE'), true)) {
-                if ($tag === 'IMG') { $index++; }
-                $src = (string)$scan->get_attribute('src');
-                $set = (string)$scan->get_attribute('srcset');
-                $id = (string)$scan->get_attribute('id');
-                $class = (string)$scan->get_attribute('class');
-                $fingerprint[] = array($tag, $src, $set, $id, $class, $scan->get_attribute('media'), $scan->get_attribute('sizes'),
-                    $scan->get_attribute('type'), $scan->get_attribute('crossorigin'), $scan->get_attribute('referrerpolicy'));
-                if ($pictureExcluded || FrontendAssets::matches($src . ' ' . $set, $exclusions['urls'] ?? array())
-                    || FrontendAssets::matches($id, $exclusions['images'] ?? array())
-                    || FrontendAssets::matches($class, $exclusions['classes'] ?? array())) {
-                    if ($tag === 'IMG') { foreach ($picture as $url) { unset($images[$url], $sources[$url]); } }
-                    continue;
-                }
-                $urls = array($src);
-                foreach (explode(',', $set) as $candidate) { $urls[] = preg_split('/\s+/', trim($candidate))[0]; }
-                foreach (array_filter($urls) as $url) {
-                    $url = FrontendAssets::absolute($url, $page);
-                    if ($url !== '') {
-                        $images[$url] = true;
-                        if (!isset($sources[$url]) || $tag === 'SOURCE') {
-                            $sources[$url] = array('set' => $set, 'sizes' => (string)$scan->get_attribute('sizes'), 'tag' => $tag,
-                                'media' => (string)$scan->get_attribute('media'), 'type' => (string)$scan->get_attribute('type'),
-                                'crossorigin' => $scan->get_attribute('crossorigin'), 'referrerpolicy' => $scan->get_attribute('referrerpolicy'));
-                        }
-                        $versions[$url] = FrontendAssets::version($url);
-                        if ($tag === 'SOURCE') { $picture[] = $url; }
-                        else { $owners[$url][] = $index; }
-                    }
-                }
-                if ($tag === 'IMG') {
-                    foreach ($picture as $url) {
-                        $owners[$url][] = $index;
-                        if (empty($sources[$url]['sizes'])) { $sources[$url]['sizes'] = (string)$scan->get_attribute('sizes'); }
-                        $sources[$url]['crossorigin'] = $scan->get_attribute('crossorigin');
-                        $sources[$url]['referrerpolicy'] = $scan->get_attribute('referrerpolicy');
+        $images = $sources = $owners = $known = array();
+        $key = '';
+        if ($learn) {
+            $revision = FrontendAssets::revision();
+            $markup = hash('sha256', $html);
+            $memo_key = 'wps_lcp_discovery_' . hash('sha256', wp_json_encode(array($page, $revision, $exclusions)));
+            $memo = get_transient($memo_key);
+            if (($memo['markup'] ?? '') === $markup) {
+                $key = $memo['key'];
+                $known = get_transient('wps_lcp_' . $key);
+                foreach ($memo['versions'] as $url => $version) {
+                    if (FrontendAssets::version($url) !== $version) {
+                        $key = '';
+                        break;
                     }
                 }
             }
-            // Include declared background resources, without accepting arbitrary client URLs.
-            $css = (string)$scan->get_attribute('style');
-            if ($tag === 'LINK' && strtolower((string)$scan->get_attribute('rel')) === 'stylesheet') {
-                $href = FrontendAssets::absolute((string)$scan->get_attribute('href'), $page);
-                $versions[$href] = FrontendAssets::version($href);
-                $file = FrontendAssets::local($href);
-                if ($file && filesize($file) < 1048576) { $css .= file_get_contents($file); }
-                $base = $href;
-            } else { $base = $page; }
-            if ($tag === 'STYLE') { $css .= $scan->get_modifiable_text(); }
-            if ($css !== '') {
-                // URL discovery only; this expression never removes or rewrites CSS rules.
-                preg_match_all('~url\(\s*["\']?([^"\')]+)~i', $css, $matches);
-                foreach ($matches[1] as $url) {
-                    $url = FrontendAssets::absolute($url, $base);
-                    if (preg_match('~\.(avif|webp|png|jpe?g|gif|svg)(\?|$)~i', $url)
-                        && !FrontendAssets::matches($url, $exclusions['urls'] ?? array())) {
-                        $images[$url] = true; $versions[$url] = FrontendAssets::version($url);
-                    }
+            if ($key === '') {
+                $memo = self::discover($html, $page, $revision, $exclusions);
+                $memo['markup'] = $markup;
+                $memo['key'] = $key = hash('sha256', $page . wp_json_encode($memo['fingerprint'])
+                    . wp_json_encode($memo['versions']) . wp_json_encode($exclusions) . $revision);
+                if ($memo['cacheable']) {
+                    unset($memo['fingerprint'], $memo['cacheable']);
+                    set_transient($memo_key, $memo, DAY_IN_SECONDS);
                 }
+                $known = get_transient('wps_lcp_' . $key);
             }
+            $images = $memo['images'];
+            $sources = $memo['sources'];
+            $owners = $memo['owners'];
+            $known = is_array($known) ? $known : array();
         }
-        $key = hash('sha256', $page . wp_json_encode($fingerprint) . wp_json_encode($versions) . wp_json_encode($exclusions) . FrontendAssets::revision());
-        $known = $learn ? get_transient('wps_lcp_' . $key) : array();
-        $known = is_array($known) ? $known : array();
         $hints = ''; $mainUrls = array(); $mainImages = array();
         foreach ($known as $viewport => $url) {
             if (!isset($images[$url]) || !in_array($viewport, array('mobile', 'desktop'), true)) { continue; }
@@ -140,7 +96,7 @@ final class LcpImages
         if ($learn && $images && FrontendAssets::eligible()) {
             // Cached pages carry a signed, expiring manifest, not an anonymous unrestricted write API.
             $expires = time() + 7 * DAY_IN_SECONDS;
-            set_transient('wps_lcp_manifest_' . $key, array('urls' => $images, 'revision' => FrontendAssets::revision(), 'page' => $page), 8 * DAY_IN_SECONDS);
+            set_transient('wps_lcp_manifest_' . $key, array('urls' => $images, 'revision' => $revision, 'page' => $page), 8 * DAY_IN_SECONDS);
             $config = array('endpoint' => admin_url('admin-ajax.php'), 'key' => $key, 'expires' => $expires,
                 'token' => hash_hmac('sha256', $key . ':' . $expires, wp_salt('auth')), 'exclusions' => $exclusions);
             $hints .= '<script id="wps-lcp-config" type="application/json">' . wp_json_encode($config, JSON_HEX_TAG | JSON_HEX_AMP) . '</script>';
@@ -148,6 +104,115 @@ final class LcpImages
         }
         if ($learn) { FrontendAssets::diagnostic('lcp', array('preloads' => $known, 'manifest_images' => count($images), 'revision' => $key)); }
         return FrontendAssets::head($html, $hints);
+    }
+
+    /** Discover responsive images, their owning tags and declared backgrounds. */
+    private static function discover(string $html, string $page, string $revision, array $exclusions): array
+    {
+        $scan = new \WP_HTML_Tag_Processor($html);
+        $images = array(); $sources = array(); $versions = array(); $fingerprint = array(); $owners = array();
+        $picture = array(); $pictureExcluded = false; $index = 0;
+        $cacheable = true;
+        while ($scan->next_tag(array('tag_closers' => 'visit'))) {
+            $tag = $scan->get_tag();
+            if ($tag === 'PICTURE') {
+                $picture = array();
+                $pictureExcluded = !$scan->is_tag_closer() && (
+                    FrontendAssets::matches((string)$scan->get_attribute('id'), $exclusions['images'] ?? array())
+                    || FrontendAssets::matches((string)$scan->get_attribute('class'), $exclusions['classes'] ?? array()));
+                $fingerprint[] = array('PICTURE', $pictureExcluded);
+            }
+            if ($scan->is_tag_closer()) { continue; }
+            if (in_array($tag, array('IMG', 'SOURCE'), true)) {
+                if ($tag === 'IMG') { $index++; }
+                $src = (string)$scan->get_attribute('src');
+                $set = (string)$scan->get_attribute('srcset');
+                $id = (string)$scan->get_attribute('id');
+                $class = (string)$scan->get_attribute('class');
+                $fingerprint[] = array($tag, $src, $set, $id, $class, $scan->get_attribute('media'), $scan->get_attribute('sizes'),
+                    $scan->get_attribute('type'), $scan->get_attribute('crossorigin'), $scan->get_attribute('referrerpolicy'));
+                if ($pictureExcluded || FrontendAssets::matches($src . ' ' . $set, $exclusions['urls'] ?? array())
+                    || FrontendAssets::matches($id, $exclusions['images'] ?? array())
+                    || FrontendAssets::matches($class, $exclusions['classes'] ?? array())) {
+                    if ($tag === 'IMG') { foreach ($picture as $url) { unset($images[$url], $sources[$url]); } }
+                    continue;
+                }
+                $urls = array($src);
+                foreach (explode(',', $set) as $candidate) { $urls[] = preg_split('/\s+/', trim($candidate))[0]; }
+                foreach (array_filter($urls) as $url) {
+                    $url = FrontendAssets::absolute($url, $page);
+                    if ($url !== '') {
+                        $images[$url] = true;
+                        if (!isset($sources[$url]) || $tag === 'SOURCE') {
+                            $sources[$url] = array('set' => $set, 'sizes' => (string)$scan->get_attribute('sizes'), 'tag' => $tag,
+                                'media' => (string)$scan->get_attribute('media'), 'type' => (string)$scan->get_attribute('type'),
+                                'crossorigin' => $scan->get_attribute('crossorigin'), 'referrerpolicy' => $scan->get_attribute('referrerpolicy'));
+                        }
+                        $versions[$url] ??= FrontendAssets::version($url);
+                        if ($tag === 'SOURCE') { $picture[] = $url; }
+                        else { $owners[$url][] = $index; }
+                    }
+                }
+                if ($tag === 'IMG') {
+                    foreach ($picture as $url) {
+                        $owners[$url][] = $index;
+                        if (empty($sources[$url]['sizes'])) { $sources[$url]['sizes'] = (string)$scan->get_attribute('sizes'); }
+                        $sources[$url]['crossorigin'] = $scan->get_attribute('crossorigin');
+                        $sources[$url]['referrerpolicy'] = $scan->get_attribute('referrerpolicy');
+                    }
+                }
+            }
+            // Include declared background resources, without accepting arbitrary client URLs.
+            $css = (string)$scan->get_attribute('style');
+            $base = $page;
+            $backgrounds = array();
+            if ($tag === 'LINK' && strtolower((string)$scan->get_attribute('rel')) === 'stylesheet') {
+                $base = FrontendAssets::absolute((string)$scan->get_attribute('href'), $page);
+                $file = FrontendAssets::local($base);
+                $signature = $file ? FrontendAssets::file_signature($file) : null;
+                $versions[$base] = $base . ':' . ($signature['version'] ?? ($file ? 'unavailable' : 'remote'));
+                if ($signature !== null && $signature['size'] < 1048576) {
+                    $urls = self::stylesheet_urls($signature, $revision);
+                    $cacheable = $cacheable && $urls !== null;
+                    $backgrounds = $urls ?? array();
+                }
+            }
+            if ($tag === 'STYLE') { $css .= $scan->get_modifiable_text(); }
+            foreach (array_merge(self::css_urls($css), $backgrounds) as $url) {
+                $url = FrontendAssets::absolute($url, $base);
+                if (preg_match('~\.(avif|webp|png|jpe?g|gif|svg)(\?|$)~i', $url)
+                    && !FrontendAssets::matches($url, $exclusions['urls'] ?? array())) {
+                    $images[$url] = true; $versions[$url] ??= FrontendAssets::version($url);
+                }
+            }
+        }
+        return compact('images', 'sources', 'owners', 'versions', 'fingerprint', 'cacheable');
+    }
+
+    /** Cache extracted URLs across pages and ordinary WordPress requests. */
+    private static function stylesheet_urls(array $signature, string $revision): ?array
+    {
+        $file = $signature['file'];
+        $key = 'wps_lcp_css_' . hash('sha256', $file);
+        $version = $signature['version'] . ':' . $revision;
+        $cached = get_transient($key);
+        if (($cached['version'] ?? '') === $version) { return $cached['urls']; }
+
+        $css = @file_get_contents($file, false, null, 0, 1048576);
+        if ($css === false || strlen($css) !== $signature['size'] || FrontendAssets::file_signature($file) !== $signature) {
+            return null;
+        }
+        $urls = self::css_urls($css);
+        set_transient($key, array('version' => $version, 'urls' => $urls), DAY_IN_SECONDS);
+        return $urls;
+    }
+
+    /** Extract URL references without changing CSS rules. */
+    private static function css_urls(string $css): array
+    {
+        if ($css === '') { return array(); }
+        preg_match_all('~url\(\s*["\']?([^"\')]+)~i', $css, $matches);
+        return $matches[1];
     }
 
     public static function receive(): void

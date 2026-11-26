@@ -45,20 +45,39 @@ if mode == 'flush' then
     expire_index()
     return #keys
 end
-local result = 1
-if mode == 'set' or mode == 'set_permanent' or mode == 'replace' then
+local function write(key, payload)
     local options = {}
     if mode == 'replace' then table.insert(options, 'XX')
     elseif not force then table.insert(options, 'NX') end
     if expire ~= 0 then table.insert(options, 'EX'); table.insert(options, expire)
     elseif mode == 'set' then table.insert(options, 'KEEPTTL') end
-    if not redis.call('SET', data, value, unpack(options)) then return 0 end
-    if legacy == '' then return 1 end
-    index_data(data)
+    local stored = redis.pcall('SET', key, payload, unpack(options))
+    if type(stored) == 'table' and stored.err then return -1 end
+    if not stored then return 0 end
+    if legacy ~= '' then index_data(key) end
+    return 1
+end
+local function remove(key)
+    local removed = redis.call('UNLINK', key)
+    redis.call('ZREM', index, key)
+    redis.call('SREM', legacy, key)
+    return removed
+end
+local result = 1
+if mode == 'set' or mode == 'set_permanent' or mode == 'replace' then
+    if #KEYS == 3 and #ARGV == 5 then
+        result = write(data, value)
+        if result ~= 1 or legacy == '' then return result end
+    else
+        result = {}
+        for i = 3, #KEYS do result[i - 2] = write(KEYS[i], ARGV[i + 3]) end
+    end
 elseif mode == 'delete' then
-    result = redis.call('UNLINK', data)
-    redis.call('ZREM', index, data)
-    redis.call('SREM', legacy, data)
+    if #ARGV == 5 then result = remove(data)
+    else
+        result = {}
+        for i = 3, #KEYS do result[i - 2] = remove(KEYS[i]) end
+    end
 end
 -- Hot groups shed expired names in bounded batches; idle indexes expire themselves.
 local expired = redis.call('ZRANGEBYSCORE', index, '-inf', now, 'LIMIT', 0, limit)
@@ -196,6 +215,11 @@ LUA;
         return $res;
     }
 
+    public function delete_multiple(array $keys, $group): array
+    {
+        return $this->batch_operation('delete', array_fill_keys($keys, ''), $group, true, 0);
+    }
+
     public function flush_group($group): bool
     {
         if (!$this->conn) {
@@ -264,7 +288,7 @@ LUA;
         $key = $this->co_group($key, $group);
 
         try {
-            return (bool)$this->group_operation('replace', $group, $key, $this->encode($data), $expire);
+            return $this->group_operation('replace', $group, $key, $this->encode($data), $expire) === 1;
         } catch (\Throwable $e) {
             return false;
         }
@@ -279,12 +303,57 @@ LUA;
         $key = $this->co_group($key, $group);
         try {
             $mode = $this->reset_expiry && (int)$expire === 0 ? 'set_permanent' : 'set';
-            $res = (bool)$this->group_operation($mode, $group, $key, $this->encode($value), $expire, $force);
+            $res = $this->group_operation($mode, $group, $key, $this->encode($value), $expire, $force) === 1;
         } catch (\Throwable $e) {
             $res = false;
         }
 
         return $res;
+    }
+
+    public function set_multiple(array $values, $group, bool $force, int $expire): array
+    {
+        $mode = $this->reset_expiry && $expire === 0 ? 'set_permanent' : 'set';
+        return $this->batch_operation($mode, $values, $group, $force, $expire);
+    }
+
+    /** Send bounded batches and update the expiry index once per batch. */
+    private function batch_operation(string $operation, array $values, string $group, bool $force, int $expire): array
+    {
+        $results = array_fill_keys(array_keys($values), false);
+        if (!$this->conn || !$values) {
+            return $results;
+        }
+
+        $index = 'wps-cache:group:v2:' . hash('sha256', $group);
+        foreach (array_chunk($values, self::GROUP_BATCH_SIZE, true) as $batch) {
+            $keys = array($index, $group);
+            $args = array($operation, '', $expire, $force ? '1' : '0', self::GROUP_BATCH_SIZE);
+            foreach ($batch as $key => $value) {
+                try {
+                    $args[] = $operation === 'delete' ? '' : $this->encode($value);
+                    $keys[] = $this->co_group($key, $group);
+                } catch (\Throwable $e) {
+                    unset($batch[$key]);
+                }
+            }
+            if (!$batch) {
+                continue;
+            }
+            try {
+                $reply = $this->conn->eval(self::GROUP_SCRIPT, array_merge($keys, $args), count($keys));
+            } catch (\Throwable $e) {
+                continue;
+            }
+            if (!is_array($reply)) {
+                continue;
+            }
+            foreach (array_keys($batch) as $position => $key) {
+                $status = $reply[$position] ?? -1;
+                $results[$key] = $status === 0 && !$force ? null : $status === 1;
+            }
+        }
+        return $results;
     }
 
     public function has($key, $group): bool

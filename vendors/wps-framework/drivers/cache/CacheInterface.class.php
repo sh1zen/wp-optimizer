@@ -64,6 +64,18 @@ class CacheInterface
         return false;
     }
 
+    /** Return true for stored keys, null for add conflicts, and false for failures. */
+    public function set_multiple(array $values, $group, bool $force, int $expire): array
+    {
+        $results = array();
+        foreach ($values as $key => $value) {
+            $results[$key] = !$force && $this->has($key, $group)
+                ? null
+                : $this->set($key, $value, $group, $force, $expire);
+        }
+        return $results;
+    }
+
     public function has($key, $group): bool
     {
         return false;
@@ -77,6 +89,15 @@ class CacheInterface
     public function delete($key, $group): bool
     {
         return false;
+    }
+
+    public function delete_multiple(array $keys, $group): array
+    {
+        $results = array();
+        foreach ($keys as $key) {
+            $results[$key] = $this->delete($key, $group);
+        }
+        return $results;
     }
 
     public function flush_group($group): bool

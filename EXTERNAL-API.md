@@ -133,7 +133,13 @@ The successful path resumes with `$flush_if_dirty = true`, so WP Optimizer perfo
 
 `wpopt_media_metadata_invalidated(int $attachment_id)` fires after the plugin clears its metadata caches, including on migration cleanup or rollback. Consumers can invalidate their own derived caches. Treat this as invalidation, not proof that a write committed.
 
+`wpopt_media_metadata_write_failed(?int $object_id, string $key, Throwable $error)` receives the error after a failed write has been rolled back. A null object ID identifies a bulk deletion.
+
 See [media metadata](docs/media-metadata.md) for storage ownership and migration details.
+
+### Cloudflare purge failures
+
+`wpopt_cloudflare_purge_failed(string $stage)` reports a queueing failure with `schedule` or a failed edge purge with `request`. The action arguments contain no credentials.
 
 ### Server rule ordering
 
@@ -185,7 +191,9 @@ if (function_exists('wpopt_optimize_image')) {
 
 Scans a directory and optimizes media files according to WP Optimizer media settings merged with `$settings`.
 
-Returns `true` after scheduling or running the scan.
+Returns `true` when the scan completes or queues a continuation. The continuation
+resumes at the first unfinished path. A folder path can be absolute or relative
+to the WordPress installation directory.
 
 ```php
 if (function_exists('wpopt_optimize_media_path')) {
@@ -201,7 +209,9 @@ Minifies an HTML string and returns the minified output.
 
 ### `wpopt_minify_css($css, $options = [])`
 
-Minifies a CSS string and returns the minified output.
+Minifies a CSS string and returns the minified output. Pass the original
+stylesheet URL as `$options['source_url']` when serving the output from another
+location. Relative `url()` references and quoted imports resolve against that URL.
 
 ### `wpopt_minify_javascript($css, $options = [])`
 

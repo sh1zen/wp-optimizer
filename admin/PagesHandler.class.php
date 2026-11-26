@@ -10,6 +10,7 @@ namespace WPOptimizer\core;
 use WPS\core\CronActions;
 use WPS\core\Graphic;
 use WPS\core\UtilEnv;
+use WPOptimizer\modules\supporters\MediaStatistics;
 
 /**
  * Creates the menu page for the plugin.
@@ -122,26 +123,9 @@ class PagesHandler
         }
 
         $active_modules_count = count($active_modules);
-        $media_scanned_id = absint(wps('wpopt')->options->get('last_scanned_postID', 'scan_media', 'media', 0));
-        $optimized_images_count = $media_scanned_id > 0
-            ? (int)$wpdb->get_var($wpdb->prepare("SELECT COUNT(*) FROM $wpdb->posts WHERE ID <= %d AND post_type = 'attachment' AND post_mime_type LIKE %s", $media_scanned_id, '%image%'))
-            : 0;
-        $all_media_count = (int)$wpdb->get_var($wpdb->prepare("SELECT COUNT(*) FROM $wpdb->posts WHERE post_type = 'attachment' AND post_mime_type LIKE %s", '%image%'));
+        [$all_media_count, $optimized_images_count] = MediaStatistics::library_counts();
         $media_left_count = max(0, $all_media_count - $optimized_images_count);
-        list($optimized_size, $original_size, $last_media_stat_id) = wps('wpopt')->options->get('size_prevsize', 'stats', 'media', [0, 0, 0]);
-        $last_media_stat_id = absint($last_media_stat_id);
-        $pending_media_rows = $wpdb->get_results($wpdb->prepare("SELECT value FROM " . wps('wpopt')->options->table_name() . " WHERE item = %s AND context = %s AND id > %d ORDER BY id LIMIT 10000", 'optimized_images', 'media', $last_media_stat_id), ARRAY_A);
-
-        foreach ($pending_media_rows as $pending_media_row) {
-            $media_value = maybe_unserialize($pending_media_row['value']);
-
-            if (!is_array($media_value)) {
-                continue;
-            }
-
-            $original_size += absint($media_value['prev_size'] ?? 0);
-            $optimized_size += absint($media_value['size'] ?? 0);
-        }
+        [$optimized_size, $original_size] = MediaStatistics::sizes();
 
         $saved_bytes = max(0, $original_size - $optimized_size);
         $saved_space_percent = $original_size > 0 ? min(round(($saved_bytes / $original_size) * 100, 2), 100) : 0;
@@ -432,7 +416,7 @@ class PagesHandler
             'customize',
             'wp-optimizer',
             array($this, 'render_main'),
-            'dashicons-admin-site'
+            'dashicons-chart-line'
         );
 
         $this->add_plugin_submenu_pages('wp-optimizer', 'wpopt');
@@ -545,7 +529,7 @@ class PagesHandler
             ),
             'cloudflare'      => array(
                 'label'       => __('Cloudflare', 'wp-optimizer'),
-                'icon'        => 'server',
+                'icon'        => 'cloud',
                 'description' => __('Manage Cloudflare integration settings for this WordPress installation.', 'wp-optimizer'),
             ),
             'settings'        => array(
@@ -555,7 +539,7 @@ class PagesHandler
             ),
             'tracking'        => array(
                 'label'       => __('Tracking', 'wp-optimizer'),
-                'icon'        => 'chart',
+                'icon'        => 'radar',
                 'description' => __('Control diagnostics and anonymous usage tracking.', 'wp-optimizer'),
             ),
         );
@@ -952,24 +936,8 @@ class PagesHandler
     {
         $this->enqueue_scripts();
 
-        $dashboard_cache_dirty = false;
-
-        if (isset($_POST['wpopt-cron-run'])) {
-
-            if (UtilEnv::verify_nonce('wpopt-nonce')) {
-                CronActions::run_event('wpopt-cron');
-                $dashboard_cache_dirty = true;
-            }
-        }
-        elseif (isset($_POST['wpopt-cron-reset'])) {
-
-            if (UtilEnv::verify_nonce('wpopt-nonce')) {
-                wps('wpopt')->cron->reset_status();
-                $dashboard_cache_dirty = true;
-            }
-        }
-
-        if ($dashboard_cache_dirty) {
+        if (isset($_POST['wpopt-cron-run']) && UtilEnv::verify_nonce('wpopt-nonce') && !wps('wpopt')->cron->is_running()) {
+            CronActions::run_event('wpopt-cron');
             $this->clear_dashboard_cache();
         }
 
@@ -983,17 +951,24 @@ class PagesHandler
         $cached = get_transient($cache_key);
 
         if (is_array($cached)) {
+            $cached['is_cron_running'] = wps('wpopt')->cron->is_running();
             return $cached;
         }
 
         $module_handler = wps('wpopt')->moduleHandler;
         $excluded_modules = array('cron', 'cloudflare', 'modules_handler', 'settings', 'tracking');
         $all_modules = $module_handler->get_modules(array('excepts' => $excluded_modules), false);
-        $module_icons = $this->dashboard_module_icons();
+        $featured_modules = array(
+            'cache'       => 'dashicons-admin-network',
+            'database'    => 'dashicons-database',
+            'media'       => 'dashicons-format-gallery',
+            'minify'      => 'dashicons-editor-contract',
+            'activitylog' => 'dashicons-list-view',
+        );
         $active_modules_count = 0;
         $module_cards = array();
 
-        foreach ($all_modules as $index => $module) {
+        foreach ($all_modules as $module) {
             $module_slug = $module['slug'];
             $module_active = $module_handler->module_is_active($module_slug);
 
@@ -1001,20 +976,26 @@ class PagesHandler
                 $active_modules_count++;
             }
 
-            if ($index >= 5) {
+            if (!isset($featured_modules[$module_slug])) {
                 continue;
             }
 
-            $module_cards[] = array(
+            $module_cards[$module_slug] = array(
                 'name'   => $module['name'],
                 'slug'   => $module_slug,
                 'url'    => $module_handler->module_has_scope($module, 'admin-page') ? wps_module_panel_url($module_slug) : wps_module_setting_url('wpopt', $module_slug),
                 'active' => $module_active,
-                'icon'   => $module_icons[$module_slug] ?? 'dashicons-admin-tools',
+                'icon'   => $featured_modules[$module_slug],
             );
         }
 
-        $is_cron_running = wps('wpopt')->settings->get('cron.running', false);
+        $featured_cards = array();
+        foreach (array_keys($featured_modules) as $slug) {
+            if (isset($module_cards[$slug])) {
+                $featured_cards[] = $module_cards[$slug];
+            }
+        }
+
         $tracking_enabled = wps('wpopt')->settings->get('tracking.errors', true) || wps('wpopt')->settings->get('tracking.usage', true);
         $persistent_cache = defined('WP_PERSISTENT_CACHE');
         $server_load = UtilEnv::get_server_load();
@@ -1029,18 +1010,18 @@ class PagesHandler
 
         $view_model = array(
             'active_modules_count' => $active_modules_count,
-            'is_cron_running'      => $is_cron_running,
             'tracking_enabled'     => $tracking_enabled,
             'persistent_cache'     => $persistent_cache,
             'server_load'          => $server_load,
             'health_score'         => $health_score,
             'cron_overview'        => $cron_overview,
-            'module_cards'         => $module_cards,
+            'module_cards'         => $featured_cards,
             'last_updated'         => date_i18n(get_option('time_format')),
         );
 
         set_transient($cache_key, $view_model, self::DASHBOARD_CACHE_TTL);
 
+        $view_model['is_cron_running'] = wps('wpopt')->cron->is_running();
         return $view_model;
     }
 
@@ -1105,7 +1086,6 @@ class PagesHandler
 
         return array(
             'active'          => !empty($cron_settings['active']),
-            'running'         => !empty($cron_settings['running']),
             'execution_time'  => (string)($cron_settings['execution-time'] ?? '01:00'),
             'recurrence'      => $recurrence,
             'recurrence_name' => isset($schedules[$recurrence]['display']) ? (string)$schedules[$recurrence]['display'] : $recurrence,
@@ -1181,65 +1161,32 @@ class PagesHandler
         delete_transient($this->dashboard_cache_key());
     }
 
-    private function dashboard_module_icons(): array
-    {
-        return array(
-            'database'      => 'dashicons-database',
-            'media'         => 'dashicons-format-gallery',
-            'wp_customizer' => 'dashicons-admin-customizer',
-            'wp_optimizer'  => 'dashicons-performance',
-            'wp_security'   => 'dashicons-shield',
-            'cache'         => 'dashicons-admin-network',
-            'minify'        => 'dashicons-editor-contract',
-            'activitylog'   => 'dashicons-list-view',
-            'wp_mail'       => 'dashicons-email-alt',
-            'wp_updates'    => 'dashicons-update',
-            'wp_info'       => 'dashicons-info',
-            'cloudflare'    => 'dashicons-admin-site-alt3',
-            'cron'          => 'dashicons-clock',
-            'pagespeed'     => 'dashicons-dashboard',
-            'performance_monitor' => 'dashicons-chart-line',
-        );
-    }
-
+    /** Render the home page's support links with the shared sidebar components. */
     private function render_sidebar(): void
     {
-        $donation_url = $this->get_donation_url();
-        $review_url = $this->get_review_url();
         ?>
-        <aside class="wps wpopt-sidebar">
-            <section class="wps-box wpopt-support-card-primary">
-                <div class="wps-donation-wrap">
-                    <span class="wpopt-support-icon"><?php echo Graphic::icon('star', 'wpopt-support-icon-svg'); ?></span>
-                    <div class="wps-donation-title"><?php _e('WP Optimizer saves you time', 'wp-optimizer'); ?></div>
-                    <p class="wpopt-muted"><?php _e('Support maintenance, fixes, and new features with a donation.', 'wp-optimizer'); ?></p>
-                    <div class="wpopt-inline-actions wpopt-support-cta">
-                        <a class="wps wps-button wpopt-btn is-success" href="<?php echo esc_url($donation_url); ?>" target="_blank" rel="noopener noreferrer"><?php echo Graphic::icon('heart-fill', 'wpopt-btn-icon'); ?><?php _e('Buy me a coffe', 'wp-optimizer'); ?></a>
-                        <a class="wps wps-button wpopt-btn is-neutral" href="<?php echo esc_url($review_url); ?>" target="_blank" rel="noopener noreferrer"><?php echo Graphic::icon('star-outline', 'wpopt-btn-icon'); ?><?php _e('Leave a review', 'wp-optimizer'); ?></a>
-                    </div>
+        <aside class="wps-app-dashboard-sidebar" aria-label="<?php esc_attr_e('Support and resources', 'wp-optimizer'); ?>">
+            <section class="wps-app-surface">
+                <h2 class="wps-app-icon-heading"><?php echo Graphic::icon('headphones'); ?><?php esc_html_e('Need help?', 'wp-optimizer'); ?></h2>
+                <ul class="wps-app-link-list">
+                    <li><a href="https://translate.wordpress.org/projects/wp-plugins/wp-optimizer/"><?php echo Graphic::icon('translate'); ?><span><?php esc_html_e('Help me translating', 'wp-optimizer'); ?></span></a></li>
+                </ul>
+            </section>
+            <section class="wps-app-surface">
+                <h2 class="wps-app-icon-heading"><?php echo Graphic::icon('box'); ?>WP Optimizer</h2>
+                <ul class="wps-app-link-list">
+                    <li><a href="<?php echo esc_url(wps_admin_route_url('wpopt', 'welcome', array('do_welcome' => 'true'))); ?>"><?php echo Graphic::icon('pagespeed'); ?><span><?php esc_html_e('Launch wizard', 'wp-optimizer'); ?></span></a></li>
+                    <li><a href="https://github.com/sh1zen/wp-optimizer/"><?php echo Graphic::icon('code'); ?><span><?php esc_html_e('Source code', 'wp-optimizer'); ?></span></a></li>
+                    <li><a href="https://sh1zen.github.io/"><?php echo Graphic::icon('user'); ?><span><?php esc_html_e('About me', 'wp-optimizer'); ?></span></a></li>
+                </ul>
+            </section>
+            <section class="wps-app-surface">
+                <h2><?php esc_html_e('WP Optimizer saves you time', 'wp-optimizer'); ?></h2>
+                <p><?php esc_html_e('Support maintenance, fixes, and new features with a donation.', 'wp-optimizer'); ?></p>
+                <div class="wps-app-stacked-actions">
+                    <a class="button wps-button is-success" href="<?php echo esc_url($this->get_donation_url()); ?>" target="_blank" rel="noopener noreferrer"><?php echo Graphic::icon('heart-fill'); ?><?php esc_html_e('Buy me a coffee', 'wp-optimizer'); ?></a>
+                    <a class="button wps-button" href="<?php echo esc_url($this->get_review_url()); ?>" target="_blank" rel="noopener noreferrer"><?php echo Graphic::icon('star-outline'); ?><?php esc_html_e('Leave a review', 'wp-optimizer'); ?></a>
                 </div>
-            </section>
-            <section class="wps-box">
-                <h3><?php echo Graphic::icon('headphones', 'wpopt-sidebar-title-icon'); ?><?php _e('Need help?', 'wp-optimizer'); ?></h3>
-                <ul class="wps wpopt-link-list">
-                    <li>
-                        <a href="https://translate.wordpress.org/projects/wp-plugins/wp-optimizer/"><?php echo Graphic::icon('translate', 'wpopt-link-icon'); ?><?php _e('Help me translating', 'wp-optimizer'); ?></a>
-                    </li>
-                </ul>
-            </section>
-            <section class="wps-box">
-                <h3><?php echo Graphic::icon('box', 'wpopt-sidebar-title-icon'); ?>WP Optimizer</h3>
-                <ul class="wps wpopt-link-list">
-                    <li>
-                        <a href="<?php echo esc_url(wps_admin_route_url('wpopt', 'welcome', array('do_welcome' => 'true'))); ?>"><?php echo Graphic::icon('pagespeed', 'wpopt-link-icon'); ?><?php _e('Launch wizard', 'wp-optimizer'); ?></a>
-                    </li>
-                    <li>
-                        <a href="https://github.com/sh1zen/wp-optimizer/"><?php echo Graphic::icon('code', 'wpopt-link-icon'); ?><?php _e('Source code', 'wp-optimizer'); ?></a>
-                    </li>
-                    <li>
-                        <a href="https://sh1zen.github.io/"><?php echo Graphic::icon('user', 'wpopt-link-icon'); ?><?php _e('About me', 'wp-optimizer'); ?></a>
-                    </li>
-                </ul>
             </section>
         </aside>
         <?php
@@ -1249,20 +1196,22 @@ class PagesHandler
     {
         $route = $this->get_app_route();
         $route_label = $this->get_app_route_label($route);
+        $dashboard = $route === 'dashboard' ? $this->get_dashboard_view_model() : null;
 
         Graphic::render_admin_app([
             'title'      => 'WP Optimizer',
-            'page_title' => $route === 'dashboard' ? __('WP Optimizer Dashboard', 'wp-optimizer') : $route_label,
+            'page_title' => $route_label,
             'version'    => 'v' . WPOPT_VERSION,
             'context'    => 'wpopt',
             'active'     => $route,
-            'breadcrumb' => $route_label,
+            'breadcrumb' => $dashboard ? __('Overview', 'wp-optimizer') : $route_label,
+            'page_meta'  => $dashboard ? sprintf(__('Last updated: %s', 'wp-optimizer'), $dashboard['last_updated']) : '',
             'brand_icon' => 'gauge',
             'brand_logo' => $this->get_logo_url(),
             'nav'        => $this->get_app_nav(),
             'help'       => '<strong>' . esc_html__('Need help?', 'wp-optimizer') . '</strong><p><a href="https://wordpress.org/support/plugin/wp-optimizer/" target="_blank" rel="noopener noreferrer">' . esc_html__('Open support', 'wp-optimizer') . '</a></p>',
-            'content'    => function () use ($route) {
-                $this->render_app_content($route);
+            'content'    => function () use ($route, $dashboard) {
+                $this->render_app_content($route, $dashboard);
             },
         ]);
     }
@@ -1291,12 +1240,13 @@ class PagesHandler
     private function get_app_nav(): array
     {
         $tools = array();
+        $module_handler = wps('wpopt')->moduleHandler;
 
-        foreach (wps('wpopt')->moduleHandler->get_modules(array('scopes' => 'admin-page'), true) as $module) {
+        foreach ($module_handler->get_modules(array('scopes' => 'admin-page'), true) as $module) {
             $tools[] = array(
                 'id'    => 'module-' . $module['slug'],
                 'label' => $module['name'],
-                'icon'  => $this->get_app_module_icon($module['slug']),
+                'icon'  => $module_handler->get_module_nav_icon($module['slug'], 'tools') ?? 'tools',
                 'url'   => wps_module_panel_url($module['slug']),
             );
         }
@@ -1304,12 +1254,12 @@ class PagesHandler
         $settings_items = $this->get_settings_nav_items('wpopt');
         $nav = array(
             array(
-                'label' => __('Overview', 'wp-optimizer'),
+                'label' => __('Workspace', 'wp-optimizer'),
                 'items' => array_merge(
                     array(array('id' => 'dashboard', 'label' => __('Dashboard', 'wp-optimizer'), 'icon' => 'gauge', 'url' => wps_admin_route_url('wpopt'))),
                     $this->get_core_settings_nav_items('wpopt'),
-                    array(array('id' => 'page-test', 'label' => __('Page test', 'wp-optimizer'), 'icon' => 'chart', 'url' => wps_admin_route_url('wpopt', 'page-test'))),
-                    array(array('id' => 'faq', 'label' => __('FAQ', 'wp-optimizer'), 'icon' => 'info', 'url' => wps_admin_route_url('wpopt', 'faq')))
+                    array(array('id' => 'page-test', 'label' => __('Page test', 'wp-optimizer'), 'icon' => 'check', 'url' => wps_admin_route_url('wpopt', 'page-test'))),
+                    array(array('id' => 'faq', 'label' => __('FAQ', 'wp-optimizer'), 'icon' => 'help', 'url' => wps_admin_route_url('wpopt', 'faq')))
                 ),
             ),
         );
@@ -1322,7 +1272,7 @@ class PagesHandler
         }
 
         $nav[] = array(
-            'label' => __('Tools', 'wp-optimizer'),
+            'label' => __('Optimization', 'wp-optimizer'),
             'items' => $tools,
         );
 
@@ -1389,7 +1339,7 @@ class PagesHandler
         return __('Dashboard', 'wp-optimizer');
     }
 
-    private function render_app_content(string $route): void
+    private function render_app_content(string $route, ?array $dashboard): void
     {
         if ($route === 'core-settings') {
             $this->render_first_core_setting_page('wpopt');
@@ -1447,7 +1397,7 @@ class PagesHandler
             }
         }
 
-        $this->render_app_dashboard();
+        $this->render_app_dashboard($dashboard ?? $this->get_dashboard_view_model());
     }
 
     private function render_welcome_page(): void
@@ -1667,135 +1617,139 @@ class PagesHandler
         ));
         ?>
         <section class="wps-wrap wpopt-shell wpopt-page-test-page">
-            <div class="wpopt-page-test-main">
-                <block class="wps wpopt-page-test-panel">
-                    <div class="wpopt-page-test-stack">
-                        <div class="wpopt-page-test-head">
-                            <div>
-                                <h2><?php esc_html_e('Test a page', 'wp-optimizer'); ?></h2>
-                                <p><?php esc_html_e('Compare a measured request without WP Optimizer configuration against a warmed measured request using the current configuration. The first current-configuration scan is empty, then the diagnostic warmup collects slow queries and hooks before the final measurement.', 'wp-optimizer'); ?></p>
-                            </div>
-                            <span class="wpopt-page-test-badge"><?php esc_html_e('Live test', 'wp-optimizer'); ?></span>
-                        </div>
+            <div class="wpopt-page-test-stack">
+                <div class="wpopt-page-test-head">
+                    <div>
+                        <h2><?php esc_html_e('Test a page', 'wp-optimizer'); ?></h2>
+                        <p><?php esc_html_e('Compare a measured request without WP Optimizer configuration against a warmed measured request using the current configuration. The first current-configuration scan is empty, then the diagnostic warmup collects slow queries and hooks before the final measurement.', 'wp-optimizer'); ?></p>
+                    </div>
+                    <span class="wpopt-page-test-badge"><?php esc_html_e('Live test', 'wp-optimizer'); ?></span>
+                </div>
 
-                        <form class="wpopt-page-test-form" data-wpopt-page-test-form>
-                            <label class="screen-reader-text" for="wpopt-page-test-url"><?php esc_html_e('Page URL', 'wp-optimizer'); ?></label>
-                            <input id="wpopt-page-test-url" type="url" inputmode="url" placeholder="<?php echo esc_attr(home_url('/')); ?>" value="<?php echo esc_attr(home_url('/')); ?>" data-wpopt-page-test-url>
-                            <button type="submit" class="wps wps-button wpopt-btn is-info" data-wpopt-page-test-submit>
-                                <span class="wpopt-page-test-button-progress" aria-hidden="true"></span>
-                                <span class="dashicons dashicons-performance"></span>
-                                <span data-wpopt-page-test-button-text><?php esc_html_e('Test now', 'wp-optimizer'); ?></span>
-                            </button>
-                        </form>
+                <form class="wpopt-page-test-form" data-wpopt-page-test-form>
+                    <label class="screen-reader-text" for="wpopt-page-test-url"><?php esc_html_e('Page URL', 'wp-optimizer'); ?></label>
+                    <input id="wpopt-page-test-url" type="url" inputmode="url" placeholder="<?php echo esc_attr(home_url('/')); ?>" value="<?php echo esc_attr(home_url('/')); ?>" data-wpopt-page-test-url>
+                    <button type="submit" class="wps wps-button wpopt-btn is-info" data-wpopt-page-test-submit>
+                        <span class="wpopt-page-test-button-progress" aria-hidden="true"></span>
+                        <span class="dashicons dashicons-performance"></span>
+                        <span data-wpopt-page-test-button-text><?php esc_html_e('Test now', 'wp-optimizer'); ?></span>
+                    </button>
+                </form>
 
-                        <div class="wpopt-page-test-status" data-wpopt-page-test-status aria-live="polite">
-                            <?php esc_html_e('Ready to test.', 'wp-optimizer'); ?>
-                        </div>
+                <div class="wpopt-page-test-status" data-wpopt-page-test-status aria-live="polite">
+                    <?php esc_html_e('Ready to test.', 'wp-optimizer'); ?>
+                </div>
 
-                        <div class="wpopt-page-test-steps" data-wpopt-page-test-steps>
-                            <div class="wpopt-page-test-step" data-step="disabled">
-                                <span class="dashicons dashicons-hidden"></span>
-                                <strong><?php esc_html_e('Without WP Optimizer config', 'wp-optimizer'); ?></strong>
-                                <small><?php esc_html_e('Measured signed request with WP Optimizer modules bypassed for this load.', 'wp-optimizer'); ?></small>
-                                <div class="wpopt-page-test-step-metrics">
-                                    <span><b><?php esc_html_e('Request time', 'wp-optimizer'); ?></b><em data-wpopt-page-test-speed>--</em></span>
-                                    <span><b><?php esc_html_e('Memory', 'wp-optimizer'); ?></b><em data-wpopt-page-test-memory>--</em></span>
-                                </div>
-                            </div>
-                            <div class="wpopt-page-test-step" data-step="active_empty">
-                                <span class="dashicons dashicons-update"></span>
-                                <strong><?php esc_html_e('Current config empty scan', 'wp-optimizer'); ?></strong>
-                                <small><?php esc_html_e('Unmeasured request with the current configuration before diagnostic warmup.', 'wp-optimizer'); ?></small>
-                            </div>
-                            <div class="wpopt-page-test-step" data-step="warmup">
-                                <span class="dashicons dashicons-search"></span>
-                                <strong><?php esc_html_e('Current config diagnostic warmup', 'wp-optimizer'); ?></strong>
-                                <small><?php esc_html_e('Unmeasured request that scans slow queries, repeated queries, hooks and callbacks.', 'wp-optimizer'); ?></small>
-                            </div>
-                            <div class="wpopt-page-test-step" data-step="active">
-                                <span class="dashicons dashicons-chart-line"></span>
-                                <strong><?php esc_html_e('Current config measurement', 'wp-optimizer'); ?></strong>
-                                <small><?php esc_html_e('Measured request with the plugin active exactly as configured now.', 'wp-optimizer'); ?></small>
-                                <div class="wpopt-page-test-step-metrics">
-                                    <span><b><?php esc_html_e('Request time', 'wp-optimizer'); ?></b><em data-wpopt-page-test-speed>--</em></span>
-                                    <span><b><?php esc_html_e('Memory', 'wp-optimizer'); ?></b><em data-wpopt-page-test-memory>--</em></span>
-                                </div>
-                            </div>
-                        </div>
-
-                        <div class="wpopt-page-test-results" data-wpopt-page-test-results hidden>
-                            <div class="wpopt-page-test-result-summary" data-wpopt-page-test-summary hidden>
-                                <div class="wpopt-page-test-result-card" data-summary-card="speed">
-                                    <span class="dashicons dashicons-performance"></span>
-                                    <small><?php esc_html_e('Speed change', 'wp-optimizer'); ?></small>
-                                    <strong data-summary-value>--</strong>
-                                    <em data-summary-detail><?php esc_html_e('Current vs baseline', 'wp-optimizer'); ?></em>
-                                </div>
-                                <div class="wpopt-page-test-result-card" data-summary-card="ttfb">
-                                    <span class="dashicons dashicons-clock"></span>
-                                    <small><?php esc_html_e('TTFB change', 'wp-optimizer'); ?></small>
-                                    <strong data-summary-value>--</strong>
-                                    <em data-summary-detail><?php esc_html_e('Current vs baseline', 'wp-optimizer'); ?></em>
-                                </div>
-                                <div class="wpopt-page-test-result-card" data-summary-card="memory">
-                                    <span class="dashicons dashicons-database"></span>
-                                    <small><?php esc_html_e('Memory change', 'wp-optimizer'); ?></small>
-                                    <strong data-summary-value>--</strong>
-                                    <em data-summary-detail><?php esc_html_e('Current vs baseline', 'wp-optimizer'); ?></em>
-                                </div>
-                                <div class="wpopt-page-test-result-card" data-summary-card="size">
-                                    <span class="dashicons dashicons-media-code"></span>
-                                    <small><?php esc_html_e('Size change', 'wp-optimizer'); ?></small>
-                                    <strong data-summary-value>--</strong>
-                                    <em data-summary-detail><?php esc_html_e('Current vs baseline', 'wp-optimizer'); ?></em>
-                                </div>
-                            </div>
-                            <div class="wpopt-page-test-results-list" data-wpopt-page-test-result-body></div>
-                        </div>
-
-                        <div class="wpopt-page-test-diagnostics" data-wpopt-page-test-diagnostics hidden>
-                            <h3 class="wpopt-page-test-diagnostics-title"><?php esc_html_e('Optimization opportunities found during warmup', 'wp-optimizer'); ?></h3>
-
-                            <div class="wpopt-page-test-diagnostics-grid">
-                                <section class="wpopt-page-test-diagnostics-card" data-wpopt-page-test-diagnostics-hooks>
-                                    <h4><?php esc_html_e('Heavy hooks and callbacks', 'wp-optimizer'); ?></h4>
-                                    <div class="wpopt-page-test-diagnostics-content"></div>
-                                </section>
-                                <section class="wpopt-page-test-diagnostics-card" data-wpopt-page-test-diagnostics-queries>
-                                    <h4><?php esc_html_e('Slow queries', 'wp-optimizer'); ?></h4>
-                                    <div class="wpopt-page-test-diagnostics-content"></div>
-                                </section>
-                                <section class="wpopt-page-test-diagnostics-card" data-wpopt-page-test-diagnostics-duplicates>
-                                    <h4><?php esc_html_e('Repeated queries', 'wp-optimizer'); ?></h4>
-                                    <div class="wpopt-page-test-diagnostics-content"></div>
-                                </section>
-                            </div>
+                <div class="wpopt-page-test-steps" data-wpopt-page-test-steps>
+                    <div class="wpopt-page-test-step" data-step="disabled">
+                        <span class="dashicons dashicons-hidden"></span>
+                        <strong><?php esc_html_e('Without WP Optimizer config', 'wp-optimizer'); ?></strong>
+                        <small><?php esc_html_e('Measured signed request with WP Optimizer modules bypassed for this load.', 'wp-optimizer'); ?></small>
+                        <div class="wpopt-page-test-step-metrics">
+                            <span><b><?php esc_html_e('Request time', 'wp-optimizer'); ?></b><em data-wpopt-page-test-speed>--</em></span>
+                            <span><b><?php esc_html_e('Memory', 'wp-optimizer'); ?></b><em data-wpopt-page-test-memory>--</em></span>
                         </div>
                     </div>
-                </block>
+                    <div class="wpopt-page-test-step" data-step="active_empty">
+                        <span class="dashicons dashicons-update"></span>
+                        <strong><?php esc_html_e('Current config empty scan', 'wp-optimizer'); ?></strong>
+                        <small><?php esc_html_e('Unmeasured request with the current configuration before diagnostic warmup.', 'wp-optimizer'); ?></small>
+                    </div>
+                    <div class="wpopt-page-test-step" data-step="warmup">
+                        <span class="dashicons dashicons-search"></span>
+                        <strong><?php esc_html_e('Current config diagnostic warmup', 'wp-optimizer'); ?></strong>
+                        <small><?php esc_html_e('Unmeasured request that scans slow queries, repeated queries, hooks and callbacks.', 'wp-optimizer'); ?></small>
+                    </div>
+                    <div class="wpopt-page-test-step" data-step="active">
+                        <span class="dashicons dashicons-chart-line"></span>
+                        <strong><?php esc_html_e('Current config measurement', 'wp-optimizer'); ?></strong>
+                        <small><?php esc_html_e('Measured request with the plugin active exactly as configured now.', 'wp-optimizer'); ?></small>
+                        <div class="wpopt-page-test-step-metrics">
+                            <span><b><?php esc_html_e('Request time', 'wp-optimizer'); ?></b><em data-wpopt-page-test-speed>--</em></span>
+                            <span><b><?php esc_html_e('Memory', 'wp-optimizer'); ?></b><em data-wpopt-page-test-memory>--</em></span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="wpopt-page-test-results" data-wpopt-page-test-results hidden>
+                    <div class="wpopt-page-test-result-summary" data-wpopt-page-test-summary hidden>
+                        <div class="wpopt-page-test-result-card" data-summary-card="speed">
+                            <span class="dashicons dashicons-performance"></span>
+                            <small><?php esc_html_e('Speed change', 'wp-optimizer'); ?></small>
+                            <strong data-summary-value>--</strong>
+                            <em data-summary-detail><?php esc_html_e('Current vs baseline', 'wp-optimizer'); ?></em>
+                        </div>
+                        <div class="wpopt-page-test-result-card" data-summary-card="ttfb">
+                            <span class="dashicons dashicons-clock"></span>
+                            <small><?php esc_html_e('TTFB change', 'wp-optimizer'); ?></small>
+                            <strong data-summary-value>--</strong>
+                            <em data-summary-detail><?php esc_html_e('Current vs baseline', 'wp-optimizer'); ?></em>
+                        </div>
+                        <div class="wpopt-page-test-result-card" data-summary-card="memory">
+                            <span class="dashicons dashicons-database"></span>
+                            <small><?php esc_html_e('Memory change', 'wp-optimizer'); ?></small>
+                            <strong data-summary-value>--</strong>
+                            <em data-summary-detail><?php esc_html_e('Current vs baseline', 'wp-optimizer'); ?></em>
+                        </div>
+                        <div class="wpopt-page-test-result-card" data-summary-card="size">
+                            <span class="dashicons dashicons-media-code"></span>
+                            <small><?php esc_html_e('Size change', 'wp-optimizer'); ?></small>
+                            <strong data-summary-value>--</strong>
+                            <em data-summary-detail><?php esc_html_e('Current vs baseline', 'wp-optimizer'); ?></em>
+                        </div>
+                    </div>
+                    <div class="wpopt-page-test-results-list" data-wpopt-page-test-result-body></div>
+                </div>
+
+                <div class="wpopt-page-test-diagnostics" data-wpopt-page-test-diagnostics hidden>
+                    <h3 class="wpopt-page-test-diagnostics-title"><?php esc_html_e('Optimization opportunities found during warmup', 'wp-optimizer'); ?></h3>
+
+                    <div class="wpopt-page-test-diagnostics-grid">
+                        <section class="wpopt-page-test-diagnostics-card" data-wpopt-page-test-diagnostics-hooks>
+                            <h4><?php esc_html_e('Heavy hooks and callbacks', 'wp-optimizer'); ?></h4>
+                            <div class="wpopt-page-test-diagnostics-content"></div>
+                        </section>
+                        <section class="wpopt-page-test-diagnostics-card" data-wpopt-page-test-diagnostics-queries>
+                            <h4><?php esc_html_e('Slow queries', 'wp-optimizer'); ?></h4>
+                            <div class="wpopt-page-test-diagnostics-content"></div>
+                        </section>
+                        <section class="wpopt-page-test-diagnostics-card" data-wpopt-page-test-diagnostics-duplicates>
+                            <h4><?php esc_html_e('Repeated queries', 'wp-optimizer'); ?></h4>
+                            <div class="wpopt-page-test-diagnostics-content"></div>
+                        </section>
+                    </div>
+                </div>
             </div>
         </section>
         <?php
     }
 
-    private function render_app_dashboard(): void
+    /** Render the dashboard snapshot and keep administrative actions and details available. */
+    private function render_app_dashboard(array $dashboard): void
     {
-        $dashboard = $this->get_dashboard_view_model();
         $active_modules_count = $dashboard['active_modules_count'];
         $is_cron_running = $dashboard['is_cron_running'];
         $tracking_enabled = $dashboard['tracking_enabled'];
         $persistent_cache = $dashboard['persistent_cache'];
-        $server_load = $dashboard['server_load'];
-        $memory_load = wps_core()->meter->get_memory(true, true);
-        $execution_time = wps_core()->meter->get_time('wp_start', 'now', 3);
         $health_score = $dashboard['health_score'];
+        $formatted_score = number_format_i18n($health_score);
+        $health_percent = sprintf('%s%%', $formatted_score);
         $cron_overview = $dashboard['cron_overview'] ?? array();
+        $manage_modules_url = wps_admin_route_url('wpopt', 'setting-modules_handler');
+        $scheduler_enabled = !empty($cron_overview['active']);
+        $scheduler_note = $scheduler_enabled ? __('Background scheduler ready', 'wp-optimizer') : __('Background scheduler is disabled', 'wp-optimizer');
+        if ($is_cron_running) {
+            $scheduler_note = __('Optimization job in progress', 'wp-optimizer');
+        }
+        $health_detail = sprintf(
+            __('Current health score is %s%%. It is calculated from recommended module coverage, scheduler readiness, tracking status, persistent cache availability, and current server load.', 'wp-optimizer'),
+            $formatted_score
+        );
         $overview_cards = array(
             array(
-                'class'  => 'is-blue',
-                'icon'   => 'dashicons-admin-plugins',
                 'label'  => __('Active modules', 'wp-optimizer'),
-                'value'  => (string)$active_modules_count,
+                'icon'   => 'dashicons-admin-plugins',
+                'value'  => number_format_i18n($active_modules_count),
                 'note'   => __('Enabled in module settings', 'wp-optimizer'),
                 'detail' => sprintf(
                     _n(
@@ -1808,29 +1762,15 @@ class PagesHandler
                 ),
             ),
             array(
-                'class'  => 'is-green',
+                'label'  => __('Scheduler', 'wp-optimizer'),
                 'icon'   => 'dashicons-clock',
-                'label'  => __('Cron status', 'wp-optimizer'),
-                'value'  => $is_cron_running ? __('Running', 'wp-optimizer') : __('Idle', 'wp-optimizer'),
-                'note'   => $is_cron_running ? __('Optimization job in progress', 'wp-optimizer') : __('Background scheduler ready', 'wp-optimizer'),
-                'detail' => $is_cron_running
-                    ? __('A background optimization job is currently running. Avoid launching overlapping tasks until it finishes.', 'wp-optimizer')
-                    : __('The background scheduler is ready and no optimization job is currently running.', 'wp-optimizer'),
+                'value'  => $is_cron_running ? __('Running', 'wp-optimizer') : ($scheduler_enabled ? __('Idle', 'wp-optimizer') : __('Disabled', 'wp-optimizer')),
+                'note'   => $is_cron_running ? __('Job in progress', 'wp-optimizer') : ($scheduler_enabled ? __('Ready', 'wp-optimizer') : __('Enable in Schedule', 'wp-optimizer')),
+                'detail' => $scheduler_note,
             ),
             array(
-                'class'  => 'is-purple',
-                'icon'   => 'dashicons-chart-area',
-                'label'  => __('Tracking', 'wp-optimizer'),
-                'value'  => $tracking_enabled ? __('Enabled', 'wp-optimizer') : __('Disabled', 'wp-optimizer'),
-                'note'   => $tracking_enabled ? __('Monitoring is active', 'wp-optimizer') : __('Monitoring is disabled', 'wp-optimizer'),
-                'detail' => $tracking_enabled
-                    ? __('Tracking sends small pieces of information when errors occur to help improve the plugin.', 'wp-optimizer')
-                    : __('Tracking sends small pieces of information when errors occur to help improve the plugin.', 'wp-optimizer'),
-            ),
-            array(
-                'class'  => 'is-orange',
-                'icon'   => 'dashicons-database',
                 'label'  => __('Persistent cache', 'wp-optimizer'),
+                'icon'   => 'dashicons-database',
                 'value'  => $persistent_cache ? __('Enabled', 'wp-optimizer') : __('Not configured', 'wp-optimizer'),
                 'note'   => $persistent_cache ? __('Persistent layer detected', 'wp-optimizer') : __('Setup recommended', 'wp-optimizer'),
                 'detail' => $persistent_cache
@@ -1838,193 +1778,139 @@ class PagesHandler
                     : __('No persistent object cache layer is detected. Configure Redis or Memcached support to reduce repeated database work. To activate persistent cache for your site copy this define(\'WP_PERSISTENT_CACHE\', true); in wp-config.php', 'wp-optimizer'),
             ),
             array(
-                'class'        => 'is-mint',
-                'icon'         => 'dashicons-shield-alt',
-                'label'        => __('Optimization health', 'wp-optimizer'),
-                'value'        => $health_score >= 80 ? __('Good', 'wp-optimizer') : __('Needs review', 'wp-optimizer'),
-                'note'         => sprintf('%s%%', number_format_i18n($health_score)),
-                'detail'       => sprintf(
-                    __('Current health score is %s%%. It is calculated from recommended module coverage, scheduler readiness, tracking status, persistent cache availability, and current server load.', 'wp-optimizer'),
-                    number_format_i18n($health_score)
-                ),
-                'health_meter' => true,
-                'health_score' => $health_score,
+                'label'  => __('Tracking', 'wp-optimizer'),
+                'icon'   => 'dashicons-chart-area',
+                'value'  => $tracking_enabled ? __('Enabled', 'wp-optimizer') : __('Disabled', 'wp-optimizer'),
+                'note'   => $tracking_enabled ? __('Monitoring is active', 'wp-optimizer') : __('Optional', 'wp-optimizer'),
+                'detail' => __('Tracking sends small pieces of information when errors occur to help improve the plugin.', 'wp-optimizer'),
             ),
         );
+        $status = array(
+            array(__('Active modules', 'wp-optimizer'), number_format_i18n($active_modules_count), $health_percent),
+            array(__('Memory peak', 'wp-optimizer'), wps_core()->meter->get_memory(true, true)),
+            array(__('Server load', 'wp-optimizer'), $dashboard['server_load']),
+            array(__('Execution time', 'wp-optimizer'), sprintf('%s s', wps_core()->meter->get_time('wp_start', 'now', 3))),
+        );
         ?>
-        <section class="wps-wrap wpopt-shell wpopt-dashboard-shell wpopt-app-dashboard">
-            <div class="wpopt-app-dashboard-main">
-                <block class="wps wpopt-hero wpopt-dashboard-hero">
-                    <div class="wpopt-hero-copy">
-                        <h2><?php esc_html_e('Site optimization', 'wp-optimizer'); ?></h2>
-                        <p class="wpopt-hero-subtitle"><?php esc_html_e('Review enabled modules, check scheduled tasks, and open the tools you need. Each module has its own settings.', 'wp-optimizer'); ?></p>
-                        <div class="wpopt-actions">
-                            <a class="wps wps-button wpopt-btn is-info" href="<?php echo esc_url(wps_admin_route_url('wpopt', 'setting-modules_handler')); ?>">
-                                <span class="dashicons dashicons-screenoptions"></span><?php esc_html_e('Manage Modules', 'wp-optimizer'); ?>
-                            </a>
-                            <a class="wps wps-button wpopt-btn is-neutral" href="<?php echo esc_url(wps_module_setting_url('wpopt')); ?>">
-                                <span class="dashicons dashicons-admin-generic"></span><?php esc_html_e('Configure Modules', 'wp-optimizer'); ?>
-                            </a>
-                        </div>
-                    </div>
-                </block>
-                <block class="wps wpopt-panel wpopt-overview-panel">
-                    <div class="wpopt-panel-head">
-                        <h2><span class="dashicons dashicons-chart-line"></span><?php esc_html_e('System Overview', 'wp-optimizer'); ?></h2>
-                        <span><?php echo esc_html(sprintf(__('Last updated: %s', 'wp-optimizer'), $dashboard['last_updated'])); ?></span>
-                    </div>
-                    <div class="wpopt-scroll-x" role="region" aria-label="<?php esc_attr_e('System overview cards', 'wp-optimizer'); ?>">
-                        <div class="wpopt-kpi-grid">
-                            <?php foreach ($overview_cards as $overview_card) : ?>
-                                <button
-                                        type="button"
-                                        class="wpopt-kpi-card <?php echo esc_attr($overview_card['class']); ?>"
-                                        data-wpopt-kpi-popup
-                                        data-title="<?php echo esc_attr($overview_card['label']); ?>"
-                                        data-detail="<?php echo esc_attr($overview_card['detail']); ?>"
-                                        aria-haspopup="dialog"
-                                >
-                                    <span class="wpopt-kpi-icon dashicons <?php echo esc_attr($overview_card['icon']); ?>"></span>
-                                    <span class="wpopt-kpi-label"><?php echo esc_html($overview_card['label']); ?></span>
-                                    <strong class="wpopt-kpi-value"><?php echo esc_html($overview_card['value']); ?></strong>
-                                    <?php if (!empty($overview_card['health_meter'])) : ?>
-                                        <small class="wpopt-health-meter"><span style="width: <?php echo esc_attr($overview_card['health_score']); ?>%"></span><b><?php echo esc_html($overview_card['note']); ?></b></small>
-                                    <?php else : ?>
-                                        <small><?php echo esc_html($overview_card['note']); ?></small>
+        <div class="wps-app-dashboard">
+            <div class="wps-app-dashboard-main">
+                <section class="wps-app-overview" aria-label="<?php esc_attr_e('System Overview', 'wp-optimizer'); ?>">
+                    <div class="wps-app-surface wps-app-score">
+                        <h2><?php esc_html_e('Optimization health', 'wp-optimizer'); ?></h2>
+                        <div class="wps-app-score-body">
+                            <div class="wps-app-score-ring">
+                                <svg viewBox="0 0 104 104" aria-hidden="true" focusable="false">
+                                    <circle cx="52" cy="52" r="45"></circle>
+                                    <?php if ($health_score > 0) : ?>
+                                        <circle class="wps-app-score-progress" cx="52" cy="52" r="45" pathLength="100" stroke-dasharray="<?php echo esc_attr($health_score); ?> 100"></circle>
                                     <?php endif; ?>
+                                </svg>
+                                <strong><?php echo esc_html($health_percent); ?></strong>
+                            </div>
+                            <div class="wps-app-score-copy">
+                                <strong><?php echo $health_score >= 80 ? esc_html__('Good', 'wp-optimizer') : esc_html__('Needs review', 'wp-optimizer'); ?></strong>
+                                <small><?php echo $health_score >= 80 ? esc_html__('Recommended checks are mostly in place.', 'wp-optimizer') : esc_html__('Configuration can be improved.', 'wp-optimizer'); ?></small>
+                                <button type="button" class="wps-app-plain-action" data-wpopt-kpi-popup
+                                        data-title="<?php esc_attr_e('Optimization health', 'wp-optimizer'); ?>"
+                                        data-detail="<?php echo esc_attr($health_detail); ?>" aria-haspopup="dialog">
+                                    <?php esc_html_e('View details', 'wp-optimizer'); ?><span class="wps-app-chevron" aria-hidden="true"></span>
                                 </button>
-                            <?php endforeach; ?>
+                            </div>
                         </div>
                     </div>
-                </block>
-                <block class="wps wpopt-panel wpopt-modules-panel">
-                    <div class="wpopt-panel-head">
-                        <h2><span class="dashicons dashicons-admin-plugins"></span><?php esc_html_e('Modules', 'wp-optimizer'); ?></h2>
-                        <span><?php esc_html_e('Manage and access your optimization tools', 'wp-optimizer'); ?></span>
-                    </div>
-                    <div class="wpopt-module-grid">
-                        <?php foreach ($dashboard['module_cards'] as $module_card) : ?>
-                            <a class="wpopt-module-card" href="<?php echo esc_url($module_card['url']); ?>">
-                                <span class="wpopt-module-icon dashicons <?php echo esc_attr($module_card['icon']); ?>"></span>
-                                <strong><?php echo esc_html($module_card['name']); ?></strong>
-                                <small><?php echo $module_card['active'] ? esc_html__('Ready for optimization tasks.', 'wp-optimizer') : esc_html__('Module currently disabled.', 'wp-optimizer'); ?></small>
-                                <span class="wpopt-module-foot">
-                                    <em class="<?php echo $module_card['active'] ? 'is-active' : 'is-inactive'; ?>"><?php echo $module_card['active'] ? esc_html__('Active', 'wp-optimizer') : esc_html__('Inactive', 'wp-optimizer'); ?></em>
-                                    <span class="dashicons dashicons-arrow-right-alt2"></span>
-                                </span>
-                            </a>
+                    <div class="wps-app-metric-grid">
+                        <?php foreach ($overview_cards as $card) : ?>
+                            <button type="button" class="wps-app-card wps-app-metric" data-wpopt-kpi-popup
+                                    data-title="<?php echo esc_attr($card['label']); ?>"
+                                    data-detail="<?php echo esc_attr($card['detail']); ?>" aria-haspopup="dialog">
+                                <span class="wps-app-metric-label"><?php echo esc_html($card['label']); ?></span>
+                                <span class="wps-app-metric-icon dashicons <?php echo esc_attr($card['icon']); ?>" aria-hidden="true"></span>
+                                <strong><?php echo esc_html($card['value']); ?></strong>
+                                <small><?php echo esc_html($card['note']); ?></small>
+                            </button>
                         <?php endforeach; ?>
                     </div>
-                    <div class="wpopt-view-all">
-                        <a href="<?php echo esc_url(wps_admin_route_url('wpopt', 'setting-modules_handler')); ?>">
-                            <span class="dashicons dashicons-screenoptions"></span><?php esc_html_e('View all modules', 'wp-optimizer'); ?>
+                </section>
+                <section class="wps-app-panel">
+                    <div class="wps-app-section-head">
+                        <div>
+                            <h2><?php esc_html_e('Optimization modules', 'wp-optimizer'); ?></h2>
+                            <p><?php esc_html_e('Manage and access your optimization tools', 'wp-optimizer'); ?></p>
+                        </div>
+                        <a class="button button-primary" href="<?php echo esc_url($manage_modules_url); ?>"><?php esc_html_e('Manage modules', 'wp-optimizer'); ?></a>
+                    </div>
+                    <div class="wps-app-grid wps-app-grid-compact">
+                        <?php foreach ($dashboard['module_cards'] as $card) : ?>
+                            <a class="wps-app-card wps-app-tile" href="<?php echo esc_url($card['url']); ?>">
+                                <span class="wps-app-tile-icon dashicons <?php echo esc_attr($card['icon']); ?>" aria-hidden="true"></span>
+                                <span class="wps-app-tile-copy">
+                                    <strong><?php echo esc_html($card['name']); ?></strong>
+                                    <small class="wps-app-state <?php echo $card['active'] ? 'is-active' : 'is-inactive'; ?>"><?php echo $card['active'] ? esc_html__('Active', 'wp-optimizer') : esc_html__('Inactive', 'wp-optimizer'); ?></small>
+                                </span>
+                                <span class="wps-app-chevron" aria-hidden="true"></span>
+                            </a>
+                        <?php endforeach; ?>
+                        <a class="wps-app-card wps-app-tile" href="<?php echo esc_url($manage_modules_url); ?>">
+                            <span class="wps-app-tile-icon dashicons dashicons-screenoptions" aria-hidden="true"></span>
+                            <span class="wps-app-tile-copy"><strong><?php esc_html_e('View all modules', 'wp-optimizer'); ?></strong></span>
+                            <span class="wps-app-chevron" aria-hidden="true"></span>
                         </a>
                     </div>
-                </block>
-                <?php if (!empty($cron_overview['active'])) : ?>
-                    <block class="wps wpopt-panel wpopt-cron-overview-panel">
-                        <div class="wpopt-panel-head">
-                            <h2><span class="dashicons dashicons-clock"></span><?php esc_html_e('WP Optimizer cron', 'wp-optimizer'); ?></h2>
-                            <div class="wpopt-cron-overview-head-actions">
-                                <form method="POST" class="wpopt-cron-action-form">
-                                    <?php wp_nonce_field('wpopt-nonce'); ?>
-                                    <?php if (!empty($cron_overview['running'])) : ?>
-                                        <button name="wpopt-cron-reset" type="submit" class="wps wps-button wpopt-btn is-danger">
-                                            <span class="dashicons dashicons-controls-pause"></span><?php esc_html_e('Pause cron', 'wp-optimizer'); ?>
-                                        </button>
-                                    <?php else : ?>
-                                        <button name="wpopt-cron-run" type="submit" class="wps wps-button wpopt-btn is-neutral">
-                                            <span class="dashicons dashicons-controls-play"></span><?php esc_html_e('Run now', 'wp-optimizer'); ?>
-                                        </button>
-                                    <?php endif; ?>
-                                </form>
-                            </div>
+                </section>
+                <?php if ($scheduler_enabled) : ?>
+                    <section class="wps-app-surface" aria-labelledby="wpopt-dashboard-schedule">
+                        <div class="wps-app-section-head">
+                            <h2 class="wps-app-icon-heading" id="wpopt-dashboard-schedule"><?php echo Graphic::icon('clock'); ?><?php esc_html_e('WP Optimizer cron', 'wp-optimizer'); ?></h2>
+                            <form method="POST">
+                                <?php wp_nonce_field('wpopt-nonce'); ?>
+                                <button name="wpopt-cron-run" type="submit" class="button wps-button" <?php disabled($is_cron_running); ?>>
+                                    <span class="dashicons dashicons-controls-play" aria-hidden="true"></span><?php esc_html_e('Run now', 'wp-optimizer'); ?>
+                                </button>
+                            </form>
                         </div>
-                        <div class="wpopt-cron-overview-grid">
-                            <div class="wpopt-cron-overview-summary">
-                                <span class="wpopt-cron-overview-icon dashicons dashicons-update"></span>
-                                <div>
-                                    <strong><?php esc_html_e('Automatic optimizations', 'wp-optimizer'); ?></strong>
-                                    <small><?php esc_html_e('WP Optimizer will run enabled optimization tasks using the configured schedule.', 'wp-optimizer'); ?></small>
-                                </div>
+                        <dl class="wps-app-data-grid is-inset">
+                            <div class="wps-app-data-intro">
+                                <dt><span class="dashicons dashicons-update" aria-hidden="true"></span><?php esc_html_e('Automatic optimizations', 'wp-optimizer'); ?></dt>
+                                <dd><?php echo esc_html($scheduler_note); ?></dd>
                             </div>
-                            <div class="wpopt-cron-overview-stat">
-                                <span><?php esc_html_e('Execution time', 'wp-optimizer'); ?></span>
-                                <strong><?php echo esc_html($cron_overview['execution_time']); ?></strong>
-                            </div>
-                            <div class="wpopt-cron-overview-stat">
-                                <span><?php esc_html_e('Schedule', 'wp-optimizer'); ?></span>
-                                <strong><?php echo esc_html($cron_overview['recurrence_name']); ?></strong>
-                            </div>
-                            <div class="wpopt-cron-overview-stat">
-                                <span><?php esc_html_e('Next run', 'wp-optimizer'); ?></span>
-                                <strong><?php echo esc_html($cron_overview['next_run'] ?: __('Pending schedule', 'wp-optimizer')); ?></strong>
-                            </div>
-                        </div>
-                        <div class="wpopt-cron-task-list">
-                            <span><?php esc_html_e('Enabled tasks', 'wp-optimizer'); ?></span>
-                            <?php if (!empty($cron_overview['tasks'])) : ?>
-                                <?php foreach ($cron_overview['tasks'] as $cron_task) : ?>
-                                    <b><?php echo esc_html($cron_task); ?></b>
-                                <?php endforeach; ?>
+                            <div><dt><?php esc_html_e('Execution time', 'wp-optimizer'); ?></dt><dd><?php echo esc_html($cron_overview['execution_time']); ?></dd></div>
+                            <div><dt><?php esc_html_e('Schedule', 'wp-optimizer'); ?></dt><dd><?php echo esc_html($cron_overview['recurrence_name']); ?></dd></div>
+                            <div><dt><?php esc_html_e('Next run', 'wp-optimizer'); ?></dt><dd><?php echo esc_html($cron_overview['next_run'] ?: __('Pending schedule', 'wp-optimizer')); ?></dd></div>
+                        </dl>
+                        <div class="wps-app-tag-row">
+                            <strong><?php esc_html_e('Enabled tasks', 'wp-optimizer'); ?></strong>
+                            <?php if ($cron_overview['tasks']) : ?>
+                                <ul class="wps-app-tags">
+                                    <?php foreach ($cron_overview['tasks'] as $task) : ?>
+                                        <li class="wps-app-tag is-success"><?php echo esc_html($task); ?></li>
+                                    <?php endforeach; ?>
+                                </ul>
                             <?php else : ?>
-                                <em><?php esc_html_e('No optimization tasks enabled.', 'wp-optimizer'); ?></em>
+                                <span><?php esc_html_e('No optimization tasks enabled.', 'wp-optimizer'); ?></span>
                             <?php endif; ?>
                         </div>
-                    </block>
+                    </section>
                 <?php endif; ?>
-                <block class="wps wpopt-panel wpopt-tracking-panel">
-                    <div class="wpopt-panel-head">
-                        <h2><span class="dashicons dashicons-chart-area"></span><?php esc_html_e('Status', 'wp-optimizer'); ?></h2>
-                    </div>
-                    <div class="wpopt-tracking-grid">
-                        <div class="wpopt-tracking-stat">
-                            <span><?php esc_html_e('Active modules', 'wp-optimizer'); ?></span>
-                            <strong><?php echo esc_html($active_modules_count); ?></strong>
-                            <small><?php echo esc_html(sprintf('%s%%', $health_score)); ?></small>
-                        </div>
-                        <div class="wpopt-tracking-stat">
-                            <span><?php esc_html_e('Memory peak', 'wp-optimizer'); ?></span>
-                            <strong><?php echo esc_html($memory_load); ?></strong>
-                            <small><?php esc_html_e('live', 'wp-optimizer'); ?></small>
-                        </div>
-                        <div class="wpopt-tracking-stat">
-                            <span><?php esc_html_e('Server load', 'wp-optimizer'); ?></span>
-                            <strong><?php echo esc_html($server_load); ?></strong>
-                            <small><?php esc_html_e('live', 'wp-optimizer'); ?></small>
-                        </div>
-                        <div class="wpopt-tracking-stat">
-                            <span><?php esc_html_e('Execution time', 'wp-optimizer'); ?></span>
-                            <strong><?php echo esc_html(sprintf('%s s', $execution_time)); ?></strong>
-                            <small><?php esc_html_e('live', 'wp-optimizer'); ?></small>
-                        </div>
-                    </div>
-                </block>
+                <section class="wps-app-surface" aria-labelledby="wpopt-dashboard-status">
+                    <h2 class="wps-app-icon-heading" id="wpopt-dashboard-status"><?php echo Graphic::icon('chart'); ?><?php esc_html_e('System status', 'wp-optimizer'); ?></h2>
+                    <dl class="wps-app-data-grid is-divided">
+                        <?php foreach ($status as $metric) : ?>
+                            <div>
+                                <dt><?php echo esc_html($metric[0]); ?></dt>
+                                <dd><?php echo esc_html($metric[1]); ?><?php if (isset($metric[2])) : ?> <small><?php echo esc_html($metric[2]); ?></small><?php endif; ?></dd>
+                            </div>
+                        <?php endforeach; ?>
+                    </dl>
+                </section>
+                <footer class="wps-app-footer">
+                    <a href="<?php echo esc_url(wps_admin_route_url('wpopt', 'faq')); ?>"><?php esc_html_e('FAQ', 'wp-optimizer'); ?></a>
+                    <a href="https://wordpress.org/support/plugin/wp-optimizer/"><?php esc_html_e('Support', 'wp-optimizer'); ?></a>
+                    <a href="<?php echo esc_url(wps_module_setting_url('wpopt')); ?>"><?php esc_html_e('Configure Modules', 'wp-optimizer'); ?></a>
+                </footer>
             </div>
             <?php $this->render_sidebar(); ?>
-        </section>
+        </div>
         <?php
-    }
-
-    private function get_app_module_icon(string $slug): string
-    {
-        $icons = array(
-            'database'            => 'database',
-            'media'               => 'image',
-            'wp_customizer'       => 'sliders',
-            'wp_optimizer'        => 'gauge',
-            'wp_security'         => 'shield',
-            'cache'               => 'server',
-            'minify'              => 'tools',
-            'activitylog'         => 'list',
-            'wp_mail'             => 'mail',
-            'wp_updates'          => 'repeat',
-            'wp_info'             => 'info',
-            'pagespeed'           => 'pagespeed',
-            'performance_monitor' => 'chart',
-        );
-
-        return $icons[$slug] ?? 'tools';
     }
 
     private function get_settings_nav_items(string $context): array

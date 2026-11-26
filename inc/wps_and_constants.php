@@ -9,10 +9,6 @@ if (!defined("WPOPT_CACHE_DB_THRESHOLD_STORE")) {
     define('WPOPT_CACHE_DB_THRESHOLD_STORE', 0.001);
 }
 
-if (!defined("WPOPT_CACHE_DB_LIFETIME")) {
-    define('WPOPT_CACHE_DB_LIFETIME', HOUR_IN_SECONDS);
-}
-
 if (!defined("WPOPT_CACHE_DB_OPTIONS")) {
     define('WPOPT_CACHE_DB_OPTIONS', false);
 }
@@ -69,7 +65,7 @@ wps(
 
 define('WPOPT_DEBUG', !wps_core()->online);
 
-function wpopt_db_table_name(string $table): string
+function wpopt_db_table_name(string $table, int $blog_id = 0): string
 {
     global $wpdb;
 
@@ -81,7 +77,11 @@ function wpopt_db_table_name(string $table): string
         'cache_entries'       => 'wpopt_cache_entries',
     );
 
-    return isset($tables[$table]) ? $wpdb->prefix . $tables[$table] : '';
+    if (!isset($tables[$table])) {
+        return '';
+    }
+
+    return ($blog_id ? $wpdb->get_blog_prefix($blog_id) : $wpdb->prefix) . $tables[$table];
 }
 
 function wpopt_setup_db_table_constants(): void

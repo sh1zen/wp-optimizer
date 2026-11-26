@@ -18,7 +18,16 @@ class PluginInit
 {
     private const WELCOME_SEEN_OPTION = 'wpopt_welcome_seen';
     private const DEACTIVATION_FEEDBACK_TRANSIENT = 'wpopt_deactivation_feedback_';
+    public const CLOUDFLARE_PURGE_HOOK = 'wpopt_cloudflare_purge';
 
+    public const PAGE_TEST_QUERY_ARGS = array(
+        'wpopt_page_test' => true,
+        'wpopt_page_test_expires' => true,
+        'wpopt_page_test_run' => true,
+        'wpopt_page_test_signature' => true,
+    );
+
+    private static string $page_test_mode = '';
     private static ?PluginInit $_instance;
 
     /**
@@ -31,6 +40,14 @@ class PluginInit
     private function __construct()
     {
         $this->plugin_basename = UtilEnv::plugin_basename(WPOPT_FILE);
+
+        add_action(self::CLOUDFLARE_PURGE_HOOK, static function (): void {
+            $modules = wps('wpopt')->moduleHandler;
+            if ($modules->module_is_active('cloudflare')) {
+                $cloudflare = $modules->get_module_instance('cloudflare');
+                if ($cloudflare) { $cloudflare->run_purge(); }
+            }
+        });
 
         if (is_admin()) {
             $this->register_actions();
@@ -111,7 +128,7 @@ class PluginInit
     private function setup_modules_for_current_request(): void
     {
         $module_handler = wps('wpopt')->moduleHandler;
-        $page_test_mode = self::get_page_test_request_mode();
+        $page_test_mode = self::$page_test_mode = self::get_page_test_request_mode();
 
         if ($page_test_mode !== '') {
             self::register_page_test_runtime_headers($page_test_mode);
@@ -298,6 +315,11 @@ class PluginInit
 
     private static function get_page_test_request_mode(): string
     {
+        foreach (array_keys(self::PAGE_TEST_QUERY_ARGS) as $key) {
+            if (isset($_GET[$key]) && !is_string($_GET[$key])) {
+                return '';
+            }
+        }
         $mode = isset($_GET['wpopt_page_test']) ? sanitize_key((string)wp_unslash($_GET['wpopt_page_test'])) : '';
 
         if (!in_array($mode, array('disabled', 'warmup', 'active'), true)) {
@@ -315,6 +337,12 @@ class PluginInit
         $expected = self::page_test_signature($subject, $expires);
 
         return hash_equals($expected, $signature) ? $mode : '';
+    }
+
+    /** Allow frontend engines to recognize the signed optimized phases. */
+    public static function is_optimized_page_test(): bool
+    {
+        return self::$page_test_mode === 'warmup' || self::$page_test_mode === 'active';
     }
 
     private static function get_page_test_run_id(): string

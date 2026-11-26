@@ -43,7 +43,9 @@ class Mod_Performance_Monitor extends Module
 
     private array $monitor_snapshot = array();
 
-    private array $component_catalog = array();
+    private ?array $component_catalog = null;
+
+    private bool $building_component_catalog = false;
 
     private array $component_matchers = array();
 
@@ -65,9 +67,7 @@ class Mod_Performance_Monitor extends Module
 
     private bool $query_capture_enabled = false;
 
-    private array $captured_query_entries = array();
-
-    private array $captured_query_snapshot = array();
+    private ?int $query_log_limit = null;
 
     private bool $component_profile_supported = false;
 
@@ -134,7 +134,7 @@ class Mod_Performance_Monitor extends Module
             add_filter('log_query_custom_data', array($this, 'filter_query_custom_data'), 10, 5);
         }
 
-        if ($this->query_capture_enabled) {
+        if ($this->query_capture_enabled && !$this->component_profile_supported) {
             add_action('shutdown', array($this, 'snapshot_query_log'), 0, 0);
         }
 
@@ -164,7 +164,6 @@ class Mod_Performance_Monitor extends Module
         }
 
         $this->component_profiler_enabled = true;
-        $this->get_component_catalog();
         $this->mark_component_load_checkpoint();
 
         add_action('plugin_loaded', array($this, 'capture_loaded_plugin_footprint'), PHP_INT_MAX, 1);
@@ -212,121 +211,106 @@ class Mod_Performance_Monitor extends Module
     /** Instrument the dispatched hook once, rebuilding only when its callbacks change. */
     public function instrument_pending_hook_callbacks($hook_name = ''): void
     {
-        global $wp_filter, $wp_current_filter;
+        global $wp_filter;
 
-        $hook_name = (string)$hook_name;
+        if ($this->building_component_catalog) {
+            return;
+        }
+
         $hook = $wp_filter[$hook_name] ?? null;
-        if ($hook_name === 'all' || !is_object($hook) || !property_exists($hook, 'callbacks')) {
+        if ($hook_name === 'all' || !$hook instanceof \WP_Hook) {
             return;
         }
 
-        // The target is already on WordPress's stack during the `all` action. Do
-        // not rewrite it during recursive dispatch while an iteration is active.
-        $parent_hooks = is_array($wp_current_filter ?? null) ? array_slice($wp_current_filter, 0, -1) : array();
-        if (in_array($hook_name, $parent_hooks, true)
-            || ($this->instrumented_hook_callbacks[$hook_name] ?? null) === $hook->callbacks) {
+        $previous = $this->instrumented_hook_callbacks[$hook_name] ?? array();
+        if ($previous === $hook->callbacks || $hook->current_priority() !== false) {
             return;
         }
 
-        foreach ((array)$hook->callbacks as $priority => $callbacks) {
-            if (empty($callbacks) || !is_array($callbacks)) {
+        foreach ($hook->callbacks as $priority => $callbacks) {
+            if (($previous[$priority] ?? null) === $callbacks) {
                 continue;
             }
 
-            $original_callbacks = array();
-
-            foreach ($callbacks as $callback_id => $callback) {
-                if ($this->is_profiler_wrapper_id((string)$callback_id)) {
+            $rewritten = array();
+            foreach ($callbacks as $id => $callback) {
+                if (strpos((string)$id, '__wpopt_prof_') === 0) {
+                    continue;
+                }
+                if (!empty($callback['wpopt_profiled']) || !isset($callback['function'])) {
+                    $rewritten[$id] = $callback;
                     continue;
                 }
 
-                $original_callbacks[$callback_id] = $callback;
+                $callable = $callback['function'];
+                // Query attribution needs the component that issued the SQL.
+                $profile = $callable === array($this, 'filter_query_custom_data') ? null : $this->get_callable_profile($callable);
+                if ($profile === null) {
+                    $rewritten[$id] = $callback;
+                    continue;
+                }
+
+                $component = $profile['component'];
+                $profile_id = '__wpopt_prof_' . md5($hook_name . '|' . $priority . '|' . $id);
+                if (!$profile['reference']) {
+                    $rewritten[$id] = array(
+                        "function" => function (...$args) use ($callable, $profile_id, $component) {
+                            $this->start_component_callback_profile($profile_id, $component);
+                            try {
+                                return $callable(...$args);
+                            } finally {
+                                $this->stop_component_callback_profile($profile_id, $component);
+                            }
+                        },
+                        'accepted_args' => $callback['accepted_args'],
+                        'wpopt_profiled' => true,
+                    );
+                    continue;
+                }
+
+                // Let WordPress pass references directly to callbacks that require them.
+                $rewritten[$profile_id . '_before'] = array(
+                    'function' => function ($value = null) use ($profile_id, $component) {
+                        $this->start_component_callback_profile($profile_id, $component);
+                        return $value;
+                    },
+                    'accepted_args' => 1,
+                );
+                $rewritten[$id] = $callback;
+                $rewritten[$profile_id . '_after'] = array(
+                    'function' => function ($value = null) use ($profile_id, $component) {
+                        $this->stop_component_callback_profile($profile_id, $component);
+                        return $value;
+                    },
+                    'accepted_args' => 1,
+                );
             }
 
-            if (empty($original_callbacks)) {
+            if (!$rewritten) {
                 $hook->remove_all_filters($priority);
-                continue;
             }
-
-            $rewritten_callbacks = array();
-            $changed = count($original_callbacks) !== count($callbacks);
-
-            foreach ($original_callbacks as $callback_id => $callback) {
-                if (!is_array($callback) || !isset($callback['function'])) {
-                    $rewritten_callbacks[$callback_id] = $callback;
-                    continue;
-                }
-
-                $component = $this->resolve_component_from_callable($callback['function']);
-
-                if (empty($component)) {
-                    $rewritten_callbacks[$callback_id] = $callback;
-                    continue;
-                }
-
-                $accepted_args = max(1, absint($callback['accepted_args'] ?? 1));
-                $before_id = $this->build_profiler_wrapper_id('before', (string)$hook_name, (string)$priority, (string)$callback_id);
-                $after_id = $this->build_profiler_wrapper_id('after', (string)$hook_name, (string)$priority, (string)$callback_id);
-
-                $rewritten_callbacks[$before_id] = array(
-                    'function'      => function (...$args) use ($before_id, $component, $hook_name) {
-                        $this->start_component_callback_profile($before_id, (string)$hook_name, $component);
-
-                        return $args[0] ?? null;
-                    },
-                    'accepted_args' => $accepted_args,
-                );
-
-                $rewritten_callbacks[$callback_id] = $callback;
-
-                $rewritten_callbacks[$after_id] = array(
-                    'function'      => function (...$args) use ($before_id, $component, $hook_name) {
-                        $this->stop_component_callback_profile($before_id, (string)$hook_name, $component);
-
-                        return $args[0] ?? null;
-                    },
-                    'accepted_args' => $accepted_args,
-                );
-
-                $changed = true;
-            }
-
-            if ($changed) {
-                $hook->callbacks[$priority] = $rewritten_callbacks;
+            elseif ($rewritten !== $callbacks) {
+                $hook->callbacks[$priority] = $rewritten;
             }
         }
-        // Copy-on-write preserves the callback snapshot without hashing every
-        // callback again on subsequent dispatches of an unchanged hook.
         $this->instrumented_hook_callbacks[$hook_name] = $hook->callbacks;
     }
 
     public function filter_query_custom_data($query_data, $query, $query_time, $query_callstack, $query_start): array
     {
         $query_data = is_array($query_data) ? $query_data : array();
-        $query = (string)$query;
-        $query_time = (float)$query_time;
-        $query_callstack_raw = $query_callstack;
-        $query_callstack = is_array($query_callstack) ? $query_callstack : array();
-        $query_start = (float)$query_start;
-
-        if (!$this->component_profiler_enabled) {
+        if (!$this->component_profiler_enabled || $this->building_component_catalog) {
             return $query_data;
         }
 
-        $component = $this->resolve_component_for_query($query, $query_callstack);
-
-        if (empty($component)) {
-            $this->capture_query_entry($query, $query_time, (string)$query_callstack_raw, $query_start, $query_data);
-            return $query_data;
+        $component = $this->resolve_component_for_query((string)$query, $query_callstack);
+        if ($component !== null) {
+            $query_data['wpopt_component_key'] = $component['key'];
+            $query_data['wpopt_component_type'] = $component['type'];
+            $query_data['wpopt_component_label'] = $component['label'];
+            $query_data['wpopt_component_version'] = $component['version'];
+            $query_data['wpopt_hook'] = current_filter() ?: '';
         }
-
-        $query_data['wpopt_component_key'] = $component['key'];
-        $query_data['wpopt_component_type'] = $component['type'];
-        $query_data['wpopt_component_label'] = $component['label'];
-        $query_data['wpopt_component_version'] = $component['version'];
-        $query_data['wpopt_hook'] = current_filter() ?: '';
-
-        $this->capture_query_entry($query, $query_time, (string)$query_callstack_raw, $query_start, $query_data);
 
         return $query_data;
     }
@@ -633,30 +617,16 @@ class Mod_Performance_Monitor extends Module
     private function sample_rate_setting_field(): array
     {
         $value = min(100, max(1, absint($this->option('monitor.sample_rate', 100))));
-        $fill_percent = round((($value - 1) / 99) * 100, 4);
 
-        return array(
-            'type'    => 'range',
-            'name'    => __('Request capture sample rate (%)', 'wp-optimizer'),
-            'id'      => 'monitor.sample_rate',
+        return $this->setting_field(__('Request capture sample rate (%)', 'wp-optimizer'), 'monitor.sample_rate', 'range', array(
             'value'   => $value,
-            'classes' => 'wpopt-sample-rate-range',
-            'before'  => sprintf(
-                '<span id="wpopt-monitor-sample-rate-value" style="display:inline-block;min-width:48px;margin-right:12px;font-weight:600;color:#1d2327;">%d%%</span>',
-                $value
-            ),
             'props'   => array(
-                'min'           => '1',
-                'max'           => '100',
-                'step'          => '1',
-                'aria-valuemin' => '1',
-                'aria-valuemax' => '100',
-                'aria-valuenow' => (string)$value,
-                'data-wps-hide-range-value' => '1',
-                'style'         => sprintf('--wpopt-range-fill:%s%%;width:calc(100%% - 72px);max-width:620px;min-width:180px;vertical-align:middle;', $fill_percent),
-                'oninput'       => "var v=parseInt(this.value,10)||1;var f=((v-1)/99)*100;document.getElementById('wpopt-monitor-sample-rate-value').textContent=v+'%';this.setAttribute('aria-valuenow',v);this.style.setProperty('--wpopt-range-fill',f+'%');",
+                'min'  => '1',
+                'max'  => '100',
+                'step' => '1',
+                'data-wps-range-value-suffix' => '%',
             ),
-        );
+        ));
     }
 
     protected function infos(): array
@@ -1533,9 +1503,7 @@ class Mod_Performance_Monitor extends Module
 
     private function collect_slow_query_samples(float $duration_ms, int $slow_threshold): array
     {
-        $query_entries = $this->get_query_log_entries();
-
-        if (!$this->query_capture_enabled || empty($query_entries)) {
+        if (!$this->query_capture_enabled) {
             return array();
         }
 
@@ -1549,7 +1517,11 @@ class Mod_Performance_Monitor extends Module
         $store_callers = $this->should_store_slow_query_callers();
         $caller_limit = $this->get_slow_query_caller_max_length();
 
-        foreach ($query_entries as $entry) {
+        $remaining = $this->query_log_limit;
+        foreach ($this->get_query_log_entries() as $entry) {
+            if ($remaining !== null && $remaining-- === 0) {
+                break;
+            }
             if (!is_array($entry)) {
                 continue;
             }
@@ -1734,8 +1706,9 @@ class Mod_Performance_Monitor extends Module
             }
 
             $sql = 'INSERT INTO ' . WPOPT_TABLE_SLOW_QUERIES . ' (request_log_id, blog_id, request_type, request_label, request_method, request_uri, sql_signature, sql_fingerprint, sql_query, query_time_ms, query_caller, created_at, created_at_gmt) VALUES ' . implode(', ', $placeholders);
-            $wpdb->query($wpdb->prepare($sql, $values));
-            $insert_id = max($insert_id, (int)$wpdb->insert_id);
+            if ($wpdb->query($wpdb->prepare($sql, $values)) > 0) {
+                $insert_id = max($insert_id, (int)$wpdb->insert_id);
+            }
         }
 
         return $insert_id;
@@ -1750,30 +1723,52 @@ class Mod_Performance_Monitor extends Module
     /** Use bounded primary-key windows between full retention checkpoints. */
     private function maybe_prune_table_after_write(string $table, int $max_rows, int $insert_id, bool $single_row = true): void
     {
+        global $wpdb;
+
         $headroom = get_transient('wpopt_perf_row_headroom_' . md5($table));
-        if ($single_row && is_array($headroom) && ($headroom['limit'] ?? 0) === $max_rows
+        if (is_array($headroom) && ($headroom['limit'] ?? 0) === $max_rows
             && $insert_id > ($headroom['latest_id'] ?? 0) && $insert_id <= ($headroom['through_id'] ?? 0)) {
             if (empty($headroom['oldest_ids'])) {
-                return;
-            }
+                if ($single_row) {
+                    return;
+                }
 
-            global $wpdb;
-            $recent = $wpdb->get_row($wpdb->prepare(
-                'SELECT COUNT(*) AS total, COALESCE(MAX(id), 0) AS latest_id FROM (SELECT id FROM '
-                . $table . ' WHERE id > %d ORDER BY id DESC LIMIT %d) AS recent_rows',
-                $headroom['latest_id'], count($headroom['oldest_ids']) + 1
-            ), ARRAY_A);
-            if (is_array($recent) && (int)$recent['total'] > 0
-                && (int)$recent['total'] <= count($headroom['oldest_ids'])
-                && (int)$recent['latest_id'] <= $headroom['through_id']) {
-                // A stable ID cutoff makes concurrent/late deletes idempotent.
-                $wpdb->query($wpdb->prepare('DELETE FROM ' . $table . ' WHERE id <= %d',
-                    $headroom['oldest_ids'][(int)$recent['total'] - 1]));
-                return;
+                // MySQL reports the first ID of a multi-row insert. Check the
+                // upper boundary directly, including gaps and concurrent inserts.
+                $overflow = $wpdb->query($wpdb->prepare(
+                    'SELECT id FROM ' . $table . ' WHERE id > %d LIMIT 1',
+                    $headroom['through_id']
+                ));
+                if ($overflow === 0) {
+                    return;
+                }
+            }
+            else {
+                $recent = $this->read_retention_state($wpdb->prepare(
+                    'SELECT COUNT(*) AS total, COALESCE(MAX(id), 0) AS latest_id FROM (SELECT id FROM '
+                    . $table . ' WHERE id > %d ORDER BY id DESC LIMIT %d) AS recent_rows',
+                    $headroom['latest_id'], count($headroom['oldest_ids']) + 1
+                ));
+                if (is_array($recent) && (int)$recent['total'] > 0
+                    && (int)$recent['total'] <= count($headroom['oldest_ids'])
+                    && (int)$recent['latest_id'] <= $headroom['through_id']) {
+                    // A stable ID cutoff makes concurrent/late deletes idempotent.
+                    $wpdb->query($wpdb->prepare('DELETE FROM ' . $table . ' WHERE id <= %d',
+                        $headroom['oldest_ids'][(int)$recent['total'] - 1]));
+                    return;
+                }
             }
         }
 
         $this->prune_table_to_row_limit($table, $max_rows);
+    }
+
+    /** Read live counts even when the database drop-in caches read accessors. */
+    private function read_retention_state(string $sql): ?array
+    {
+        global $wpdb;
+
+        return $wpdb->query($sql) === 1 ? $wpdb->get_row(null, ARRAY_A) : null;
     }
 
     /** Retain the newest rows without a descending OFFSET scan, including ID gaps. */
@@ -1785,9 +1780,8 @@ class Mod_Performance_Monitor extends Module
             return 0;
         }
 
-        $state = $wpdb->get_row(
-            'SELECT COUNT(*) AS total, COALESCE(MAX(id), 0) AS latest_id FROM ' . $table,
-            ARRAY_A
+        $state = $this->read_retention_state(
+            'SELECT COUNT(*) AS total, COALESCE(MAX(id), 0) AS latest_id FROM ' . $table
         );
         if (!is_array($state) || !isset($state['total'], $state['latest_id'])) {
             return 0;
@@ -1815,11 +1809,11 @@ class Mod_Performance_Monitor extends Module
             ), HOUR_IN_SECONDS);
         }
         else {
-            $oldest_ids = $wpdb->get_col($wpdb->prepare(
+            $oldest_count = $wpdb->query($wpdb->prepare(
                 'SELECT id FROM ' . $table . ' ORDER BY id ASC LIMIT %d',
                 min(self::RETENTION_WINDOW_SIZE, $max_rows)
             ));
-            if ($oldest_ids) {
+            if ($oldest_count > 0 && ($oldest_ids = $wpdb->get_col())) {
                 set_transient($headroom_key, array(
                     'limit' => $max_rows,
                     'latest_id' => (int)$state['latest_id'],
@@ -2068,7 +2062,7 @@ class Mod_Performance_Monitor extends Module
 
     private function get_component_snapshot(string $from_gmt): array
     {
-        $catalog = $this->get_component_catalog();
+        $catalog = array_column(array_merge($this->get_plugin_components(true), $this->get_theme_components(true)), null, 'key');
         $rows = array();
 
         foreach ($catalog as $component) {
@@ -2312,29 +2306,36 @@ class Mod_Performance_Monitor extends Module
         return $metrics;
     }
 
+    /** Reuse positive and negative schema checks across sampled requests. */
     private function supports_component_profile_column(): bool
     {
-        static $supports = null;
-
-        if (is_bool($supports)) {
-            return $supports;
-        }
-
         global $wpdb;
 
         if (!defined('WPOPT_TABLE_REQUEST_PERFORMANCE')) {
-            $supports = false;
-            return $supports;
+            return false;
         }
 
-        $supports = !empty($wpdb->get_var(
+        static $supports = array();
+        $table = WPOPT_TABLE_REQUEST_PERFORMANCE;
+        if (isset($supports[$table])) {
+            return $supports[$table];
+        }
+
+        $key = 'wpopt_perf_component_column_' . md5($table);
+        $cached = get_transient($key);
+        if ($cached === 'present' || $cached === 'absent') {
+            return $supports[$table] = $cached === 'present';
+        }
+
+        $exists = $wpdb->get_var(
             $wpdb->prepare(
-                'SHOW COLUMNS FROM ' . WPOPT_TABLE_REQUEST_PERFORMANCE . ' LIKE %s',
+                'SHOW COLUMNS FROM ' . $table . ' WHERE Field = %s',
                 'component_profile_json'
             )
-        ));
+        ) === 'component_profile_json';
 
-        return $supports;
+        set_transient($key, $exists ? 'present' : 'absent', HOUR_IN_SECONDS);
+        return $supports[$table] = $exists;
     }
 
     private function build_request_component_profile_json(): string
@@ -2469,15 +2470,8 @@ class Mod_Performance_Monitor extends Module
 
     private function merge_query_component_metrics(): void
     {
-        $query_entries = $this->get_query_log_entries();
-
-        if (empty($query_entries)) {
-            return;
-        }
-
         $catalog = $this->get_component_catalog();
-
-        foreach ($query_entries as $entry) {
+        foreach ($this->get_query_log_entries() as $entry) {
             if (!is_array($entry)) {
                 continue;
             }
@@ -2499,49 +2493,21 @@ class Mod_Performance_Monitor extends Module
         }
     }
 
+    /** Keep the shutdown cutoff without copying the WordPress query log. */
     public function snapshot_query_log(): void
     {
         global $wpdb;
 
-        if (!isset($wpdb) || !is_object($wpdb) || !isset($wpdb->queries) || !is_array($wpdb->queries) || empty($wpdb->queries)) {
-            return;
+        if (!empty($wpdb->queries) && is_array($wpdb->queries)) {
+            $this->query_log_limit = count($wpdb->queries);
         }
-
-        $this->captured_query_snapshot = array_values((array)$wpdb->queries);
-    }
-
-    private function capture_query_entry(string $query, float $query_time, string $query_callstack, float $query_start, array $query_data = array()): void
-    {
-        if (!$this->query_capture_enabled || !$this->component_profiler_enabled) {
-            return;
-        }
-
-        $this->captured_query_entries[] = array(
-            $query,
-            $query_time,
-            $query_callstack,
-            $query_start,
-            $query_data,
-        );
     }
 
     private function get_query_log_entries(): array
     {
         global $wpdb;
 
-        if (!empty($this->captured_query_entries)) {
-            return $this->captured_query_entries;
-        }
-
-        if (!empty($this->captured_query_snapshot)) {
-            return $this->captured_query_snapshot;
-        }
-
-        if (isset($wpdb) && is_object($wpdb) && isset($wpdb->queries) && is_array($wpdb->queries) && !empty($wpdb->queries)) {
-            return array_values((array)$wpdb->queries);
-        }
-
-        return array();
+        return is_array($wpdb->queries ?? null) ? $wpdb->queries : array();
     }
 
     private function capture_component_load_footprint(array $preferred_keys = array()): void
@@ -2735,25 +2701,23 @@ class Mod_Performance_Monitor extends Module
 
     private function get_component_catalog(): array
     {
-        if (!empty($this->component_catalog)) {
+        if ($this->component_catalog !== null) {
             return $this->component_catalog;
+        }
+
+        // WordPress metadata lookups dispatch hooks and can log SQL during initialization.
+        $this->building_component_catalog = true;
+        try {
+            $components = array_merge($this->get_plugin_components(false), $this->get_theme_components(false));
+        }
+        finally {
+            $this->building_component_catalog = false;
         }
 
         $catalog = array();
         $matchers = array();
 
-        foreach ($this->get_active_plugin_components() as $component) {
-            $catalog[$component['key']] = $component;
-            if (!empty($component['is_active'])) {
-                $matchers[] = array(
-                    'key'  => $component['key'],
-                    'mode' => $component['match_mode'],
-                    'path' => $component['match_path'],
-                );
-            }
-        }
-
-        foreach ($this->get_active_theme_components() as $component) {
+        foreach ($components as $component) {
             $catalog[$component['key']] = $component;
             if (!empty($component['is_active'])) {
                 $matchers[] = array(
@@ -2774,13 +2738,12 @@ class Mod_Performance_Monitor extends Module
         return $this->component_catalog;
     }
 
-    private function get_active_plugin_components(): array
+    private function get_plugin_components(bool $include_inactive): array
     {
         if (!function_exists('get_plugins') && defined('ABSPATH')) {
             require_once ABSPATH . 'wp-admin/includes/plugin.php';
         }
 
-        $all_plugins = function_exists('get_plugins') ? (array)get_plugins() : array();
         $active_plugins = array_map('strval', (array)get_option('active_plugins', array()));
 
         if (function_exists('wp_get_active_network_plugins')) {
@@ -2789,11 +2752,26 @@ class Mod_Performance_Monitor extends Module
             }
         }
 
-        $active_plugins = array_values(array_unique(array_filter($active_plugins)));
+        $active_plugins = array_fill_keys(array_filter($active_plugins), true);
         $components = array();
 
-        foreach ($all_plugins as $plugin_file => $metadata) {
-            $metadata = $all_plugins[$plugin_file] ?? array();
+        if ($include_inactive) {
+            $plugins = function_exists('get_plugins') ? (array)get_plugins() : array();
+        }
+        else {
+            $plugins = array();
+            foreach (array_keys($active_plugins) as $plugin_file) {
+                $path = WP_PLUGIN_DIR . '/' . $plugin_file;
+                if (!validate_file($plugin_file) && is_file($path)) {
+                    $metadata = get_plugin_data($path, false, false);
+                    if (!empty($metadata['Name'])) {
+                        $plugins[$plugin_file] = $metadata;
+                    }
+                }
+            }
+        }
+
+        foreach ($plugins as $plugin_file => $metadata) {
             $main_file = $this->normalize_path_for_matching(WP_PLUGIN_DIR . '/' . ltrim($plugin_file, '/\\'));
             $relative_dir = trim(str_replace('\\', '/', dirname($plugin_file)), './');
             $plugin_slug = $relative_dir !== '' ? $relative_dir : sanitize_title(pathinfo($plugin_file, PATHINFO_FILENAME));
@@ -2809,7 +2787,7 @@ class Mod_Performance_Monitor extends Module
                 'author_url' => esc_url_raw((string)($metadata['AuthorURI'] ?? '')),
                 'site_url'   => esc_url_raw((string)($metadata['PluginURI'] ?? '')),
                 'description'=> sanitize_text_field(wp_strip_all_tags((string)($metadata['Description'] ?? ''))),
-                'is_active'  => in_array($plugin_file, $active_plugins, true) ? 1 : 0,
+                'is_active'  => isset($active_plugins[$plugin_file]) ? 1 : 0,
                 'match_mode' => $is_single_file ? 'file' : 'dir',
                 'match_path' => $is_single_file ? $main_file : trailingslashit($this->normalize_path_for_matching(dirname($main_file))),
             );
@@ -2818,7 +2796,7 @@ class Mod_Performance_Monitor extends Module
         return $components;
     }
 
-    private function get_active_theme_components(): array
+    private function get_theme_components(bool $include_inactive): array
     {
         if (!function_exists('wp_get_theme')) {
             return array();
@@ -2830,7 +2808,15 @@ class Mod_Performance_Monitor extends Module
             return array();
         }
 
-        $themes = function_exists('wp_get_themes') ? wp_get_themes() : array();
+        if ($include_inactive) {
+            $themes = function_exists('wp_get_themes') ? wp_get_themes() : array();
+        }
+        else {
+            $themes = array($active_theme->get_stylesheet() => $active_theme);
+            if ($parent = $active_theme->parent()) {
+                $themes[$parent->get_stylesheet()] = $parent;
+            }
+        }
         $components = array();
 
         foreach ($themes as $stylesheet => $theme) {
@@ -2853,47 +2839,46 @@ class Mod_Performance_Monitor extends Module
         return $components;
     }
 
-    private function resolve_component_from_callable($callable): ?array
+    /** Resolve callback ownership and whether it requires direct by-reference dispatch. */
+    private function get_callable_profile($callable): ?array
     {
-        $cache_key = $this->build_callable_component_cache_key($callable);
-
-        if ($cache_key !== '' && array_key_exists($cache_key, $this->callable_component_cache)) {
-            return $this->callable_component_cache[$cache_key];
+        $key = $callable instanceof \Closure ? '' : $this->build_callable_component_cache_key($callable);
+        if ($key !== '' && array_key_exists($key, $this->callable_component_cache)) {
+            return $this->callable_component_cache[$key];
         }
 
-        $file = $this->resolve_callable_file($callable);
-        $component = $file !== '' ? $this->resolve_component_from_file($file) : null;
-
-        if ($cache_key !== '') {
-            $this->callable_component_cache[$cache_key] = $component;
-        }
-
-        return $component;
-    }
-
-    private function resolve_callable_file($callable): string
-    {
+        $profile = null;
         try {
             if (is_array($callable) && isset($callable[0], $callable[1])) {
                 $reflection = new \ReflectionMethod($callable[0], (string)$callable[1]);
-                return $this->normalize_path_for_matching((string)$reflection->getFileName());
             }
-
-            if (is_string($callable) && strpos($callable, '::') !== false) {
+            elseif (is_string($callable) && strpos($callable, '::') !== false) {
                 $reflection = new \ReflectionMethod($callable);
-                return $this->normalize_path_for_matching((string)$reflection->getFileName());
             }
-
-            if (is_string($callable) || $callable instanceof \Closure) {
+            elseif (is_string($callable) || $callable instanceof \Closure) {
                 $reflection = new \ReflectionFunction($callable);
-                return $this->normalize_path_for_matching((string)$reflection->getFileName());
             }
-        }
-        catch (\ReflectionException $exception) {
-            return '';
+
+            $file = isset($reflection) ? (string)$reflection->getFileName() : '';
+            $component = $file === '' ? null : $this->resolve_component_from_file($file);
+            if ($component !== null) {
+                $reference = false;
+                foreach ($reflection->getParameters() as $parameter) {
+                    if ($parameter->isPassedByReference()) {
+                        $reference = true;
+                        break;
+                    }
+                }
+                $profile = array('component' => $component, 'reference' => $reference);
+            }
+        } catch (\ReflectionException $exception) {
+            // WordPress can contain callbacks that are not reflectable.
         }
 
-        return '';
+        if ($key !== '') {
+            $this->callable_component_cache[$key] = $profile;
+        }
+        return $profile;
     }
 
     private function resolve_component_candidates_from_backtrace(array $trace): array
@@ -2929,22 +2914,15 @@ class Mod_Performance_Monitor extends Module
     private function resolve_component_for_query(string $query, $query_callstack): ?array
     {
         $current_component = $this->get_current_profiled_component();
+        if ($current_component !== null && !$this->is_wp_optimizer_component($current_component)) {
+            return $current_component;
+        }
+
         $candidates = $this->resolve_component_candidates_from_query_callstack($query_callstack);
         $trace_component = $this->select_component_from_query_trace($candidates, $query);
 
-        if (!empty($current_component)) {
-            if ($this->is_wp_optimizer_component($current_component)) {
-                if (!empty($trace_component) && !$this->is_wp_optimizer_component($trace_component)) {
-                    return $trace_component;
-                }
-
-                if ($this->query_looks_wp_optimizer_owned($query)) {
-                    return $current_component;
-                }
-
-                return $trace_component;
-            }
-
+        if ($current_component !== null && ($trace_component === null || $this->is_wp_optimizer_component($trace_component))
+            && $this->query_looks_wp_optimizer_owned($query)) {
             return $current_component;
         }
 
@@ -3110,24 +3088,10 @@ class Mod_Performance_Monitor extends Module
             return 'function:' . $callable;
         }
 
-        if ($callable instanceof \Closure) {
-            return 'closure:' . spl_object_hash($callable);
-        }
-
         return '';
     }
 
-    private function build_profiler_wrapper_id(string $type, string $hook_name, string $priority, string $callback_id): string
-    {
-        return '__wpopt_prof_' . $type . '__' . md5($hook_name . '|' . $priority . '|' . $callback_id);
-    }
-
-    private function is_profiler_wrapper_id(string $callback_id): bool
-    {
-        return strpos($callback_id, '__wpopt_prof_') === 0;
-    }
-
-    private function start_component_callback_profile(string $profile_key, string $hook_name, array $component): void
+    private function start_component_callback_profile(string $profile_key, array $component): void
     {
         $frame = array(
             'started_at' => microtime(true),
@@ -3143,7 +3107,7 @@ class Mod_Performance_Monitor extends Module
         );
     }
 
-    private function stop_component_callback_profile(string $profile_key, string $hook_name, array $component): void
+    private function stop_component_callback_profile(string $profile_key, array $component): void
     {
         if (empty($this->callback_profile_stack[$profile_key])) {
             return;

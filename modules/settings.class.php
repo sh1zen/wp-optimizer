@@ -170,27 +170,8 @@ class Mod_Settings extends Module
             'saved'           => __('Settings autosaved.', 'wp-optimizer'),
         ), array(
             'settings' => __('Settings', 'wp-optimizer'),
-            'tools'    => __('Tools', 'wp-optimizer'),
-        ), $this->get_nav_icons());
-    }
-
-    private function get_nav_icons(): array
-    {
-        return array(
-            'activitylog'         => 'list',
-            'cache'               => 'server',
-            'database'            => 'database',
-            'media'               => 'image',
-            'minify'              => 'tools',
-            'pagespeed'           => 'pagespeed',
-            'performance_monitor' => 'chart',
-            'wp_customizer'       => 'sliders',
-            'wp_info'             => 'info',
-            'wp_mail'             => 'mail',
-            'wp_optimizer'        => 'gauge',
-            'wp_security'         => 'shield',
-            'wp_updates'          => 'repeat',
-        );
+            'tools'    => __('Optimization', 'wp-optimizer'),
+        ));
     }
 
     public function backup_before_wpopt_option_update($value, $old_value, $option)

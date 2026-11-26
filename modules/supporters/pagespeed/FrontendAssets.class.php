@@ -3,26 +3,38 @@ namespace WPOptimizer\modules\supporters;
 
 use WPS\core\UtilEnv;
 use WPS\core\StringHelper;
+use WPOptimizer\core\PluginInit;
 
 /** Shared asset policy for WP Optimizer's frontend engines. */
 final class FrontendAssets
 {
-    private const MAX_HASH_BYTES = 1048576;
-    private static array $asset_versions = array();
-
     public static function boot(): void
     {
-        foreach (array('delete_attachment', 'attachment_updated', 'switch_theme', 'upgrader_process_complete', 'edited_term', 'deleted_term', 'trashed_post', 'deleted_post') as $hook) {
-            add_action($hook, array(self::class, 'invalidate'), 30, 0);
+        // WordPress fires deleted_post for attachments after the database delete succeeds.
+        foreach (array('attachment_updated', 'switch_theme', 'upgrader_process_complete', 'edited_term', 'deleted_term', 'trashed_post', 'deleted_post') as $hook) {
+            add_action($hook, array(self::class, 'invalidate_content'), 30, 0);
         }
         // Shared blocks, templates, navigation and styles affect pages beyond the saved post.
         foreach (array('wp_block', 'wp_template', 'wp_template_part', 'wp_global_styles', 'wp_navigation', 'nav_menu_item') as $type) {
             add_action('save_post_' . $type, static function ($id) {
-                if (!wp_is_post_revision($id) && !wp_is_post_autosave($id)) { self::invalidate(); }
+                if (!wp_is_post_revision($id) && !wp_is_post_autosave($id)) { self::invalidate_content(); }
             }, 30, 1);
         }
         add_action('wp_ajax_wps_lcp_measure', array(LcpImages::class, 'receive'));
         add_action('wp_ajax_nopriv_wps_lcp_measure', array(LcpImages::class, 'receive'));
+    }
+
+    /** Keep page-cache invalidation active for content changes on all configurations. */
+    public static function invalidate_content(): void
+    {
+        $wpopt = wps('wpopt');
+        if ($wpopt->moduleHandler->module_is_active('pagespeed')
+            && ($wpopt->settings->get('pagespeed.remove_unused_css', false)
+                || $wpopt->settings->get('pagespeed.auto_preload_largest_image', false))) {
+            self::invalidate();
+            return;
+        }
+        do_action('wps_frontend_assets_invalidated');
     }
 
     public static function invalidate(): void
@@ -49,6 +61,9 @@ final class FrontendAssets
     {
         // Personalized/query-string pages never share a generated result.
         $uri = wp_unslash($_SERVER['REQUEST_URI'] ?? '/');
+        if (PluginInit::is_optimized_page_test()) {
+            $uri = remove_query_arg(array_keys(PluginInit::PAGE_TEST_QUERY_ARGS), $uri);
+        }
         return self::absolute($uri, home_url('/'));
     }
 
@@ -56,7 +71,8 @@ final class FrontendAssets
     {
         return !is_admin() && !is_user_logged_in() && !is_preview() && !is_feed()
             && ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET'
-            && empty($_GET) && !is_404();
+            && !is_404() && (empty($_GET) || (PluginInit::is_optimized_page_test()
+                && !array_diff_key($_GET, PluginInit::PAGE_TEST_QUERY_ARGS)));
     }
 
     public static function rules($value): array
@@ -93,37 +109,32 @@ final class FrontendAssets
         return $file && is_file($file) && strpos(wp_normalize_path($file), rtrim(wp_normalize_path($root), '/') . '/') === 0 ? $file : '';
     }
 
-    /** Reuse bounded content hashes; large assets use filesystem metadata without reading bytes. */
+    /** Fingerprint a local asset without opening its contents. */
+    public static function file_signature(string $file): ?array
+    {
+        clearstatcache(true, $file);
+        $stat = @stat($file);
+        if ($stat === false) { return null; }
+
+        return array('file' => $file, 'size' => $stat['size'],
+            'version' => hash('sha256', wp_json_encode(array(
+                $file, $stat['size'], $stat['mtime'], $stat['ctime'], $stat['ino'], $stat['dev'],
+            ))));
+    }
+
+    /** Keep local version checks independent of the object-cache backend. */
     public static function version(string $url): string
     {
         $file = self::local($url);
         if (!$file) { return $url . ':remote'; }
-
-        clearstatcache(true, $file);
-        $stat = stat($file);
-        if ($stat === false) { return $url . ':unavailable'; }
-        $signature = hash('sha256', $file . ':' . $stat['size'] . ':' . $stat['mtime'] . ':' . $stat['ctime'] . ':' . $stat['ino'] . ':' . self::revision());
-        if ((self::$asset_versions[$file]['signature'] ?? '') !== $signature) {
-            if ($stat['size'] > self::MAX_HASH_BYTES) {
-                $version = 'stat:' . $signature;
-            }
-            else {
-                $version = wp_cache_get($signature, 'wpopt_asset_versions');
-                if (!is_string($version) || !preg_match('/^[a-f0-9]{64}$/', $version)) {
-                    $version = hash_file('sha256', $file);
-                    if ($version === false) { return $url . ':'; }
-                    wp_cache_set($signature, $version, 'wpopt_asset_versions', HOUR_IN_SECONDS);
-                }
-            }
-            self::$asset_versions[$file] = array('signature' => $signature, 'version' => $version);
-        }
-        return $url . ':' . self::$asset_versions[$file]['version'];
+        return $url . ':' . (self::file_signature($file)['version'] ?? 'unavailable');
     }
 
     public static function runtime(string $name): string
     {
         $file = WPOPT_ABSPATH . 'assets/' . $name;
-        return add_query_arg('ver', substr(hash_file('sha256', $file), 0, 12), UtilEnv::path_to_url($file, true));
+        $version = self::file_signature($file)['version'] ?? WPOPT_VERSION;
+        return add_query_arg('ver', substr($version, 0, 12), UtilEnv::path_to_url($file, true));
     }
 
     public static function inline_runtime(string $name, string $id): string

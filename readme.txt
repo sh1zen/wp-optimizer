@@ -3,472 +3,71 @@ Contributors: sh1zen
 Tags: cache, core web vitals, pagespeed, performance, image optimization
 Donate link: https://www.paypal.com/donate/?hosted_button_id=8G8VR4APG9JRU
 Requires at least: 5.0.0
-Tested up to: 7.1
+Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 2.9.2
+Stable tag: 2.9.5
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
-Improve WordPress speed and Core Web Vitals with page cache, WebP, minification, database cleanup and built-in performance diagnostics.
+Free page speed plugin: page cache, WebP, minification, database cleanup, cron, lazy load, LCP preload and WebP/AVIF and built-in performance diagnostics.
 
 == Description ==
 
-**WP Optimizer is a free, modular WordPress cache and performance optimization plugin built to make WordPress faster, lighter and easier to diagnose.**
+**Speed up WordPress and see what made the difference.** WP Optimizer is a free WordPress cache and performance plugin with built-in tools to measure the changes on your own site. Serve cached pages, minify HTML, CSS and JavaScript, optimize images to WebP or AVIF, and clean up your database from the WordPress dashboard.
 
-Improve page speed and Core Web Vitals with **page caching, HTML/CSS/JavaScript minification, browser caching, GZIP/Brotli compression, lazy loading, LCP optimization, local image compression, WebP conversion, database cleanup and performance monitoring** — from one dashboard.
+Start with the problem you want to solve. A slow homepage might benefit from page caching and a lighter header image. A busy shop might need a closer look at slow database queries. WP Optimizer lets you enable each module as you need it. The core performance tools run on your own server and are included in the free plugin. If your host or another plugin already handles caching, you can use WP Optimizer for diagnostics, image optimization or database maintenance.
 
-Unlike optimization tools that depend on a mandatory external service, WP Optimizer's core optimization features run on **your own server**. No subscription or premium upgrade is required to unlock the performance modules listed below.
+= Measure page speed and find bottlenecks =
 
-Already using another cache or optimization plugin? WP Optimizer is modular: **enable only the tools you need** and leave overlapping modules disabled.
+**Page Test** compares two requests to the same URL. The baseline bypasses WP Optimizer, and the second measurement uses your current configuration after a warm-up. The report shows time to first byte (TTFB), total response time, response size and peak memory. Warm-up diagnostics can also surface slow or repeated database queries and expensive WordPress hooks. Try it on your homepage, a product page or a template you use across the site.
 
-= Optimize WordPress Performance =
+**Performance Monitor** helps you investigate slow requests as they happen. See how much time is spent in WordPress core, your theme, plugins and SQL queries. Review slow callbacks, high memory usage and cache hits and misses. Configurable sampling and slow-request thresholds help you focus on the traffic you want to investigate. Use Page Test to check the effect of a change on a specific page and Performance Monitor to look for recurring bottlenecks across requests.
 
-WP Optimizer combines the most common WordPress performance optimizations in one plugin:
+= Serve pages faster with WordPress caching =
 
-* **Page Cache** – Store complete HTML responses on disk and serve eligible cached pages before WordPress loads.
-* **Browser Cache** – Configure caching policies for CSS, JavaScript, images, fonts and other static resources.
-* **GZIP & Brotli Compression** – Generate supported server rules to reduce transferred page size.
-* **HTML, CSS & JavaScript Minification** – Minify page output and local assets, with optional CSS and JavaScript combination.
-* **Lazy Loading** – Lazy load images and iframes and prevent unnecessary video preloading.
-* **LCP Optimization** – Preload a detected Largest Contentful Paint image with high fetch priority.
-* **JavaScript Timing** – Optionally defer scripts with WordPress dependency checks and delay selected background scripts until idle.
-* **Used CSS** – Optionally generate per-page Used CSS in the background, retaining original stylesheets until ready and on errors.
-* **Font Optimization** – Apply `font-display: swap` and optionally defer font stylesheets.
-* **Navigation Prefetching** – Prefetch eligible same-origin links when visitors show navigation intent.
-* **Local Image Optimization** – Compress images and generated thumbnails using Imagick or GD.
-* **WebP Conversion** – Convert supported images to WebP directly on your server.
-* **Automatic Media Optimization** – Process new uploads and larger media-library jobs in background batches.
-* **Database Optimization** – Clean revisions, transients, orphaned metadata, spam and other unnecessary database data.
-* **DB Media Optimization** – Optionally move media metadata out of postmeta, with automatic restoration when disabled.
-* **Object Cache** – Optional Redis or Memcached integration when the required service and PHP extension are available.
-* **WP_Query & Database Query Cache** – Cache selected expensive WordPress and database query results.
+* **Static page cache.** Serve saved HTML for eligible visits so WordPress can skip rebuilding the page. Choose how long entries last and set URL, query string and cookie rules for content that needs to stay dynamic. When content changes, automatic purging clears affected cached pages. Cache statistics help you see how often visitors receive a cached response and how much disk space it uses.
+* **Browser caching and compression.** Let returning visitors reuse resources such as fonts, stylesheets and images. Configure GZIP or Brotli for supported servers to reduce the amount of data transferred for compatible responses.
+* **Object and query caching.** Use Redis or Memcached to keep WordPress objects available across requests when your server has the required service and PHP extension. Separately, WP_Query and database query caching can reuse selected results that WordPress would otherwise fetch again. The page cache works independently of these options.
 
-WP Optimizer can be used as a complete WordPress performance toolkit or alongside an existing setup when overlapping optimization layers are disabled.
+= Reduce CSS and JavaScript overhead =
 
-= Measure Before and After – Don't Guess =
+* **HTML, CSS and JavaScript minification.** Reduce the size of rendered HTML and eligible local assets. Generated files are cached on disk and reused. You can also combine compatible stylesheets or scripts when that suits your site.
+* **Used CSS.** Generate a smaller stylesheet in the background based on the styles a page uses. WP Optimizer keeps the original stylesheets while the new one is being built or if generation fails.
+* **Defer and delay JavaScript.** On WordPress 6.3 and newer, defer eligible scripts with WordPress dependency checks. You can also choose background scripts that can wait until the browser is idle or a visitor has interacted with the page. The delay rules respect dependencies and protect known scripts used for menus, forms and checkout.
+* **Font loading.** Apply font display swap so visitors can read the page while web fonts load. Optionally defer font stylesheets to reduce work during the initial load.
 
-Optimization is more useful when you can verify what actually changed.
+= Optimize images and improve Core Web Vitals =
 
-**Page Test** compares a baseline request with WP Optimizer bypassed against your current warmed configuration.
+**Compress and resize images locally.** Process Media Library images and their generated thumbnails with Imagick or GD. Choose WebP or AVIF conversion where your server supports the format. Successful conversions replace the selected files. You can optimize new uploads automatically and process an existing library in background batches.
 
-It reports metrics including:
+**Load important images earlier.** WP Optimizer can learn which image is the Largest Contentful Paint (LCP) element on mobile and desktop, then preload the matching image on later visits. This is useful when the main banner or featured image is discovered late. Lazy loading defers offscreen images and iframes, and adding missing image dimensions helps browsers reserve space before images arrive.
 
-* Response time
-* Time to First Byte (TTFB)
-* Peak memory usage
-* Response size
-* Slow database queries
-* Repeated queries
-* Expensive WordPress hooks and callbacks
+If a **Google PageSpeed Insights** report flags a slow LCP, look at page caching, image size and LCP preloading. For layout shifts (CLS), check whether images have dimensions. If the page feels slow to respond to clicks or taps (INP), review which scripts run early. Use Page Test for server response and page size, then check Core Web Vitals in PageSpeed Insights to evaluate the experience in the browser.
 
-This makes it easier to determine whether a configuration is actually improving your site instead of enabling performance options blindly.
+= Clean up your database and media library =
 
-= Find Slow Plugins and Database Queries =
+* **Database cleanup.** Review and remove revisions, auto-drafts, spam, expired transients and orphaned metadata. You can also optimize selected tables and create or restore SQL backups.
+* **Autoload health.** Find large options that WordPress loads automatically and see how much space they take up. Review what each option does before changing its autoload setting. Make a database backup before deleting options or changing data you may need to restore.
+* **Media Cleaner.** Scan the Media Library or a selected uploads directory for potentially unused files. Review or ignore results before deleting anything, especially when themes or plugins refer to images outside the post editor.
+* **Media metadata.** The optional database media optimization moves attachment metadata to a dedicated table on compatible installations. Disabling the feature moves the metadata back to WordPress's standard storage.
 
-The built-in **Performance Monitor** helps identify where WordPress is spending time and resources.
+= Fit WP Optimizer into your existing setup =
 
-It can profile:
+**WooCommerce.** Cart, checkout and account pages are automatically excluded from page caching and incompatible HTML changes. Built-in rules also cover WooCommerce session cookies and relevant cart actions. For sites built with **Elementor, Beaver Builder, Divi, Gutenberg, Bricks, Oxygen or Breakdance**, supported editor and preview requests bypass incompatible transformations.
 
-* Plugin load time
-* Theme load time
-* WordPress core load time
-* SQL execution time
-* Query count
-* Memory usage
-* Slow database queries
-* Cache hits and misses
-* Slow requests
-* Callback execution time
+**Hosting and Cloudflare.** Apache and LiteSpeed Enterprise can use managed `.htaccess` rules. On Nginx, include the generated configuration in your site configuration and reload Nginx. OpenLiteSpeed uses compatible rewrites, with compression and response headers configured in WebAdmin where needed. The optional Cloudflare integration uses your API token and Zone ID to purge the edge cache alongside a local cache clear.
 
-Use configurable sampling and slow-request thresholds to investigate performance problems without permanently profiling every request.
+**WordPress Multisite.** Activate WP Optimizer across the network and configure individual sites for their own themes, content and traffic. Network administrators manage the shared object and database cache drop-ins.
 
-If your WordPress site has a high TTFB or slow backend, Performance Monitor can help identify whether the bottleneck comes from a plugin, theme, database query or WordPress itself.
+= Maintain your site and restore settings when needed =
 
-= Page Cache =
+Use **Cron Manager** to inspect, run and reschedule WordPress tasks or automate recurring media and database maintenance. You can also adjust the admin Heartbeat interval to manage how often the dashboard sends background requests. Optional modules let you reduce WordPress output such as emoji scripts or embeds, log selected site activity, configure SMTP and inspect outgoing mail, manage WordPress updates and look up server information.
 
-WP Optimizer includes a configurable static page cache for WordPress.
+Use the **Settings** module to review and restore saved configurations. If WP Optimizer or a cache component it manages causes a fatal error, its recovery tools can help you restore a previous configuration or reset the plugin's settings. These tools are useful when an optimization behaves differently on a particular theme, host or plugin setup.
 
-Eligible rendered HTML pages can be stored on disk and served using server-specific rules before a normal WordPress request needs to finish loading.
+= Get started with one page =
 
-Cache controls include:
-
-* Cache lifetime rules
-* URL inclusion and exclusion rules
-* Query-string handling
-* User scope
-* Status-code rules
-* Cookie exclusions
-* User-agent exclusions
-* Automatic cache invalidation
-* Content-aware purging
-* Cache hit and miss statistics
-* Disk usage statistics
-
-When WordPress content changes, affected cache entries can be invalidated automatically.
-
-WooCommerce-sensitive pages and sessions are automatically excluded where required.
-
-= Object, WP_Query and Database Caching =
-
-WP Optimizer provides multiple optional caching layers.
-
-**Object Cache**
-
-Install a WordPress `object-cache.php` drop-in and use Redis or Memcached when a compatible PHP extension and service are available.
-
-**WP_Query Cache**
-
-Cache selected WordPress query results with configurable lifetimes and invalidation behavior.
-
-**Database Query Cache**
-
-Cache eligible database responses and invalidate related entries when WordPress content changes.
-
-Each cache layer can be configured independently.
-
-Redis or Memcached is **not required** to use WP Optimizer's page cache, browser cache, minification, compression, image optimization or database tools.
-
-= HTML, CSS and JavaScript Optimization =
-
-WP Optimizer can optimize:
-
-* Rendered HTML
-* Inline CSS
-* Inline JavaScript
-* Local CSS files
-* Local JavaScript files
-
-Generated optimized assets are cached on disk.
-
-Already-minified resources are skipped when possible, relative CSS paths are preserved, and compatibility safeguards prevent known page-builder editing and preview requests from being transformed.
-
-CSS and JavaScript combination is optional.
-
-For best compatibility, enable HTML, CSS and JavaScript optimization separately and test the site after each change.
-
-= Image Optimization and WebP =
-
-Optimize WordPress images locally without requiring an external image optimization service.
-
-WP Optimizer can:
-
-* Compress Media Library images
-* Compress generated WordPress thumbnails
-* Convert supported images to WebP
-* Resize oversized images
-* Preserve EXIF metadata when requested
-* Optimize new uploads automatically
-* Process larger libraries in background batches
-* Add missing image width and height attributes when metadata is available
-* Lazy load images
-* Identify potentially unused media files
-
-Image processing uses **Imagick or GD on your own server**.
-
-= Core Web Vitals Optimization =
-
-WP Optimizer includes multiple optimizations that can improve the technical factors behind **Largest Contentful Paint (LCP), Cumulative Layout Shift (CLS) and Interaction to Next Paint (INP)**.
-
-These include:
-
-* Page caching
-* Browser caching
-* GZIP/Brotli compression
-* HTML/CSS/JavaScript minification
-* Image compression
-* WebP conversion
-* Image and iframe lazy loading
-* Missing image dimension fixes
-* LCP image preloading
-* Font display optimization
-* Font stylesheet optimization
-* Navigation prefetching
-* Reduced unnecessary WordPress output
-
-Actual Core Web Vitals and PageSpeed results depend on your theme, plugins, hosting, content, third-party scripts and configuration.
-
-WP Optimizer does not promise a specific PageSpeed score. Use Page Test, Performance Monitor and external testing tools to verify the result on your own site.
-
-= Database Cleanup and Autoload Health =
-
-A slow WordPress database can increase backend and frontend response times.
-
-WP Optimizer includes tools to inspect and maintain your WordPress database.
-
-Clean or manage:
-
-* Post revisions
-* Auto drafts
-* Trashed posts
-* Spam comments
-* Transients
-* Orphaned metadata
-* Database tables
-* Large `wp_options` entries
-* Autoloaded options
-
-The database module can also:
-
-* Optimize selected tables
-* Create SQL backups
-* Restore SQL backups
-* Inspect option size
-* Inspect autoload status
-* Disable autoload for selected options
-* Delete selected options
-
-**DB Media Optimization** is disabled by default and appears above Sweeper in the database settings. Enabling it moves `_wp_attached_file` and `_wp_attachment_metadata` from the site's postmeta table to its media metadata table, using the configured database prefix.
-
-Existing table structures and indexes are preserved. A separate rollback journal retains metadata IDs and duplicate rows. Disabling the feature moves the data back to postmeta, including changes made while it was enabled. Migration requires InnoDB tables and stops if conflicting copies or incompatible data would prevent a safe transfer.
-
-Enabling or disabling this feature may be slow on large databases. Wait for the migration to finish.
-
-Create a database backup before changing or deleting data you are not familiar with.
-
-= Media Cleaner =
-
-The Media Cleaner can scan the WordPress Media Library or a selected uploads directory for files that do not appear to be referenced by WordPress content.
-
-Detected files can be:
-
-* Reviewed
-* Ignored
-* Deleted
-
-Always review detected files before deleting them. Themes, plugins and custom code can reference media in ways that WordPress cannot automatically discover.
-
-= WooCommerce Compatibility =
-
-WP Optimizer includes automatic safeguards for WooCommerce.
-
-Sensitive WooCommerce requests such as:
-
-* Cart
-* Checkout
-* My Account
-* WooCommerce sessions
-* Cart actions
-* Relevant API requests
-
-are automatically excluded from incompatible caching and runtime HTML optimization.
-
-Content changes can automatically invalidate affected cache entries.
-
-= Page Builder Compatibility =
-
-WP Optimizer detects editing and preview requests from supported page builders, including:
-
-* Elementor
-* Beaver Builder
-* Divi
-* Gutenberg
-* Bricks
-* Oxygen
-* Breakdance
-
-Editing and preview requests bypass incompatible caching and output transformations, while sensitive generated builder assets and markup are protected from minification where required.
-
-= Apache, Nginx, LiteSpeed and OpenLiteSpeed =
-
-WP Optimizer detects and supports multiple common WordPress server environments.
-
-**Apache and LiteSpeed Enterprise**
-
-Managed server rules can be written to the local `.htaccess` file.
-
-**Nginx**
-
-WP Optimizer generates an Nginx configuration file. The generated configuration must be included in the website server block and Nginx must then be reloaded.
-
-**OpenLiteSpeed**
-
-WP Optimizer can generate compatible rewrite rules for direct cache delivery, redirects and rewrite-based security controls.
-
-Enable **Auto Load from .htaccess** for the appropriate virtual host.
-
-Compression, response headers, MIME types and other non-rewrite server settings should be configured through OpenLiteSpeed WebAdmin where required.
-
-= Cloudflare Integration =
-
-WP Optimizer can optionally integrate with Cloudflare using a configured API token and Zone ID.
-
-The integration can:
-
-* Test Cloudflare credentials
-* Purge cached content by host
-* Purge cache tags
-* Purge the complete zone cache
-* Automatically purge the configured Cloudflare cache when the local WP Optimizer page cache is cleared
-
-Cloudflare is optional and is not required for WP Optimizer's local optimization features.
-
-= Safer Performance Testing and Recovery =
-
-Performance settings can interact differently with every combination of theme, plugins, server and hosting configuration.
-
-WP Optimizer therefore includes configuration backup and recovery tools.
-
-Before the main settings are changed, WP Optimizer can create an automatic configuration snapshot.
-
-The latest configuration backups can be reviewed, restored or deleted from the Settings module.
-
-If a fatal error is caused by WP Optimizer or by a WP Optimizer-managed cache drop-in, the recovery system can attempt to:
-
-* Restore a previous working configuration
-* Remove plugin-managed cache drop-ins
-* Remove generated server rules
-* Clear generated cache data
-* Remove minified resources
-* Remove direct-cache files
-* Reset scheduled optimization tasks
-* Reset WP Optimizer to factory settings
-
-Recovery actions do not reset unrelated themes, plugins or server configuration.
-
-= More WordPress Maintenance Tools =
-
-Performance is the main focus, but WP Optimizer also provides optional maintenance and administration modules.
-
-These include:
-
-**Cron & Heartbeat**
-
-* Inspect WordPress cron events
-* Create, edit, run or delete cron events
-* Manage custom schedules
-* Reduce unnecessary frontend cron checks
-* Configure the wp-admin Heartbeat interval
-* Schedule automatic database and media optimization
-
-**WordPress Cleanup**
-
-Optionally disable unnecessary WordPress output or functionality such as:
-
-* Emojis
-* XML-RPC
-* Feeds
-* oEmbed
-* Selected REST access
-* Shortlinks
-* Relational links
-* WordPress sitemap
-* jQuery Migrate
-* Dashicons
-* Global Styles
-* Widgets
-* Comments
-* Selected Block Editor functionality
-
-**Security Hardening**
-
-Optional WordPress and server hardening controls include:
-
-* Directory listing protection
-* HTTP TRACE protection
-* Sensitive configuration-file protection
-* HSTS
-* MIME-sniffing protection
-* Referrer policy
-* Frame protection
-* Reduced WordPress/server version disclosure
-* Basic user-enumeration protection
-* WordPress file-editor disabling
-
-**Activity Log**
-
-Record selected:
-
-* User actions
-* Post actions
-* Term actions
-* Attachment changes
-* Option changes
-* Plugin actions
-
-Optional suspicious-request monitoring can detect patterns commonly associated with XSS, SQL injection, path traversal, command injection and sensitive-file probes.
-
-**SMTP & Mail Logging**
-
-Configure WordPress SMTP transport and optionally record outgoing email for troubleshooting.
-
-**WordPress Update Controls**
-
-Control WordPress core and plugin update checks, automatic updates, update notices and related notification emails.
-
-**System Information**
-
-Inspect WordPress, PHP, database, web server, filesystem and storage information from one dashboard.
-
-= Local-First and Modular =
-
-WP Optimizer does not require a mandatory optimization SaaS or subscription for its core features.
-
-Page caching, minification, image optimization, WebP conversion, database optimization, diagnostics and performance monitoring can run on your own WordPress server.
-
-Optional integrations such as Cloudflare only communicate with external services when you configure and use those integrations.
-
-Optional error-reporting or telemetry functionality can be controlled separately.
-
-Most importantly, **you do not have to enable everything**.
-
-If you already have a preferred cache plugin, CDN or another optimization tool, disable overlapping WP Optimizer modules and use only the features that complement your existing stack.
-
-Do not let two plugins manage the same optimization layer at the same time, especially:
-
-* Page cache
-* Object cache
-* Database/query cache
-* HTML/CSS/JavaScript minification
-* Asset combination
-* Generated server rules
-
-= Recommended Setup =
-
-For an existing or production WordPress site:
-
-1. Open **WP Optimizer → WP Info** and review your server environment.
-2. Create a database backup.
-3. Start with browser caching and supported compression.
-4. Configure image optimization and WebP.
-5. Enable the WP Optimizer schedule if you want automatic image or database maintenance.
-6. Enable page cache.
-7. Clear the cache and test important pages.
-8. Enable HTML minification and test again.
-9. Enable CSS optimization and test again.
-10. Enable JavaScript optimization and test again.
-11. Test forms, search, login, WooCommerce cart/account/checkout and other dynamic pages.
-12. Run **Page Test** to compare the result.
-13. Use **Performance Monitor** if you still have slow requests, plugins or database queries.
-
-Avoid enabling multiple aggressive optimization options simultaneously on an existing production site.
-
-= Free Performance Features – No Premium-Locked Modules =
-
-WP Optimizer is free and the performance modules described on this page are not locked behind a premium upgrade.
-
-That includes:
-
-* Static page cache
-* Browser caching
-* GZIP/Brotli configuration
-* HTML/CSS/JavaScript minification
-* Lazy loading
-* LCP optimization
-* Font optimization
-* Local image compression
-* WebP conversion
-* WP_Query cache
-* Database query cache
-* Redis/Memcached object-cache integration
-* Database cleanup
-* Autoload analysis
-* Cron management
-* Page Test
-* Performance Monitor
-* Cloudflare cache purging
-* Configuration backups and recovery
-
-Use one plugin as a complete optimization toolkit, or enable only the individual modules your site needs.
+Install **WP Optimizer**, open it in the WordPress dashboard and pick a page visitors use often. Start with page caching, browser caching or image optimization according to what that page needs. Enable one change at a time, check the page and any important forms or checkout steps, then run **Page Test** to see how the response changed. If a page is still slow, open **Performance Monitor** to see where WordPress spends its time.
 
 == Screenshots ==
 
@@ -720,11 +319,20 @@ The uninstall routine removes plugin options, scheduled media hooks and plugin d
 
 == Upgrade Notice ==
 
-= 2.9.2 =
+= 2.9.5 =
 
 Recommended update with compatibility improvements, Multisite enhancements, performance refinements and bug fixes.
 
 == Changelog ==
+
+= 2.9.5 =
+
+* Added support for WordPress 7.2.
+* Added support to disable ai if not usefull.
+* Improved caching performances and invalidation.
+* Improved core plugin performances.
+* Fixed schedule bug.
+* Protect other plugins' object and database cache drop-ins.
 
 = 2.9.2 =
 
@@ -819,56 +427,3 @@ Recommended update with compatibility improvements, Multisite enhancements, perf
 * Fixed an ImageProcessor issue when deleting images.
 * Improved the admin UI and UX.
 * Updated translations.
-
-= 2.4.0 =
-
-* Added additional information and guidance to plugin modules.
-* Improved performance.
-* Fixed issues in the Minify modules.
-* Fixed issues in cache modules.
-* Improved the admin UI and UX.
-
-= 2.3.8 =
-
-* Updated translations.
-* Added support for WordPress 6.9.
-* Improved Media Cleaner.
-
-= 2.3.7 =
-
-* Updated translations.
-* Added support for WordPress 6.8.
-* Fixed compatibility issues on older PHP environments.
-
-= 2.3.5 =
-
-* Improved WP Optimizer core performance.
-* Updated translations.
-* Added support for WordPress 6.7.
-
-= 2.3.4 =
-
-* Added configurable SMTP transport and WordPress mail logging.
-* Added the welcome page shown after plugin activation.
-* Improved ImageProcessor.
-* Improved plugin core performance.
-* Improved uninstall cleanup.
-* Updated the admin UI.
-* Updated translations.
-* Fixed compatibility issues.
-
-= 2.2.5 =
-
-* Added WordPress font optimization support.
-* Added `blueprint.json` for WordPress Preview.
-* Improved plugin core performance.
-* Updated translations.
-* Added support for WordPress 6.5.
-
-= 2.2.2 =
-
-* Improved Media Cleaner scanning.
-* Improved plugin core performance.
-* Improved Gutenberg-disable functionality.
-* Improved Activity Log.
-* Added support for WordPress 6.4.

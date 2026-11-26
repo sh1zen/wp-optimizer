@@ -1403,6 +1403,28 @@
                 handleDependent($(this), this.checked);
             })
             .on('click', '.wps-time-stepper-btn, .wps-number-stepper-btn', handleStepperButtonClick)
+            .on('click', '.wps-range-step', function () {
+                const input = this.parentElement.querySelector('input[type="range"]');
+                if (!input || input.matches(':disabled, [readonly]')) return;
+
+                const previous = input.valueAsNumber;
+                const direction = Number(this.dataset.wpsRangeStep);
+                if (input.step === 'any') input.valueAsNumber = previous + direction;
+                else if (direction > 0) input.stepUp();
+                else input.stepDown();
+
+                if (input.valueAsNumber !== previous) {
+                    input.dispatchEvent(new Event('input', {bubbles: true}));
+                    input.dispatchEvent(new Event('change', {bubbles: true}));
+                }
+            })
+            .on('input change', '.wps-range-field > input[type="range"]', function () {
+                const readout = this.parentElement.querySelector('.wps-range-value');
+                if (!readout) return;
+
+                const value = this.value + (readout.dataset.suffix ?? '');
+                if (readout.textContent !== value) readout.textContent = value;
+            })
             .on('blur', '.wps-time-stepper-input', function () {
                 formatTimeInput(this);
             });

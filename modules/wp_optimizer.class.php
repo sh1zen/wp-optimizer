@@ -126,12 +126,15 @@ class Mod_WP_Optimizer extends Module
 
             remove_action('init', 'wp_cron');
 
-            if (time() > $this->option('cron.timenext', 300) + wps('wpopt')->options->get('last_cron_event', 'cron', 'wp_optimizer', 0)) {
+            // Run after WordPress flushes its output buffers.
+            add_action('shutdown', function (): void {
+                if (time() > $this->option('cron.timenext', 300) + wps('wpopt')->options->get('last_cron_event', 'cron', 'wp_optimizer', 0)) {
 
-                spawn_cron();
+                    spawn_cron();
 
-                wps('wpopt')->options->update('last_cron_event', 'cron', time(), 'wp_optimizer');
-            }
+                    wps('wpopt')->options->update('last_cron_event', 'cron', time(), 'wp_optimizer');
+                }
+            });
         }
     }
 

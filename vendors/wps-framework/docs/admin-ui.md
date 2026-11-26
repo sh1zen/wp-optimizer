@@ -2,17 +2,50 @@
 
 `Graphic::render_admin_app()` opts consumers into `wps-admin-ui`. The framework
 loads `assets/css/admin-ui.css` after enqueued plugin styles through
-`admin_print_styles`. Its rules apply only inside the WPS app shell. The base
-stylesheet also supports active non-app admin integrations.
+`admin_print_styles`. The design applies to the WPS app shell and explicitly
+opted-in standalone forms. The base stylesheet supports other admin integrations.
 
-Use shared panels, field groups, buttons and tabs instead of adding another
-plugin-specific visual layer. Keep ordinary surfaces white, borders neutral,
-headings readable and actions consistent with WordPress. Reserve color for
-selected navigation, focus and meaningful state. Existing dashboard compatibility
-selectors live in the shared stylesheet.
+`assets/css/admin-ui.css` supplies the default palette, 8 px radius, 16 px grid
+gap and 20 px panel padding. Use its shared panels, field groups, buttons and
+tabs. The shell accepts optional `page_meta` text beside the page title.
+
+A plugin can set `--wps-admin-theme-*` properties on its admin body class to
+choose the workspace colors. `accent` and `accent-rgb` describe the same brand
+color. `deep` supplies readable foregrounds and `action` can supply a darker
+primary button color. `canvas`, `surface`, `line`, `ink`, `muted`, `soft`,
+`selected` and `control-border` supply the panel and control colors.
+
+Use `wps-app-dashboard` with `wps-app-dashboard-main` for a dashboard with
+an overview, metrics and tile links. An optional `wps-app-dashboard-sidebar`
+holds contextual resources in `wps-app-surface` panels. It sits beside the
+dashboard when the workspace is wide and follows the main content on narrower
+screens. The plugin renderer supplies the dashboard data and links.
+
+For module navigation, declare `nav_icons` with `settings` and `tools` entries
+in the module catalog for the sections the module supports. The values are names
+from `assets/icons/wps-icons.svg`. Use distinct symbols when settings and tools
+are separate destinations within the same sidebar.
 
 Option rows use the opaque panel surface, including standalone tool blocks that
 sit directly on the admin canvas. Structural page wrappers stay transparent.
+
+Use `wps-app-form wps-app-surface` for an admin form that is a single panel.
+Put the fields in `wps-options` and pass `wrap_loose_fields => false` to
+`Graphic::generate_fields()`. Use `wps-app-form-actions` for visible actions.
+The form spans the available content width. Field controls share a column, then
+stack below their labels in narrow panels. Compact controls align to the end
+of the column, while text fields and dropdowns fill it. Standalone pages opt
+into vertical scrolling. Collections of field groups render their individual
+sections directly. Each named section keeps its own heading and surface.
+
+Range fields use a native slider between decrement and increment buttons.
+Set `min`, `max` and `step` in `props` to define the allowed values. Use
+`data-wps-range-value-suffix` in the same properties for a readout unit such as
+`%`. Dragging, the keyboard and the step buttons update the same form field.
+
+For native controls with hand-written markup, use `wps-app-form-fields` around
+the rows and `wps-app-form-field` on each label and control pair. This gives the
+controls a shared column and stacks them according to the available width.
 
 Status labels must describe measured state. Do not supply a static `Healthy`
 badge. Explain what a setting changes in its description; the renderer associates
@@ -61,6 +94,22 @@ Playwright available through `NODE_PATH`. It uses installed Chrome by default
 and WP Optimizer styles at desktop and mobile widths. It covers opaque option
 rows and hover states, grouped settings, transparent structural wrappers and
 app scoping without loading WordPress or running media actions.
+
+Run `php mini-test/wps-admin-dashboard.php` from the CMS directory to check the
+admin dashboards and WP Optimizer's Page Test renderer with isolated data. The
+check covers the support sidebar, health score, current navigation and scheduler
+states, plus the shared navigation and metrics in Flexy SEO and Members Control.
+
+Run `node mini-test/wps-admin-button-icons.cjs` to check plugin palettes,
+sidebar icon sizes and scheduler button alignment in headless Chrome with
+WordPress and WPS styles.
+Set `PHP_BINARY` or `WPS_CHROME_BINARY` if the executables are installed at
+different paths.
+
+Run `node mini-test/wps-level-form.cjs` to check field alignment, scrolling,
+grouped sections, dropdowns and slider buttons in the shared admin forms.
+The headless Chrome check uses PHP 8 or newer and the same `PHP_BINARY` and
+`WPS_CHROME_BINARY` settings.
 
 For WP Optimizer Page Test, run `php cms/tools/wpopt-page-test-regression.php` from
 the site root with the site's PHP runtime. Open the generated

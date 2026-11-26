@@ -275,6 +275,65 @@ class Cache
         return $this->set($key, $value, $group, false, $expire);
     }
 
+    public function add_multiple(array $values, $group = 'default', $expire = 0): array
+    {
+        return $this->write_multiple($values, $group, false, (int)$expire);
+    }
+
+    public function set_multiple(array $values, $group = 'default', $expire = 0): array
+    {
+        return $this->write_multiple($values, $group, true, (int)$expire);
+    }
+
+    /** Batch remote writes after applying local existence and persistence rules. */
+    private function write_multiple(array $values, $group, bool $force, int $expire): array
+    {
+        $group = $this->filter_group($group);
+        $expire = max(0, $expire);
+        $persist = ($expire > 0 || $this->persist_zero_expiry) && !isset($this->non_persistent_groups[$group]);
+        $use_driver = $persist && $this->is_persistent();
+        $results = array_fill_keys(array_keys($values), false);
+
+        if (!$force) {
+            foreach ($values as $key => $value) {
+                if ($this->has_volatile($key, $group)) {
+                    unset($values[$key]);
+                }
+            }
+            if ($use_driver && $values) {
+                $missing = new \stdClass();
+                foreach ($this->driver->get_multiple(array_keys($values), $group, $missing) as $key => $value) {
+                    if ($value !== $missing) {
+                        unset($values[$key]);
+                    }
+                }
+            }
+            if ($persist) {
+                foreach ($values as $key => $value) {
+                    $found = false;
+                    $remaining = 0;
+                    $this->get_from_storage($key, $group, $found, $remaining);
+                    if ($found) {
+                        unset($values[$key]);
+                    }
+                }
+            }
+        }
+
+        $persistent_values = $persist ? array_filter($values, static fn($value): bool => !$value instanceof \Closure) : array();
+        $remote = $use_driver && $persistent_values ? $this->driver->set_multiple($persistent_values, $group, $force, $expire) : array();
+        foreach ($values as $key => $value) {
+            if (array_key_exists($key, $remote) && $remote[$key] === null) {
+                continue;
+            }
+            $results[$key] = $this->set_volatile($key, $value, $group, true, $expire);
+            if (array_key_exists($key, $persistent_values)) {
+                $this->finish_persistence($key, $value, $group, $expire, $remote[$key] ?? false);
+            }
+        }
+        return $results;
+    }
+
     /**
      * Serve add checks from memory first; persist through the remote driver or disk fallback.
      */
@@ -321,6 +380,12 @@ class Cache
                 : $this->driver->set($key, $value, $group, true, $expire);
         }
 
+        $this->finish_persistence($key, $value, $group, $expire, $remote_stored);
+    }
+
+    /** Keep disk fallback behavior identical for single and bulk writes. */
+    private function finish_persistence($key, $value, string $group, int $expire, bool $remote_stored): void
+    {
         if ($remote_stored) {
             $this->delete_storage($key, $group);
         }
@@ -392,6 +457,26 @@ class Cache
             $persistent_deleted = $this->driver->delete($key, $group);
         }
 
+        return $this->finish_delete($key, $group, $persistent_deleted);
+    }
+
+    public function delete_multiple(array $keys, $group = 'default'): array
+    {
+        $group = $this->filter_group($group);
+        $distinct = array_values(array_unique($keys, SORT_STRING));
+        $remote = $distinct && $this->is_persistent() && !isset($this->non_persistent_groups[$group])
+            ? $this->driver->delete_multiple($distinct, $group)
+            : array();
+        $results = array();
+        foreach ($keys as $key) {
+            $results[$key] = $this->finish_delete($key, $group, $remote[$key] ?? false);
+            unset($remote[$key]);
+        }
+        return $results;
+    }
+
+    private function finish_delete($key, string $group, bool $persistent_deleted): bool
+    {
         $storage_deleted = $this->delete_storage($key, $group);
 
         if (!$this->has_volatile($key, $group)) {

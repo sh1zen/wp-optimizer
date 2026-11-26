@@ -7,11 +7,12 @@
 
 namespace WPOptimizer\modules\supporters;
 
-use WPS\core\Disk;
+require_once __DIR__ . '/cache_dropin.class.php';
+require_once __DIR__ . '/dbcache_storage.class.php';
 
 class DBCache extends Cache_Dispatcher
 {
-    public static function activate($options = [])
+    public static function activate($options = []): bool
     {
         if (is_bool($options)) {
             $options = array('disable_admin_cache' => $options);
@@ -21,24 +22,34 @@ class DBCache extends Cache_Dispatcher
         $disable_admin_cache = !empty($options['disable_admin_cache']);
         $config = var_export($options, true);
 
-        Disk::write(
-            WP_CONTENT_DIR . DIRECTORY_SEPARATOR . "db.php",
-            "<?php" . PHP_EOL . PHP_EOL .
-            "defined('WPOPT_ADMIN_CACHE_DISABLED') || define('WPOPT_ADMIN_CACHE_DISABLED', " . ($disable_admin_cache ? 'true' : 'false') . ");" . PHP_EOL .
-            "defined('WPOPT_DB_CACHE_CONFIG') || define('WPOPT_DB_CACHE_CONFIG', " . $config . ");" . PHP_EOL .
-            "include_once('" . WPOPT_SUPPORTERS . "cache/db.php');",
-            0
+        return CacheDropIn::install(
+            CacheDropIn::DATABASE,
+            "defined('WPOPT_ADMIN_CACHE_DISABLED') || define('WPOPT_ADMIN_CACHE_DISABLED', " . ($disable_admin_cache ? 'true' : 'false') . ");\n" .
+            "defined('WPOPT_DB_CACHE_CONFIG') || define('WPOPT_DB_CACHE_CONFIG', " . $config . ");"
         );
     }
 
     protected static function get_cache_group(): string
     {
-        return "cache/db";
+        return DBCacheStorage::GROUP;
+    }
+
+    public static function invalidate(int $blog_id = 0): void
+    {
+        DBCacheStorage::invalidate(array(), $blog_id);
+    }
+
+    public static function flush($lifetime = false, $blog_id = 0): void
+    {
+        if (!$lifetime) {
+            self::invalidate((int)$blog_id);
+        }
+        parent::flush($lifetime, $blog_id);
     }
 
     public static function deactivate(): void
     {
-        Disk::delete(WP_CONTENT_DIR . DIRECTORY_SEPARATOR . "db.php");
+        CacheDropIn::remove(CacheDropIn::DATABASE);
         self::flush();
     }
 }

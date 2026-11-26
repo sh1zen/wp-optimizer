@@ -16,13 +16,16 @@ const IPC_TIME_LIMIT = 5;
 const IPC_NOT_WRITABLE = 6;
 
 require_once WPOPT_SUPPORTERS . '/media/GD.class.php';
+require_once __DIR__ . '/MediaDirectoryWalk.class.php';
 
-use FilesystemIterator;
 use WPS\core\Settings;
 use WPS\core\UtilEnv;
 
 class ImagesProcessor
 {
+    private const ORPHAN_SCAN_LIMIT = 128;
+    private const ORPHAN_LOOKUP_SIZE = 32;
+
     private array $settings;
 
     private array $metadata = [];
@@ -59,93 +62,153 @@ class ImagesProcessor
 
     public static function remove($media_id, bool $unlink): void
     {
-        $media = wps('wpopt')->options->get_by_id($media_id);
+        $options = wps('wpopt')->options;
+        $media = $options->get_by_id($media_id);
 
-        if ($unlink and $media) {
-            self::unlink_file_safely($media['obj_id']);
+        if (!$media || $media['context'] !== 'media' || $media['item'] !== 'orphaned_media') {
+            return;
         }
 
-        wps('wpopt')->options->remove_by_id($media_id);
+        if ($unlink && self::is_media_clean_candidate($media['obj_id'])) {
+            $uploads = UtilEnv::wp_upload_dir('basedir');
+            $root = $uploads ? realpath($uploads) : false;
+            $path = realpath($media['obj_id']);
+            if ($root && $path && !is_link($media['obj_id'])) {
+                $root = UtilEnv::normalize_path($root, true);
+                $path = UtilEnv::normalize_path($path);
+                if (strpos($path, $root) === 0 && self::is_media_clean_candidate($path) && is_file($path)) {
+                    $attached = self::is_attached_file($uploads, substr($path, strlen($root)));
+                    if ($attached === null || ($attached === false && !self::unlink_file_safely($path))) {
+                        return;
+                    }
+                }
+            }
+        }
+
+        $options->remove_by_id($media_id);
     }
 
+    /** Screen writable uploads in batches and checkpoint the first unfinished entry. */
     public function find_orphaned_media()
     {
-        $uploadDir = realpath(UtilEnv::wp_upload_dir('basedir') . '/');
-
-        if (!$uploadDir) {
+        $uploads = UtilEnv::wp_upload_dir('basedir');
+        $root = $uploads ? realpath($uploads) : false;
+        if (!$root || !is_dir($root) || !is_readable($root)) {
             return IPC_FAIL;
         }
 
-        $restore_path = wps('wpopt')->options->get('path', 'orphaned_media_progress', 'media');
-        // todo check if file still exist
-        $restore_file = wps('wpopt')->options->get('file', 'orphaned_media_progress', 'media');
+        $root = UtilEnv::normalize_path($root, true);
+        $options = wps('wpopt')->options;
+        $checkpoint = $options->get('next', 'orphaned_media_progress', 'media', '');
+        if ((!$checkpoint || (is_array($checkpoint) && $checkpoint['root'] !== $root))
+            && !MediaDirectoryWalk::clear(MediaDirectoryWalk::ORPHAN_JOB)) {
+            return IPC_FAIL;
+        }
+        if (is_array($checkpoint) && $checkpoint['root'] !== $root) {
+            $checkpoint = '';
+        }
 
-        $root = trailingslashit($restore_path ?: $uploadDir);
-
-        $iterator = new \RecursiveIteratorIterator(
-            new \RecursiveDirectoryIterator($root, FilesystemIterator::SKIP_DOTS),
-            \RecursiveIteratorIterator::SELF_FIRST,
-            \RecursiveIteratorIterator::CATCH_GET_CHILD
-        );
-
-        $return = IPC_SUCCESS;
-
-        $iter = 0;
-
-        foreach ($iterator as $fileInfo) {
-
-            if (UtilEnv::safe_time_limit(3, 60) === false or $this->do_pause("orphan-media-scanner")) {
-
-                //saving progress
-                wps('wpopt')->options->update(
-                    'path',
-                    'orphaned_media_progress',
-                    $fileInfo->getPath(),
-                    'media'
-                );
-
-                wps('wpopt')->options->update(
-                    'file',
-                    'orphaned_media_progress',
-                    $fileInfo->getBasename(),
-                    'media'
-                );
-
-                $return = IPC_TIME_LIMIT;
-                break;
+        $remaining = self::ORPHAN_SCAN_LIMIT;
+        $visited = 0;
+        $paths = [];
+        $uploads_prefix = UtilEnv::normalize_path($uploads, true);
+        $walk = new MediaDirectoryWalk($root, MediaDirectoryWalk::ORPHAN_JOB);
+        foreach ($walk->entries($checkpoint) as $relative => [$file, $position]) {
+            $paused = ($visited++ % self::ORPHAN_LOOKUP_SIZE === 0) && $this->do_pause('orphan-media-scanner');
+            if ($paused || !$remaining || UtilEnv::safe_time_limit(3, 60) === false) {
+                if (!$options->upsert('next', 'orphaned_media_progress', $paths ? $batch_start : $position, 'media')) {
+                    return IPC_FAIL;
+                }
+                return $paused ? IPC_SKIP : IPC_TIME_LIMIT;
             }
 
-            if ($restore_file and ($fileInfo->getBasename() !== $restore_file)) {
+            if ($file->isLink() || !self::is_media_clean_candidate($relative) || !$file->isFile() || !$file->isWritable()) {
                 continue;
             }
 
-            $restore_file = false;
-
-            if ($fileInfo->isFile() and $fileInfo->isWritable() and $this->allow_media_clean($fileInfo->getExtension())) {
-
-                if ($iter++ > 10) {
-                    die();
+            if (!$paths) {
+                $batch_start = $position;
+            }
+            $paths[$relative] = $uploads_prefix . $relative;
+            $remaining--;
+            if (count($paths) === self::ORPHAN_LOOKUP_SIZE) {
+                if (!self::record_orphans($root, $paths, $batch_start)) {
+                    return IPC_FAIL;
                 }
-
-                $res = wps_attachment_path_to_postid($fileInfo->getRealPath());
-
-                if (!$res) {
-                    wps('wpopt')->options->add(
-                        $fileInfo->getPathname(),
-                        'orphaned_media',
-                        [
-                            'size' => $fileInfo->getSize(),
-                            'time' => $fileInfo->getCTime(),
-                        ],
-                        'media'
-                    );
-                }
-
-                usleep(1000);
+                $paths = [];
             }
         }
 
-        return $return;
+        if (($paths && !self::record_orphans($root, $paths, $batch_start))
+            || !MediaDirectoryWalk::clear(MediaDirectoryWalk::ORPHAN_JOB)) {
+            return IPC_FAIL;
+        }
+        $options->remove_all('media', 'orphaned_media_progress');
+        return IPC_SUCCESS;
+    }
+
+    /** Persist the batch start before querying, then record only provably unreferenced files. */
+    private static function record_orphans(string $root, array $paths, array $position): bool
+    {
+        $options = wps('wpopt')->options;
+        if (!$options->upsert('next', 'orphaned_media_progress', $position, 'media')) {
+            return false;
+        }
+
+        $metadata = MediaMetadata::bootstrap();
+        $direct = $metadata->directly_attached_paths($paths);
+        if ($direct === null) {
+            return false;
+        }
+        $paths = array_diff_key($paths, $direct);
+        $candidates = $metadata->attachment_reference_candidates_for_paths($paths);
+        if ($candidates === null) {
+            return false;
+        }
+
+        $attachment_files = [];
+        foreach ($paths as $relative => $path) {
+            $key = self::file_reference_key($path);
+            foreach ($candidates[$relative] as $id) {
+                if (!array_key_exists($id, $attachment_files)) {
+                    $attachment_files[$id] = self::attachment_references((int)$id);
+                }
+                $references = $attachment_files[$id];
+                if ($references === null || isset($references[$key])) {
+                    continue 2;
+                }
+            }
+
+            $file = new \SplFileInfo($root . $relative);
+            if (!$file->isLink() && $file->isFile() && $file->isWritable()
+                && !$options->upsert($file->getPathname(), 'orphaned_media', [
+                    'size' => $file->getSize(), 'time' => $file->getCTime(),
+                ], 'media')) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static function is_attached_file(string $uploads, string $relative): ?bool
+    {
+        $path = UtilEnv::normalize_path($uploads, true) . $relative;
+        if (wps_attachment_path_to_postid($path)) {
+            return true;
+        }
+
+        $candidates = MediaMetadata::bootstrap()->attachment_reference_candidates($relative, $path);
+        if ($candidates === null) {
+            return null;
+        }
+        $key = self::file_reference_key($path);
+        foreach ($candidates as $id) {
+            $references = self::attachment_references((int)$id);
+            if ($references === null || isset($references[$key])) {
+                return true;
+            }
+        }
+        return false;
     }
 
     public function do_pause($context): bool
@@ -153,217 +216,352 @@ class ImagesProcessor
         return wps('wpopt')->options->get("status", $context, "media", '', false) === 'paused';
     }
 
+    /** Advance the batch cursor only after an attachment finishes processing. */
     public function scan_media()
     {
         global $wpdb;
 
-        $scannedID = wps('wpopt')->options->get('last_scanned_postID', 'scan_media', 'media', 0);
-
-        $return = IPC_SUCCESS;
+        $options = wps('wpopt')->options;
+        $scannedID = (int)$options->get('last_scanned_postID', 'scan_media', 'media', 0);
 
         while (UtilEnv::safe_time_limit(5, 60) !== false) {
-
             $post_ids = $wpdb->get_col("SELECT ID FROM $wpdb->posts WHERE post_type = 'attachment' AND ID > $scannedID AND post_mime_type LIKE '%image%' ORDER BY ID ASC LIMIT 30");
 
             if (empty($post_ids)) {
-                break;
+                return $wpdb->last_error ? IPC_FAIL : IPC_SUCCESS;
             }
 
             $optimized = [];
-
+            $status = IPC_SUCCESS;
             foreach ($post_ids as $post_id) {
-
-                if ($this->do_pause("optimization")) {
-                    break 2;
-                }
-
-                $scannedID = $post_id;
-
-                if ($this->scan_post($post_id) === IPC_TIME_LIMIT) {
-                    $return = IPC_TIME_LIMIT;
+                if ($this->do_pause('optimization')) {
+                    $status = IPC_SKIP;
                     break;
                 }
 
-                $optimized[] = $post_id;
+                $result = $this->scan_post($post_id);
+                if ($result === IPC_TIME_LIMIT || $result === IPC_FAIL) {
+                    $status = $result;
+                    break;
+                }
 
+                $scannedID = (int)$post_id;
+                $optimized[] = $post_id;
                 do_action('wpopt_media_optimized', $post_id);
             }
 
-            // directly wipe related core cached items
-            wps()->options->remove_by_container($optimized);
-
-            wps('wpopt')->options->update('last_scanned_postID', 'scan_media', $scannedID, 'media');
+            if ($optimized) {
+                wps()->options->remove_by_container($optimized);
+                if (!$options->upsert('last_scanned_postID', 'scan_media', $scannedID, 'media')) {
+                    return IPC_FAIL;
+                }
+            }
+            if ($status !== IPC_SUCCESS) {
+                return $status;
+            }
         }
 
-        wps('wpopt')->options->update('last_scanned_postID', 'scan_media', $scannedID, 'media');
-
-        return $return;
+        return IPC_TIME_LIMIT;
     }
 
+    /** Optimize an attachment and publish completed changes before releasing their sources. */
     public function scan_post($attachment_id)
     {
-        global $wpdb;
-
         if (UtilEnv::safe_time_limit(6, 60) === false) {
             return IPC_TIME_LIMIT;
         }
 
-        $metadata = wp_get_attachment_metadata($attachment_id, true);
-
-        if (!$metadata) {
+        $original = wp_get_attachment_metadata($attachment_id, true);
+        if (!$original) {
             return IPC_MEDIA_NOT_FOUND;
         }
 
-        // fix to handle corrupted metadata
-        $file = (isset($metadata['file']) and !empty($metadata['file'])) ? $metadata['file'] : wps_get_post_meta('_wp_attached_file', '', $attachment_id);
-
-        if (empty($file)) {
+        $attached = get_post_meta($attachment_id, '_wp_attached_file', true);
+        $file = $original['file'] ?? '';
+        $file = $file ?: $attached;
+        if (!$file) {
             return IPC_MEDIA_NOT_FOUND;
         }
 
-        if (!isset($metadata['sizes']) or !is_array($metadata['sizes'])) {
+        $metadata = $original;
+        if (!isset($metadata['sizes']) || !is_array($metadata['sizes'])) {
             $metadata['sizes'] = [];
         }
 
-        $sub_path = UtilEnv::normalize_path(pathinfo($file, PATHINFO_DIRNAME), true);
-
-        $image_path_container = UtilEnv::normalize_path(UtilEnv::wp_upload_dir('basedir') . '/' . $sub_path, true);
-
-        $optimized_main_image = $this->optimize_image($image_path_container . basename($file), true);
-
-        if ($optimized_main_image === IPC_SUCCESS) {
-
-            $wpdb->update($wpdb->posts,
-                [
-                    'post_mime_type' => $this->get_metadata('mime-type'),
-                    'guid'           => UtilEnv::path_to_url($this->get_metadata('file'), true),
-                ],
-                ['ID' => $attachment_id]
-            );
-
-            $metadata['file'] = $sub_path . basename($this->get_metadata('file'));
-            $metadata['width'] = $this->get_metadata('width');
-            $metadata['height'] = $this->get_metadata('height');
-            $metadata['filesize'] = $this->get_metadata('filesize');
-
-            update_post_meta($attachment_id, "_wp_attached_file", $metadata['file']);
-        }
-        elseif ($optimized_main_image === IPC_MEDIA_NOT_FOUND) {
-            return IPC_MEDIA_NOT_FOUND;
+        $sub_path = dirname($file);
+        $sub_path = $sub_path === '.' ? '' : UtilEnv::normalize_path($sub_path, true);
+        $container = UtilEnv::normalize_path(UtilEnv::wp_upload_dir('basedir'), true) . $sub_path;
+        $processed = [];
+        $removed_sizes = [];
+        $main = $this->process_attachment_image($container . basename($file), $processed);
+        if ($main === IPC_MEDIA_NOT_FOUND || $main === IPC_TIME_LIMIT) {
+            return $main;
         }
 
+        if (is_array($main)) {
+            $metadata['file'] = $sub_path . basename($main['file']);
+            $metadata['width'] = $main['width'];
+            $metadata['height'] = $main['height'];
+            $metadata['filesize'] = $main['filesize'];
+        }
+
+        $status = IPC_SUCCESS;
         if (isset($metadata['original_image'])) {
-            $optimized_original_image = $this->optimize_image($image_path_container . $metadata['original_image'], true);
-
-            if ($optimized_original_image === IPC_SUCCESS) {
-                $metadata['original_image'] = basename($this->get_metadata('file'));
+            $image = $this->process_attachment_image($container . $metadata['original_image'], $processed);
+            if (is_array($image)) {
+                $metadata['original_image'] = basename($image['file']);
             }
-            elseif ($optimized_original_image === IPC_MEDIA_NOT_FOUND) {
+            elseif ($image === IPC_MEDIA_NOT_FOUND) {
                 unset($metadata['original_image']);
             }
-        }
-
-        $allow_unlink_oversize_images = Settings::check($this->settings, 'resize_larger_images');
-
-        if ($allow_unlink_oversize_images) {
-
-            $allowed_width = Settings::get_option($this->settings, 'resize_width_px', 2560);
-            $allowed_height = Settings::get_option($this->settings, 'resize_height_px', 1440);
-
-            if (!is_numeric($allowed_width) or !is_numeric($allowed_height)) {
-                $allow_unlink_oversize_images = false;
+            elseif ($image === IPC_TIME_LIMIT) {
+                $status = IPC_TIME_LIMIT;
             }
         }
 
-        if (!empty($metadata['sizes'])) {
+        $max_width = Settings::get_option($this->settings, 'resize_width_px', 2560);
+        $max_height = Settings::get_option($this->settings, 'resize_height_px', 1440);
+        $remove_oversized = Settings::check($this->settings, 'resize_larger_images') &&
+            is_numeric($max_width) && is_numeric($max_height);
+
+        if ($status === IPC_SUCCESS) {
             foreach ($metadata['sizes'] as $size => $image) {
-
-                if ($allow_unlink_oversize_images and str_contains($size, 'x')) {
-
-                    list($width, $height) = explode('x', $size, 2);
-
-                    if (is_numeric($width) and is_numeric($height)) {
-                        if ($width > $allowed_width or $height > $allowed_height) {
-                            self::unlink_file_safely($image_path_container . $image['file']);
-                            unset($metadata['sizes'][$size]);
-                            continue;
-                        }
+                $path = $container . $image['file'];
+                if ($remove_oversized && strpos((string)$size, 'x') !== false) {
+                    [$width, $height] = explode('x', $size, 2);
+                    if (is_numeric($width) && is_numeric($height) && ($width > $max_width || $height > $max_height)) {
+                        $removed_sizes[] = $path;
+                        unset($metadata['sizes'][$size]);
+                        continue;
                     }
                 }
 
-                $optimized_size = $this->optimize_image($image_path_container . $image['file'], true);
-
-                if ($optimized_size === IPC_SUCCESS) {
-
-                    $new_metadata = $this->get_metadata('', []);
-                    $new_metadata['file'] = basename($new_metadata['file']);
-
-                    $metadata['sizes'][$size] = array_merge($image, $new_metadata);
+                $result = $this->process_attachment_image($path, $processed);
+                if (is_array($result)) {
+                    $result['file'] = basename($result['file']);
+                    unset($result['wpopt']);
+                    $metadata['sizes'][$size] = array_merge($image, $result);
                 }
-                elseif ($optimized_size === IPC_MEDIA_NOT_FOUND) {
+                elseif ($result === IPC_MEDIA_NOT_FOUND) {
                     unset($metadata['sizes'][$size]);
+                }
+                elseif ($result === IPC_TIME_LIMIT) {
+                    $status = IPC_TIME_LIMIT;
+                    break;
                 }
             }
         }
 
-        wp_update_attachment_metadata($attachment_id, $metadata);
+        if (!$this->save_attachment($attachment_id, $original, $metadata, $attached, is_array($main) ? $main : null)) {
+            // An unsuccessful write can leave a reference to either version.
+            // Keep the sources and discard outputs only when the stored state is readable.
+            $references = self::attachment_references($attachment_id);
+            $post = get_post($attachment_id);
+            foreach ($processed as $source => $image) {
+                if ($references !== null && $post && $source !== $image['file'] &&
+                    !isset($references[self::file_reference_key($image['file'])]) &&
+                    $post->guid !== UtilEnv::path_to_url($image['file'], true)) {
+                    self::unlink_file_safely($image['file']);
+                }
+            }
+            return IPC_FAIL;
+        }
 
-        return IPC_SUCCESS;
+        if ($processed || $removed_sizes) {
+            $references = self::attachment_references($attachment_id);
+            if ($references === null) {
+                return IPC_FAIL;
+            }
+
+            foreach ($processed as $source => $image) {
+                if (!isset($references[self::file_reference_key($image['file'])])) {
+                    continue;
+                }
+                $this->publish_optimization($image);
+                if ($source !== $image['file'] && !isset($references[self::file_reference_key($source)])) {
+                    self::unlink_file_safely($source);
+                }
+            }
+            foreach ($removed_sizes as $path) {
+                if (!isset($references[self::file_reference_key($path)])) {
+                    self::unlink_file_safely($path);
+                }
+            }
+        }
+
+        return $status;
+    }
+
+    /** Reuse the result when several attachment entries share one file. */
+    private function process_attachment_image(string $path, array &$processed)
+    {
+        $path = UtilEnv::normalize_path($path);
+        if (isset($processed[$path])) {
+            return $processed[$path];
+        }
+
+        $result = $this->process_image($path);
+        if (is_array($result)) {
+            $processed[$path] = $result;
+        }
+        return $result;
+    }
+
+    /** Persist through WordPress's metadata routing and restore previous values on failure. */
+    private function save_attachment(int $id, array $original, array $metadata, string $attached, ?array $main): bool
+    {
+        global $wpdb;
+
+        if ($main !== null) {
+            $post = get_post($id);
+            if (!$post || $wpdb->update($wpdb->posts, [
+                'post_mime_type' => $main['mime-type'],
+                'guid' => UtilEnv::path_to_url($main['file'], true),
+            ], ['ID' => $id]) === false) {
+                return false;
+            }
+        }
+
+        $saved = wp_update_attachment_metadata($id, wp_slash($metadata)) !== false ||
+            wp_get_attachment_metadata($id, true) === $metadata;
+        if ($saved && ($main === null || $attached === $metadata['file'] ||
+            update_post_meta($id, '_wp_attached_file', wp_slash($metadata['file'])) !== false ||
+            get_post_meta($id, '_wp_attached_file', true) === $metadata['file'])) {
+            if ($main !== null) {
+                clean_post_cache($post);
+            }
+            return true;
+        }
+
+        if ($saved && $metadata !== $original) {
+            update_post_meta($id, '_wp_attachment_metadata', wp_slash($original));
+        }
+        if ($main !== null) {
+            $wpdb->update($wpdb->posts, ['post_mime_type' => $post->post_mime_type, 'guid' => $post->guid], ['ID' => $id]);
+            clean_post_cache($post);
+        }
+
+        return false;
+    }
+
+    /** Read the paths that WordPress still uses after publication or rollback. */
+    private static function attachment_references(int $id): ?array
+    {
+        global $wpdb;
+
+        $metadata = wp_get_attachment_metadata($id, true);
+        if ($wpdb->last_error) {
+            return null;
+        }
+        $attached = get_post_meta($id, '_wp_attached_file', true);
+        if ($wpdb->last_error || (!$metadata && !$attached)) {
+            return null;
+        }
+
+        $uploads = UtilEnv::normalize_path(UtilEnv::wp_upload_dir('basedir'), true);
+        $files = [];
+        $directories = [];
+        foreach ([$metadata['file'] ?? '', $attached] as $file) {
+            if (is_string($file) && $file !== '') {
+                $path = path_is_absolute($file) ? $file : $uploads . $file;
+                $path = UtilEnv::normalize_path($path);
+                $files[self::file_reference_key($path)] = true;
+                $directories[dirname($path) . '/'] = true;
+            }
+        }
+
+        $names = [];
+        foreach (['original_image', 'thumb', 'source_image', 'animated_video', 'animated_video_poster'] as $key) {
+            if (isset($metadata[$key])) {
+                $names[] = $metadata[$key];
+            }
+        }
+        $backups = get_post_meta($id, '_wp_attachment_backup_sizes', true);
+        if ($wpdb->last_error) {
+            return null;
+        }
+        foreach ([$metadata['sizes'] ?? [], $backups] as $sizes) {
+            foreach ((array)$sizes as $size) {
+                if (isset($size['file'])) {
+                    $names[] = $size['file'];
+                }
+            }
+        }
+        foreach (array_keys($directories) as $directory) {
+            foreach ($names as $name) {
+                if (is_string($name) && $name !== '') {
+                    $files[self::file_reference_key($directory . $name)] = true;
+                }
+            }
+        }
+        return $files;
+    }
+
+    /** Match equivalent attachment paths on the local filesystem. */
+    private static function file_reference_key(string $path): string
+    {
+        $path = str_replace('/./', '/', UtilEnv::normalize_path($path));
+        return DIRECTORY_SEPARATOR === '\\' ? strtolower($path) : $path;
     }
 
     public function optimize_image($image_path, $remove_converted = false, $save_processed = true)
     {
         $image_path = UtilEnv::normalize_path($image_path);
+        $metadata = $this->process_image($image_path);
+        if (!is_array($metadata)) {
+            return $metadata;
+        }
 
+        if ($remove_converted && $metadata['file'] !== $image_path) {
+            self::unlink_file_safely($image_path);
+        }
+
+        $this->publish_optimization($metadata, $save_processed);
+
+        return IPC_SUCCESS;
+    }
+
+    /** Produce image data while leaving attachment publication to its caller. */
+    private function process_image(string $image_path)
+    {
         if (UtilEnv::safe_time_limit(3, 60) === false) {
             return IPC_TIME_LIMIT;
         }
 
         clearstatcache(true, $image_path);
-
         if (!is_file($image_path)) {
             return IPC_MEDIA_NOT_FOUND;
         }
-
         if (!is_writable($image_path)) {
             return IPC_NOT_WRITABLE;
         }
-
         if (!$this->allow_optimization($image_path)) {
             return IPC_SKIP;
         }
 
         $metadata = false;
-
-        if (extension_loaded('imagick') and Settings::check($this->settings, 'use_imagick')) {
+        if (extension_loaded('imagick') && Settings::check($this->settings, 'use_imagick')) {
             $metadata = $this->optimize_imagick($image_path);
         }
-        elseif (extension_loaded('gd') or extension_loaded('gd2')) {
+        elseif (extension_loaded('gd') || extension_loaded('gd2')) {
             $metadata = $this->optimize_gd($image_path);
         }
-
         if (!$metadata) {
             return IPC_FAIL;
         }
 
-        $optimized_image_path = UtilEnv::normalize_path($metadata['file']);
+        $metadata['file'] = UtilEnv::normalize_path($metadata['file']);
+        return $metadata;
+    }
 
-        if ($remove_converted and $optimized_image_path !== $image_path) {
-            self::unlink_file_safely($image_path);
-        }
-
+    /** Record optimized files that have been published successfully. */
+    private function publish_optimization(array $metadata, bool $save_processed = true): void
+    {
         if ($save_processed) {
             wps('wpopt')->options->add($metadata['file'], 'optimized_images', $metadata['wpopt'], 'media');
         }
-
         unset($metadata['wpopt']);
-
-        /**
-         * make available optimization metadata
-         */
         $this->metadata = $metadata;
-
-        return IPC_SUCCESS;
     }
 
     private function allow_optimization($image_path)
@@ -585,44 +783,55 @@ class ImagesProcessor
         return $this->metadata[$filter] ?? $default;
     }
 
-    public function scan_dir($path = '')
+    /** Resume a folder optimization at the file whose time budget expired. */
+    public function scan_dir($path = '', ?array &$checkpoint = null)
     {
-        $root = realpath(ABSPATH . '/' . $path . '/');
-
+        $root = $path !== '' && path_is_absolute($path) ? realpath($path) : false;
         if (!$root) {
+            $root = realpath(ABSPATH . '/' . $path . '/');
+        }
+        if (!$root || !is_dir($root)) {
+            return IPC_FAIL;
+        }
+        $root = UtilEnv::normalize_path($root, true);
+        if ($checkpoint && $checkpoint['root'] !== $root) {
+            $checkpoint = null;
+        }
+        if (!$checkpoint && !MediaDirectoryWalk::clear(MediaDirectoryWalk::FOLDER_JOB)) {
             return IPC_FAIL;
         }
 
-        // Going through directory recursively
-        $iter = new \RecursiveIteratorIterator(
-            new \RecursiveDirectoryIterator($root, FilesystemIterator::SKIP_DOTS),
-            \RecursiveIteratorIterator::SELF_FIRST,
-            \RecursiveIteratorIterator::CATCH_GET_CHILD // Ignore "Permission denied"
-        );
-
-        foreach ($iter as $file_info) {
-
-            if ($this->do_pause("optimization")) {
+        $walk = new MediaDirectoryWalk($root, MediaDirectoryWalk::FOLDER_JOB, false);
+        foreach ($walk->entries($checkpoint ?? '') as [$file, $position]) {
+            if ($this->do_pause('optimization')) {
                 break;
             }
-
-            if (!$file_info->isFile() or !$file_info->isWritable()) {
+            if (!$file->isFile() || !$file->isWritable()) {
+                if (UtilEnv::safe_time_limit(3, 60) === false) {
+                    $checkpoint = $position;
+                    return IPC_TIME_LIMIT;
+                }
                 continue;
             }
-
-            if ($this->optimize_image($file_info->getPathname(), true) === IPC_TIME_LIMIT) {
+            if ($this->optimize_image($file->getPathname(), true) === IPC_TIME_LIMIT) {
+                $checkpoint = $position;
                 return IPC_TIME_LIMIT;
             }
         }
 
-        return IPC_SUCCESS;
+        // Release any open directory streams before removing the manifest files.
+        unset($walk);
+        $checkpoint = null;
+        return MediaDirectoryWalk::clear(MediaDirectoryWalk::FOLDER_JOB) ? IPC_SUCCESS : IPC_FAIL;
     }
 
-    private function allow_media_clean($getExtension): bool
+    /** Share the image allowlist between scanning, display and deletion. */
+    public static function is_media_clean_candidate(string $path): bool
     {
         return in_array(
-            strtolower($getExtension),
-            ['php', 'htaccess']
+            strtolower(pathinfo($path, PATHINFO_EXTENSION)),
+            ['jpg', 'jpeg', 'jpe', 'pjpeg', 'png', 'gif', 'webp', 'avif', 'bmp', 'tif', 'tiff', 'ico', 'heic', 'heif', 'xbm', 'wbmp'],
+            true
         );
     }
 

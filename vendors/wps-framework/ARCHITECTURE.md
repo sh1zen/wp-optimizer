@@ -1,3 +1,11 @@
+# Admin workspace
+
+`Graphic::render_admin_app()` owns the workspace shell and navigation markup.
+`assets/css/admin-ui.css` owns the layout, dashboard components and single-panel
+forms. Plugins provide the palette values, page content, icons and actions.
+Module catalog entries own their sidebar symbols
+for both initial markup and navigation updates. See [shared admin UI](docs/admin-ui.md).
+
 # String matching
 
 `StringHelper::contains_any()` provides case-insensitive literal substring
@@ -12,7 +20,23 @@ segments. Empty and leading-dot paths select the root. Missing or null nodes
 return the caller's default; collections merge defaults at the selected node.
 The same lookup serves WP Optimizer's shared layer-settings validator.
 
+`Options` owns option-table writes and cache invalidation. Its cursor-based
+group deletion keeps entries newer than the ID acknowledged by the caller.
+WP Optimizer owns the checkpoint for its aggregated media statistics.
+
+# Cron ownership
+
+WordPress owns recurrence and event dispatch. `CronActions` owns WPS scheduling
+and callback registration. `CronForModules` restores a missing recurrence from
+its context's settings, and `CronLock` owns site-scoped filesystem locks for
+recurring jobs and media batches. Media scan state and checkpoints belong to WP
+Optimizer. See [cron events](docs/cron.md) for recovery and execution behavior.
+
 # Cache ownership
+
+The cache loader exposes Cache, Storage and their file helpers for WordPress's
+early object-cache bootstrap. The full framework loader shares these classes and
+initializes WPS services when the plugin or theme loads.
 
 `Cache.class.php` owns request memory, hit/miss counters, object cloning,
 context and multisite group names, persistence exclusions and disk fallback.
@@ -27,6 +51,12 @@ under `WP_CONTENT_DIR/.wps-storage-locks` orders publication, conditional snapsh
 cleanup, memory hydration, deletion, age/group purges and safe group detachment.
 The lock survives group removal and recreation. Ordinary disk reads remain lock-free;
 snapshot-based cleanup and hydration recheck the current bytes under the lock.
+Age purges scan outside the lock and revalidate each bounded batch of candidates
+under it before unlinking.
+The direct page index uses the same Storage namespace as the page snapshots.
+Reference publication verifies the target and takes its filesystem age while
+holding the mutation lock. Reference cleanup rechecks the record and target
+under that lock before removing an orphan.
 The serialized record format and expiry policy are independent of publication.
 See [storage publication](../../../../../extensions/wp-optimizer/PIPELINE.md#storage-publication)
 for ordering, cleanup and failure behavior.
@@ -48,11 +78,11 @@ Storage instance and initializes the driver to clear any previous TTL on a zero
 overwrite. Storage uses the existing `expire = 0` record format for permanent
 entries in this mode. Group exclusions apply to both remote and disk persistence.
 
-The driver contract is `drivers/cache/CacheInterface.class.php`. Redis and
-Memcached implement native bulk reads; the default driver implementation
-preserves single-read semantics. Cache sends only request-memory misses to the
-driver, then resolves remaining misses through Storage. The WordPress object
-cache drop-in consumes this public Cache API.
+The driver contract is `drivers/cache/CacheInterface.class.php`. The WordPress
+object-cache drop-in consumes the WPS Cache bulk API. Cache owns group scope,
+request memory and disk fallback for each key. The drivers receive batches of
+remote reads, writes and deletes. Each conditional write reports whether it
+stored the value, encountered an existing value or failed.
 `Cache::get()` also supplies an optional by-reference hit flag from that same
 lookup, so the drop-in can distinguish stored false/null values from misses
 without querying the backend or loading a disk entry twice.

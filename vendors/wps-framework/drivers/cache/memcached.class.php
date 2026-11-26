@@ -57,6 +57,37 @@ class MemcacheD extends CacheInterface
         return $this->conn->getResultCode() !== \Memcached::RES_NOTFOUND;
     }
 
+    public function set_multiple(array $values, $group, bool $force, int $expire): array
+    {
+        $results = array_fill_keys(array_keys($values), false);
+        if (!$this->conn || !$values) {
+            return $results;
+        }
+        if ($force) {
+            $items = array();
+            foreach ($values as $key => $value) {
+                $items[$this->co_group($key, $group)] = $value;
+            }
+            if ($this->conn->setMulti($items, $expire)) {
+                return array_fill_keys(array_keys($values), true);
+            }
+            // setMulti only reports aggregate failure. Recover per-key outcomes.
+            return parent::set_multiple($values, $group, true, $expire);
+        }
+
+        // The extension has no conditional multi-add. Each remaining miss must
+        // use atomic add to avoid overwriting a concurrent writer's value.
+        foreach ($values as $key => $value) {
+            if ($this->conn->add($this->co_group($key, $group), $value, $expire)) {
+                $results[$key] = true;
+            }
+            elseif (in_array($this->conn->getResultCode(), array(\Memcached::RES_NOTSTORED, \Memcached::RES_DATA_EXISTS), true)) {
+                $results[$key] = null;
+            }
+        }
+        return $results;
+    }
+
     public function get($key, $group, $default = false)
     {
         if (!$this->conn) {
@@ -118,6 +149,19 @@ class MemcacheD extends CacheInterface
         $key = $this->co_group($key, $group);
 
         return $this->conn->delete($key, 0);
+    }
+
+    public function delete_multiple(array $keys, $group): array
+    {
+        $backend_keys = array();
+        foreach ($keys as $key) {
+            $backend_keys[$key] = $this->co_group($key, $group);
+        }
+        $reply = $this->conn && $backend_keys ? $this->conn->deleteMulti(array_values($backend_keys)) : array();
+        foreach ($backend_keys as $key => $backend_key) {
+            $backend_keys[$key] = ($reply[$backend_key] ?? false) === true;
+        }
+        return $backend_keys;
     }
 
     public function replace($key, $data, $group, $expire = 0): bool

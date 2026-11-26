@@ -380,7 +380,24 @@ class Options
         else {
             $sql = $wpdb->prepare("DELETE FROM " . $this->table_name() . " WHERE context = %s AND item = %s", $context, $option);
         }
+        return $this->delete_group_rows($sql);
+    }
 
+    /** Acknowledge rows through a saved cursor while retaining newer writes in the group. */
+    public function remove_through_id(string $context, string $option, int $id): bool
+    {
+        global $wpdb;
+
+        return $this->delete_group_rows($wpdb->prepare(
+            'DELETE FROM ' . $this->table_name() . ' WHERE context = %s AND item = %s AND id <= %d',
+            $context, $option, $id
+        ));
+    }
+
+    /** Invalidate option reads after a successful bulk deletion. */
+    private function delete_group_rows(string $sql): bool
+    {
+        global $wpdb;
         $result = $wpdb->query($sql);
 
         if (!$result) {

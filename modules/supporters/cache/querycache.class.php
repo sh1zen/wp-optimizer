@@ -7,6 +7,9 @@
 
 namespace WPOptimizer\modules\supporters;
 
+use WPS\core\Cache;
+use WPS\core\Storage;
+
 require_once __DIR__ . '/querycache_types.class.php';
 
 class QueryCache extends Cache_Dispatcher
@@ -14,14 +17,90 @@ class QueryCache extends Cache_Dispatcher
     // fix child invoking
     protected static ?Cache_Dispatcher $_Instance;
 
+    private const REVISION_GROUP = 'query-revisions';
+    private const ID_BUCKET_COUNT = 256;
     private array $data = [];
-    private string $query_request_path = '';
     private ?CacheRequestPolicy $request_policy = null;
 
-    /** Query dependency rows share the wp_query index namespace. */
-    protected static function get_index_namespace(): string
+    /** Revisions are durable immediately, including on requests that skipped cache lookup. */
+    private static function revision_storage(): Storage
     {
-        return 'wp_query';
+        static $storage;
+        return $storage ?? ($storage = new Storage('wpopt', true, false, true, true));
+    }
+
+    /** Make older files unreachable. Their normal expiry handles physical deletion. */
+    public static function invalidate_scopes(array $scopes, int $blog_id = 0): void
+    {
+        $storage = self::revision_storage();
+        $revision = wp_generate_uuid4();
+        foreach (array_unique($scopes) as $scope) {
+            if (!$storage->set($revision, $scope, self::REVISION_GROUP, 0, true, $blog_id)) {
+                throw new \RuntimeException('WP Optimizer cannot invalidate WP_Query cache scope: ' . $scope);
+            }
+        }
+    }
+
+    private static function post_id_scope(int $post_id): string
+    {
+        return 'id-' . ($post_id % self::ID_BUCKET_COUNT);
+    }
+
+    private static function post_type_scope(string $post_type): string
+    {
+        return 'type-' . sanitize_key($post_type);
+    }
+
+    public static function invalidate_post(\WP_Post $post): void
+    {
+        self::invalidate_scopes(array('wide', self::post_type_scope($post->post_type), self::post_id_scope((int)$post->ID)));
+    }
+
+    public static function invalidate_post_type(string $post_type): void
+    {
+        self::invalidate_scopes(array(self::post_type_scope($post_type)));
+    }
+
+    /** Resolve scope from the query, including posts that could enter a future result. */
+    private function query_scopes(\WP_Query $query): array
+    {
+        foreach (array(
+            'posts_search', 'posts_search_orderby', 'posts_where', 'posts_join', 'posts_where_paged',
+            'posts_groupby', 'posts_join_paged', 'posts_orderby', 'posts_distinct', 'post_limits',
+            'posts_fields', 'posts_clauses', 'posts_where_request', 'posts_groupby_request',
+            'posts_join_request', 'posts_orderby_request', 'posts_distinct_request', 'posts_fields_request',
+            'post_limits_request', 'posts_clauses_request', 'posts_request', 'get_meta_sql', 'get_tax_sql',
+        ) as $hook) {
+            if (has_filter($hook)) {
+                return array('wide', 'terms', 'users', 'comments');
+            }
+        }
+
+        $types = (array)$query->get('post_type');
+        if ($query->is_comment_feed()) {
+            return array('wide', 'terms', 'comments');
+        }
+        if ($query->is_attachment() || $query->is_posts_page || in_array('attachment', $types, true)
+            || in_array('any', $types, true) || ($query->is_tax() && !$query->get('post_type'))) {
+            return array('wide', 'terms');
+        }
+
+        // Snapshots are captured before WordPress injects sticky posts.
+        $id = $query->get('p') ?: $query->get('page_id');
+        $ids = $id ? array($id) : (array)$query->get('post__in', array());
+        if ($ids && count($ids) <= 8) {
+            $scopes = array_map(static function ($id): string { return self::post_id_scope(absint($id)); }, $ids);
+        }
+        else {
+            $types = array_filter($types) ?: array($query->is_page() ? 'page' : 'post');
+            $scopes = array_map(array(self::class, 'post_type_scope'), $types);
+        }
+        $scopes = array_values(array_unique($scopes));
+        sort($scopes);
+        if (!empty($query->tax_query->queries)) {
+            $scopes[] = 'terms';
+        }
+        return $scopes;
     }
     private function extract_post_ids($posts): ?array
     {
@@ -63,11 +142,8 @@ class QueryCache extends Cache_Dispatcher
             return null;
         }
 
-        if (empty($post_ids)) {
-            return [];
-        }
-
-        _prime_post_caches($post_ids);
+        // WordPress handles the term and metadata flags after posts_pre_query.
+        _prime_post_caches($post_ids, false, false);
 
         $posts = array_map('get_post', $post_ids);
 
@@ -78,6 +154,23 @@ class QueryCache extends Cache_Dispatcher
         }
 
         return $posts;
+    }
+
+    /** Isolate cached post objects from mutation by later result filters. */
+    private function copy_post_snapshot($posts): ?array
+    {
+        if (!is_array($posts)) {
+            return null;
+        }
+
+        $snapshot = array();
+        foreach ($posts as $post) {
+            if (!$post instanceof \WP_Post || $post->ID <= 0) {
+                return null;
+            }
+            $snapshot[] = clone $post;
+        }
+        return $snapshot;
     }
 
     private function cache_delete(string $key): void
@@ -94,8 +187,6 @@ class QueryCache extends Cache_Dispatcher
         if ($this->runtime_cache_is_suspended()) {
             return false;
         }
-
-        $this->query_request_path = CacheRequestPolicy::normalize_request_path();
 
         if ($this->request_policy()->automatic_bypass_reason() !== '' || $this->request_policy()->has_no_cache_cookie() || $this->request_policy()->user_agent_is_excluded()) {
             return false;
@@ -118,18 +209,6 @@ class QueryCache extends Cache_Dispatcher
         }
 
         return $this->request_policy;
-    }
-
-    private function record_query_rule_write(string $cache_key, array $post_ids = array()): void
-    {
-        StaticCacheRules::record_write(
-            '',
-            $cache_key,
-            $this->query_request_path,
-            count($post_ids),
-            static::get_index_namespace(),
-            $this->get_query_dependencies($post_ids)
-        );
     }
 
     private function query_type_is_cacheable(\WP_Query $wp_query): bool
@@ -276,78 +355,42 @@ class QueryCache extends Cache_Dispatcher
         return false;
     }
 
-    /** Collect post metadata once and fetch term IDs once per applicable taxonomy. */
-    private function get_query_dependencies(array $post_ids): array
+    /** Key the filtered request before WordPress can split it into an ID-only query. */
+    private function get_query_cache_key(\WP_Query $wp_query): string
     {
-        $dependencies = array(
-            'post_ids'   => array(),
-            'post_types' => array(),
-            'authors'    => array(),
-            'terms'      => array(),
-            'taxonomies' => array(),
-        );
+        global $wpdb;
 
-        $taxonomy_posts = array();
-        foreach (array_unique(array_map('absint', $post_ids)) as $post_id) {
-            if (!$post_id) {
-                continue;
-            }
-
-            $post = get_post($post_id);
-            if (!$post instanceof \WP_Post) {
-                continue;
-            }
-
-            $dependencies['post_ids'][] = (string)$post_id;
-            $dependencies['post_types'][] = (string)$post->post_type;
-            $dependencies['authors'][] = (string)$post->post_author;
-
-            foreach (get_object_taxonomies($post->post_type) as $taxonomy) {
-                $taxonomy_posts[$taxonomy][] = $post_id;
-            }
+        $auto_purge = $this->options['auto_purge_content'] ?? true;
+        $scopes = array('all');
+        if ($auto_purge) {
+            $scopes = array_merge($scopes, $this->query_scopes($wp_query));
         }
 
-        foreach ($taxonomy_posts as $taxonomy => $object_ids) {
-            $term_ids = wp_get_object_terms($object_ids, $taxonomy, array('fields' => 'ids'));
-            if (is_wp_error($term_ids) || empty($term_ids)) { continue; }
-            $dependencies['taxonomies'][] = (string)$taxonomy;
-            foreach ($term_ids as $term_id) {
-                $dependencies['terms'][] = (string)absint($term_id);
-            }
+        $storage = self::revision_storage();
+        $revisions = array();
+        foreach ($scopes as $scope) {
+            $revisions[$scope] = $storage->get($scope, self::REVISION_GROUP);
         }
 
-        return array_map(static function (array $values): array {
-            return array_values(array_unique(array_filter($values)));
-        }, $dependencies);
-    }
-
-    public static function clear_by_dependencies(array $criteria): int
-    {
-        return StaticCacheRules::clear_by_dependencies($criteria, static::get_cache_group(), static::get_index_namespace());
-    }
-
-    public function action_found_posts($found_posts, \WP_Query $wp_query)
-    {
-        if ($this->runtime_cache_is_suspended()) {
-            return $found_posts;
-        }
-
-        $cache_key = $this->request_scoped_cache_key((string)$wp_query->query_vars_hash);
-
-        if (isset($this->data[$cache_key])) {
-            $this->data[$cache_key]['found_posts'] = $found_posts;
-        }
-
-        return $found_posts;
+        return $this->request_scoped_cache_key(Cache::generate_key(
+            'wp_query:v2',
+            (bool)$auto_purge,
+            (string)$wp_query->query_vars_hash,
+            $wpdb->remove_placeholder_escape($wp_query->request),
+            $revisions
+        ));
     }
 
     public function action_posts_pre_query($posts, \WP_Query $wp_query)
     {
+        $query_id = spl_object_id($wp_query);
+        unset($this->data[$query_id]);
+
         if ($this->runtime_cache_is_suspended()) {
             return $posts;
         }
 
-        if (!$this->is_cacheable) {
+        if (!$this->is_cacheable || $posts !== null || empty($wp_query->request)) {
             return $posts;
         }
 
@@ -355,29 +398,35 @@ class QueryCache extends Cache_Dispatcher
             return $posts;
         }
 
+        // These paths can change the result shape or rewrite SQL after posts_pre_query.
+        if (in_array($wp_query->get('fields'), array('ids', 'id=>parent'), true)
+            || has_filter('posts_request_ids') || has_filter('split_the_query')) {
+            return $posts;
+        }
+
         if (!$this->query_type_is_cacheable($wp_query)) {
             return $posts;
         }
 
-        $cache_key = $this->request_scoped_cache_key((string)$wp_query->query_vars_hash);
+        $cache_key = $this->get_query_cache_key($wp_query);
         $cached_data = $this->cache_get($cache_key);
 
         if (is_array($cached_data) and array_key_exists('posts', $cached_data)) {
 
-            $posts = $this->restore_cached_posts($cached_data['posts']);
+            $posts = !empty($cached_data['snapshot'])
+                ? $this->copy_post_snapshot($cached_data['posts'])
+                : $this->restore_cached_posts($cached_data['posts']);
 
-            if (is_array($posts)) {
+            if (!empty($posts)) {
                 if (function_exists('wpopt_record_cache_metric')) {
                     wpopt_record_cache_metric('query', 'hit');
                 }
 
-                $found_posts = absint($cached_data['found_posts'] ?? 0);
-                $posts_per_page = (int)$wp_query->get('posts_per_page');
-
-                $wp_query->found_posts = $found_posts;
-                $wp_query->max_num_pages = $posts_per_page > 0 ? (int)ceil($found_posts / $posts_per_page) : 0;
+                $wp_query->found_posts = absint($cached_data['found_posts'] ?? 0);
+                $wp_query->max_num_pages = absint($cached_data['max_num_pages'] ?? 0);
             }
             else {
+                $posts = null;
                 $this->cache_delete($cache_key);
             }
         }
@@ -386,7 +435,7 @@ class QueryCache extends Cache_Dispatcher
             if (function_exists('wpopt_record_cache_metric')) {
                 wpopt_record_cache_metric('query', 'miss');
             }
-            $this->data[$cache_key] = [];
+            $this->data[$query_id] = array('key' => $cache_key);
         }
 
         return $posts;
@@ -402,25 +451,23 @@ class QueryCache extends Cache_Dispatcher
             return $posts;
         }
 
-        $cache_key = $this->request_scoped_cache_key((string)$wp_query->query_vars_hash);
-
-        if (isset($this->data[$cache_key])) {
-            $post_ids = $this->extract_post_ids($posts);
-
-            if (is_array($post_ids)) {
-                $this->data[$cache_key]['posts'] = $post_ids;
+        $query_id = spl_object_id($wp_query);
+        if (isset($this->data[$query_id])) {
+            $snapshot = (bool)($this->options['auto_purge_content'] ?? true);
+            $cache_posts = $snapshot ? $this->copy_post_snapshot($posts) : $this->extract_post_ids($posts);
+            if (!empty($cache_posts)) {
+                $this->data[$query_id]['posts'] = $cache_posts;
+                $this->data[$query_id]['snapshot'] = $snapshot;
             }
             else {
-                unset($this->data[$cache_key]);
+                unset($this->data[$query_id]);
             }
         }
 
         return $posts;
     }
 
-    /**
-     * Filter the posts array to contain cached search results.
-     */
+    /** Publish under the revisions captured before SQL was executed. */
     public function commit($posts, \WP_Query $wp_query)
     {
         if ($this->runtime_cache_is_suspended()) {
@@ -431,19 +478,17 @@ class QueryCache extends Cache_Dispatcher
             return $posts;
         }
 
-        $cache_key = $this->request_scoped_cache_key((string)$wp_query->query_vars_hash);
+        $query_id = spl_object_id($wp_query);
+        $data = $this->data[$query_id] ?? array();
+        unset($this->data[$query_id]);
 
-        if (isset($this->data[$cache_key])) {
-
-            $this->cache_set(
-                $cache_key,
-                [
-                    'posts'       => $this->data[$cache_key]['posts'] ?? [],
-                    'found_posts' => absint($this->data[$cache_key]['found_posts'] ?? 0),
-                ]
-            );
-            $this->record_query_rule_write($cache_key, (array)($this->data[$cache_key]['posts'] ?? array()));
-            unset($this->data[$cache_key]);
+        if (!empty($data['posts']) && !empty($posts)) {
+            $this->cache_set($data['key'], array(
+                'posts'         => $data['posts'],
+                'snapshot'      => $data['snapshot'],
+                'found_posts'   => absint($wp_query->found_posts),
+                'max_num_pages' => absint($wp_query->max_num_pages),
+            ));
         }
 
         return $posts;
@@ -456,16 +501,13 @@ class QueryCache extends Cache_Dispatcher
             return;
         }
 
-        //check if this can enable cache for this wp_query
-        add_filter('posts_pre_query', array($this, 'action_posts_pre_query'), 10, 2);
+        // Respect results supplied by earlier posts_pre_query filters.
+        add_filter('posts_pre_query', array($this, 'action_posts_pre_query'), PHP_INT_MAX, 2);
 
-        // to keep queried posts
-        add_filter('posts_results', array($this, 'action_posts_results'), 10, 2);
+        // Capture posts before WordPress applies its final result filters.
+        add_filter('posts_results', array($this, 'action_posts_results'), PHP_INT_MIN, 2);
 
-        // to keep queried found_posts
-        add_filter('found_posts', array($this, 'action_found_posts'), 10, 2);
-
-        // maybe save cached
+        // Publish when the final result is nonempty.
         add_filter('the_posts', array($this, 'commit'), 10, 2);
     }
 }
