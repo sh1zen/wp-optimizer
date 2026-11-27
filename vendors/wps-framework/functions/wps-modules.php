@@ -119,7 +119,7 @@ function wps_run_upgrade($context, $version, $path): void
     wps($context)->settings->reset($settings);
 }
 
-function wps_maybe_upgrade($context, $new_version, $path): void
+function wps_maybe_upgrade($context, $new_version, $path, bool $defer_module_settings = false): void
 {
     $current_version = wps($context)->settings->get('ver', false);
 
@@ -131,9 +131,33 @@ function wps_maybe_upgrade($context, $new_version, $path): void
         wps_core()->is_upgrading(true);
 
         if (wps_loaded($context, 'moduleHandler')) {
-            wps($context)->moduleHandler->upgrade();
+            $normalize_settings = [wps($context)->moduleHandler, 'upgrade'];
+            // Schema upgrades run immediately. Settings fields can use translations at init.
+            if ($defer_module_settings && !did_action('init')) {
+                add_action('init', $normalize_settings, 0, 0);
+            }
+            else {
+                $normalize_settings();
+            }
         }
     }
+}
+
+/**
+ * Register a direct-link admin screen and provide its title before the admin header renders.
+ *
+ * @return string|false The screen hook, or false if the user cannot access it.
+ */
+function wps_add_hidden_admin_page(string $page_title, string $menu_title, string $capability, string $slug, callable $callback)
+{
+    $hook = add_submenu_page('', $page_title, $menu_title, $capability, $slug, $callback);
+    if ($hook !== false) {
+        add_action("load-$hook", static function () use ($page_title): void {
+            global $title;
+            $title = $title ?: $page_title;
+        });
+    }
+    return $hook;
 }
 
 function wps_localize($data = []): bool

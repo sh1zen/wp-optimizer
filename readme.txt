@@ -5,7 +5,7 @@ Donate link: https://www.paypal.com/donate/?hosted_button_id=8G8VR4APG9JRU
 Requires at least: 5.0.0
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 2.9.5
+Stable tag: 2.9.6
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -319,16 +319,16 @@ The uninstall routine removes plugin options, scheduled media hooks and plugin d
 
 == Upgrade Notice ==
 
-= 2.9.5 =
+= 2.9.6 =
 
 Recommended update with compatibility improvements, Multisite enhancements, performance refinements and bug fixes.
 
 == Changelog ==
 
-= 2.9.5 =
+= 2.9.6 =
 
 * Added support for WordPress 7.2.
-* Added support to disable ai if not usefull.
+* Added support to disable AI features if not usefull for you.
 * Improved caching performances and invalidation.
 * Improved core plugin performances.
 * Fixed schedule bug.

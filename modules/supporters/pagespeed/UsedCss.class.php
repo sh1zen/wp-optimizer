@@ -276,3 +276,6 @@ final class UsedCss
         return array('css' => $document->render(), 'removed' => $removed);
     }
 }
+
+// Wire the cleanup event where its hook name and callback are defined.
+add_action(UsedCss::CLEANUP_HOOK, array(UsedCss::class, 'cleanup'));

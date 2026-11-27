@@ -13,6 +13,9 @@ header and WordPress.org slug. The first lookup uses the installed pack in
 just-in-time loader. An unavailable pack leaves source text visible. Translations
 are managed through translate.wordpress.org.
 
+Plugin schema upgrades run during startup. The same request normalizes module
+settings at `init`, when translated field labels can be resolved.
+
 ## Error tracking
 
 The WPS error handler checks PHP's active `error_reporting()` mask before callbacks,

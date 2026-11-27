@@ -596,7 +596,7 @@ class Module
             return false;
         }
 
-        return add_submenu_page(null, 'WPOPT ' . static::$name, static::$name, $capability, "$this->context-$this->slug", array($this, 'render_admin_page'));
+        return wps_add_hidden_admin_page('WPOPT ' . static::$name, static::$name, $capability, "$this->context-$this->slug", array($this, 'render_admin_page'));
     }
 
     public function has_panel(): bool

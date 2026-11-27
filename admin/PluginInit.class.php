@@ -57,7 +57,7 @@ class PluginInit
             }
         }
 
-        wps_maybe_upgrade('wpopt', WPOPT_VERSION, WPOPT_ADMIN . "upgrades/");
+        wps_maybe_upgrade('wpopt', WPOPT_VERSION, WPOPT_ADMIN . "upgrades/", true);
     }
 
     public static function should_do_welcome(): bool

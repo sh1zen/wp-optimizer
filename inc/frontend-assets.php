@@ -14,4 +14,3 @@ require_once WPOPT_SUPPORTERS . 'pagespeed/ScriptTiming.class.php';
 require_once WPOPT_SUPPORTERS . 'pagespeed/UsedCss.class.php';
 \WPOptimizer\modules\supporters\FrontendAssets::boot();
 add_action('wps_used_css_build', array(\WPOptimizer\modules\supporters\UsedCss::class, 'build'), 10, 1);
-add_action(\WPOptimizer\modules\supporters\UsedCss::CLEANUP_HOOK, array(\WPOptimizer\modules\supporters\UsedCss::class, 'cleanup'));

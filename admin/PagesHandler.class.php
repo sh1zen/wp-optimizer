@@ -425,8 +425,8 @@ class PagesHandler
             wps('wpopt')->moduleHandler->get_module_instance($module)->register_panel(null);
         }
 
-        add_submenu_page(null, __('WPOPT Settings', 'wp-optimizer'), __('Settings', 'wp-optimizer'), 'manage_options', 'wpopt-settings', array($this, 'render_core_settings'));
-        add_submenu_page(null, __('WPOPT FAQ', 'wp-optimizer'), __('FAQ', 'wp-optimizer'), 'edit_posts', 'wpopt-faqs', array($this, 'render_faqs'));
+        wps_add_hidden_admin_page(__('WPOPT Settings', 'wp-optimizer'), __('Settings', 'wp-optimizer'), 'manage_options', 'wpopt-settings', array($this, 'render_core_settings'));
+        wps_add_hidden_admin_page(__('WPOPT FAQ', 'wp-optimizer'), __('FAQ', 'wp-optimizer'), 'edit_posts', 'wpopt-faqs', array($this, 'render_faqs'));
 
         add_action('wpopt_enqueue_panel_scripts', [$this, 'enqueue_scripts']);
     }

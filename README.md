@@ -94,6 +94,8 @@ explicitly defined in WordPress configuration.
 
 Translations are managed on [translate.wordpress.org](https://translate.wordpress.org/projects/wp-plugins/wp-optimizer/). WordPress loads installed language packs automatically for the active locale from its global plugins language directory, using the `wp-optimizer` text domain.
 
+When deploying manually, deploy the complete plugin directory and its matching WPS framework together.
+
 ## Documentation and support
 
 - [WordPress.org support forum](https://wordpress.org/support/plugin/wp-optimizer/) for help with installation and configuration.
