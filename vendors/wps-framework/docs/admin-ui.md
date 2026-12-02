@@ -33,10 +33,11 @@ Use `wps-app-form wps-app-surface` for an admin form that is a single panel.
 Put the fields in `wps-options` and pass `wrap_loose_fields => false` to
 `Graphic::generate_fields()`. Use `wps-app-form-actions` for visible actions.
 The form spans the available content width. Field controls share a column, then
-stack below their labels in narrow panels. Compact controls align to the end
-of the column, while text fields and dropdowns fill it. Standalone pages opt
-into vertical scrolling. Collections of field groups render their individual
-sections directly. Each named section keeps its own heading and surface.
+stack below their labels in narrow panels. Compact controls such as numeric
+steppers align to the end of the column. Text fields and dropdowns fill the
+column. Standalone pages opt into vertical scrolling. Collections of field groups
+render their individual sections directly. Each named section keeps its own
+heading and surface.
 
 Range fields use a native slider between decrement and increment buttons.
 Set `min`, `max` and `step` in `props` to define the allowed values. Use
@@ -110,6 +111,10 @@ Run `node mini-test/wps-level-form.cjs` to check field alignment, scrolling,
 grouped sections, dropdowns and slider buttons in the shared admin forms.
 The headless Chrome check uses PHP 8 or newer and the same `PHP_BINARY` and
 `WPS_CHROME_BINARY` settings.
+
+Run `node tests/wps-admin-number-stepper.cjs` to check numeric stepper sizing and
+alignment in WP Optimizer, Flexy SEO and Members Control settings at desktop
+and mobile widths. Use the same `PHP_BINARY` and `WPS_CHROME_BINARY` settings.
 
 For WP Optimizer Page Test, run `php cms/tools/wpopt-page-test-regression.php` from
 the site root with the site's PHP runtime. Open the generated

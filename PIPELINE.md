@@ -166,6 +166,25 @@ and keeps the newest matching record. Manual cleanup reports duplicate groups
 and can reuse its completed result in the AJAX response. Scheduled cleanup
 reports deleted rows.
 
+### Media metadata migration
+
+Saving the Database module's media metadata setting records the requested mode
+and queues a site-specific WordPress Cron event. The worker rereads the pending
+direction under the mode lock before each transaction. It processes up to 128
+attachment IDs per transaction and up to eight batches per invocation, checking
+its five-second time budget between batches. It schedules a continuation before
+processing. Plugin initialization can requeue a missing event.
+
+The source rows that remain identify the next batch. A bounded index walk also
+adopts legacy projection-only data. Each transaction copies current raw values
+and metadata IDs, then removes the corresponding source rows. A failed batch
+rolls back and can be retried. Changing direction updates the same job, so the
+next batch uses the latest setting. WordPress metadata writes and batch moves
+share the mode row lock. Transaction and mixed-storage reads bypass the plugin's
+database query cache. Committed moves advance the relevant query-cache table
+revisions according to the cache configuration and invalidate the affected
+attachments' metadata caches. See the [media metadata guide](docs/media-metadata.md).
+
 ## Recurring optimizations
 
 When enhanced Cron is enabled, WP Optimizer replaces the default WordPress Cron

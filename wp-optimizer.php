@@ -6,12 +6,12 @@
  * Author: sh1zen
  * Author URI: https://sh1zen.github.io/
  * Text Domain: wp-optimizer
- * Version: 2.9.6
+ * Version: 2.9.7
  * Requires at least: 5.0.0
  * Requires PHP: 7.4
  */
 
-const WPOPT_VERSION = '2.9.6';
+const WPOPT_VERSION = '2.9.7';
 const WPOPT_FILE = __FILE__;
 
 // WordPress blocks new activations through the plugin header. This additional

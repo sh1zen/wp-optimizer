@@ -6,6 +6,22 @@ Core optimization features run on your own server without a required external op
 
 [Download WP Optimizer](https://wordpress.org/plugins/wp-optimizer/) · [Support forum](https://wordpress.org/support/plugin/wp-optimizer/) · [Report a bug](https://github.com/sh1zen/wp-optimizer/issues)
 
+![WP Optimizer Dashboard with optimization health, system status and module shortcuts](docs/images/wp-optimizer.webp)
+
+## Illustrated guides
+
+The screenshots show WP Optimizer on a demo WordPress site. Follow the guides to find each control and verify changes on your own site.
+
+| What you want to do | Guide |
+| --- | --- |
+| Find your way around the dashboard and enable a module | [Get started](docs/getting-started.md) |
+| Serve cached pages and choose when to bypass a cache | [Caching and compression](docs/caching.md) |
+| Reduce frontend work and prioritize the main image | [PageSpeed and Minify](docs/optimization.md) |
+| Compress existing images and review unused files | [Media optimization](docs/media.md) |
+| Clean up WordPress data and manage SQL backups | [Database maintenance](docs/database.md) |
+| Measure a change and investigate slow requests | [Performance diagnostics](docs/diagnostics.md) |
+| Inspect scheduled work and restore plugin settings | [Site administration and recovery](docs/administration.md) |
+
 ## WordPress caching and page speed
 
 - **Page cache:** serve cached HTML for eligible pages, with configurable lifetimes, URL exclusions and automatic purging when content changes.
@@ -28,7 +44,7 @@ These features can improve loading speed and Core Web Vitals. Results depend on 
 
 ## Database cleanup and website maintenance
 
-Clean revisions, transients, spam and orphaned metadata; optimize tables; inspect autoloaded options; and create or restore SQL backups. Optional media metadata optimization moves attachment metadata to dedicated storage and restores it when disabled.
+Clean revisions, transients, spam and orphaned metadata; optimize tables; inspect autoloaded options; and create or restore SQL backups. Optional media metadata optimization uses WordPress Cron to move attachment metadata to dedicated storage and return it to postmeta. The Database settings show when a migration is pending. Committed batches survive interruptions, and the Media Library remains editable while the job runs.
 
 SQL restores replace the tables included in the selected backup. If a database
 statement fails, the restore stops and reports an error. Changes already applied
@@ -64,7 +80,7 @@ Create a database backup before database cleanup or media metadata migration. Wh
 
 - WordPress 5.0 or newer and PHP 7.4 or newer.
 - Imagick or GD for local image optimization; available formats depend on your server's image library.
-- A working WordPress Cron setup for background image processing, Used CSS, local CSS/JavaScript minification and Cloudflare purges. Recurring optimization uses a lock in the writable WordPress content directory.
+- A working WordPress Cron setup for media metadata migration, background image processing, Used CSS, local CSS/JavaScript minification and Cloudflare purges. Recurring optimization uses a lock in the writable WordPress content directory.
 - Redis or Memcached and its compatible PHP extension only if you enable that object-cache backend.
 
 Active library optimization and orphan scans resume from saved progress after

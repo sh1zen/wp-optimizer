@@ -834,7 +834,7 @@ class PluginInit
     private function deactivate_site(): void
     {
         try {
-            \WPOptimizer\modules\supporters\MediaMetadata::bootstrap()->set_enabled(false);
+            \WPOptimizer\modules\supporters\MediaMetadata::bootstrap()->restore_before_deactivation();
         }
         catch (\Throwable $error) {
             wp_die(esc_html($error->getMessage()), esc_html__('Media restoration failed', 'wp-optimizer'), ['response' => 500]);

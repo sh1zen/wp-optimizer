@@ -1444,14 +1444,17 @@ class Mod_Database extends Module
 
     protected function setting_fields($filter = ''): array
     {
+        $media = MediaMetadata::bootstrap();
+        $migration_status = $media->migrating() ? '<p class="description">' .
+            esc_html__('Media metadata migration is pending or in progress.', 'wp-optimizer') . '</p>' : '';
         return $this->group_setting_fields(
             $this->group_setting_fields(
                 $this->setting_field(__('DB Media Optimization', 'wp-optimizer'), false, 'separator', ['icon' => 'database']),
                 $this->setting_field(__('Optimize media metadata storage?', 'wp-optimizer'), 'media_optimization.enabled', 'checkbox', [
                     'default_value' => false,
-                    'value' => MediaMetadata::bootstrap()->enabled(),
+                    'value' => $media->enabled(),
                     'risk' => 'warning',
-                    'after' => '<p class="description">' . esc_html__('Warning: enabling or disabling this feature migrates media metadata and may be slow on large databases. Wait for the operation to finish. Disabling moves the data back to postmeta, including changes made while enabled.', 'wp-optimizer') . '</p>',
+                    'after' => '<p class="description">' . esc_html__('Enable or disable this feature to queue a background migration in WordPress Cron. Disabling returns the current media metadata to postmeta.', 'wp-optimizer') . '</p>' . $migration_status,
                 ])
             ),
             $this->group_setting_fields(

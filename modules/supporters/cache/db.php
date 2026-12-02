@@ -50,6 +50,7 @@ class WPOPT_DB extends wpdb
 
     private $cacheable_read = null;
     private bool $projected_read = false;
+    private bool $suspend_cached_reads = false;
 
     private function cache_config(): array
     {
@@ -406,17 +407,34 @@ class WPOPT_DB extends wpdb
         return http_build_query($args, '', '&', PHP_QUERY_RFC3986);
     }
 
+    private function can_purge_cached_tables(): bool
+    {
+        return $this->cache_config_enabled('auto_purge_content', true) && $this->cache_ready()
+            && (!function_exists('wpopt_cache_auto_purge_is_suspended') || !wpopt_cache_auto_purge_is_suspended('wp_db'));
+    }
+
     private function purge_cached_tables(string $query): void
     {
-        if (!$this->cache_config_enabled('auto_purge_content', true) || !$this->cache_ready()
-            || (function_exists('wpopt_cache_auto_purge_is_suspended') && wpopt_cache_auto_purge_is_suspended('wp_db'))) {
-            return;
-        }
-
-        $tables = $this->extract_mutated_query_tables($query);
-        if ($tables) {
+        if ($this->can_purge_cached_tables() && ($tables = $this->extract_mutated_query_tables($query))) {
             DBCacheStorage::invalidate($tables);
         }
+    }
+
+    /** Publish table revisions again after an explicit transaction commits. */
+    public function invalidate_committed_tables(array $tables): void
+    {
+        if ($tables && $this->can_purge_cached_tables()) {
+            DBCacheStorage::invalidate(array_map('strtolower', $tables));
+        }
+    }
+
+    /** Keep reads that determine transactional ownership out of shared SQL snapshots. */
+    public function without_cached_reads(callable $callback)
+    {
+        $previous = $this->suspend_cached_reads;
+        $this->suspend_cached_reads = true;
+        try { return $callback(); }
+        finally { $this->suspend_cached_reads = $previous; }
     }
 
     /** Limit caching to native SELECTs issued by wpdb read accessors. */
@@ -459,7 +477,7 @@ class WPOPT_DB extends wpdb
     {
         $cacheable = $this->ready && is_string($query) && $query === $this->cacheable_read;
         $this->cacheable_read = null;
-        if ($cacheable && $this->can_cache_read($query)) {
+        if ($cacheable && !$this->suspend_cached_reads && $this->can_cache_read($query)) {
             $sql = $this->remove_placeholder_escape($query);
             $tables = $this->extract_query_tables($sql);
             if (!$this->cache_disabled($sql, $tables)) {
