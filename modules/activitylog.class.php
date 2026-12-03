@@ -65,7 +65,7 @@ class Mod_ActivityLog extends Module
 
                     require_once WPOPT_SUPPORTERS . '/activity-log/ActivityLog_Table.class.php';
 
-                    $format = $_REQUEST['export-format'] ?? 'csv';
+                    $format = isset($_REQUEST['export-format']) && is_scalar($_REQUEST['export-format']) ? sanitize_key(wp_unslash((string)$_REQUEST['export-format'])) : 'csv'; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- nonce is verified by RequestActions::request().
 
                     $table = new ActivityLog(['action_hook' => $this->action_hook, 'settings' => $this->option()]);
 
