@@ -74,22 +74,22 @@
 
         ajaxHandler(options) {
             options = wps.parse_args({
-                mod: 'none', mod_context: '', mod_action: 'none', mod_nonce: '', mod_args: '', mod_form: '',
+                mod: 'none', modcontext: '', modaction: 'none', modnonce: '', modargs: '', modform: '',
                 use_loading: false, callback: null
             }, options);
 
-            if (!options.mod_context) {
-                options.mod_context = wps.currentAdminContext();
+            if (!options.modcontext) {
+                options.modcontext = wps.currentAdminContext();
             }
 
-            wps.semaphore.lock(options.mod_action);
+            wps.semaphore.lock(options.modaction);
             if (options.use_loading) options.use_loading.addClass("wps-loader");
 
             $.ajax({
                 url: ajaxurl, type: "GET", dataType: "json", global: false, cache: false,
                 data: {
-                    action: 'wps', mod: options.mod, mod_context: options.mod_context, mod_action: options.mod_action,
-                    mod_nonce: options.mod_nonce, mod_args: options.mod_args, mod_form: options.mod_form
+                    action: 'wps', mod: options.mod, modcontext: options.modcontext, modaction: options.modaction,
+                    modnonce: options.modnonce, modargs: options.modargs, modform: options.modform
                 },
                 complete(jqXHR) {
                     if (typeof options.callback === "function") {
@@ -98,7 +98,7 @@
                         setTimeout(() => options.callback(res.data, res.status), 100);
                     }
                     if (options.use_loading) options.use_loading.removeClass("wps-loader");
-                    wps.semaphore.release(options.mod_action);
+                    wps.semaphore.release(options.modaction);
                 }
             });
         }
@@ -850,9 +850,9 @@
 
             wps.ajaxHandler({
                 mod: "settings",
-                mod_action: "autosave_settings",
-                mod_nonce: wpsAutosaveNonce,
-                mod_form: snapshot,
+                modaction: "autosave_settings",
+                modnonce: wpsAutosaveNonce,
+                modform: snapshot,
                 callback(data, state) {
                     inFlight = false;
 
@@ -924,9 +924,9 @@
 
                 wps.ajaxHandler({
                     mod: "settings",
-                    mod_action: "reset_module",
-                    mod_nonce: wpsAutosaveNonce,
-                    mod_args: {module: moduleSlug},
+                    modaction: "reset_module",
+                    modnonce: wpsAutosaveNonce,
+                    modargs: {module: moduleSlug},
                     callback(data, state) {
                         $button.prop("disabled", false).removeClass("is-running");
 
@@ -1362,9 +1362,9 @@
                 wps.ajaxHandler({
                     use_loader: $body,
                     mod: $this.data('mod') || $this.data('module'),
-                    mod_action: $this.data('action'),
-                    mod_nonce: $this.data('nonce'),
-                    mod_args: wps.parse_args($this.data('args') || {}, e_args),
+                    modaction: $this.data('action'),
+                    modnonce: $this.data('nonce'),
+                    modargs: wps.parse_args($this.data('args') || {}, e_args),
                     callback(res) {
                         res = res || {title: 'Error', body: 'Parsing response error.'};
                         wps.ui.popup.render({

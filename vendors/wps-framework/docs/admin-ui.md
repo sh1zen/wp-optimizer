@@ -64,6 +64,18 @@ settings module owns the `wpfs_autosave_core_settings` AJAX action; do not add
 another adapter or intercept
 the generic WPS action for these forms.
 
+For the shared `wps` AJAX action, send the module in `mod`, its context in
+`modcontext`, the action in `modaction`, and the context nonce in `modnonce`.
+Use `modargs` for action arguments and `modform` for serialized form data.
+The dispatcher verifies the nonce before it loads the module.
+WordPress nonce fields also work when the request uses the same context nonce.
+Module access checks still apply.
+
+For regular settings forms, WordPress validates and issues the return redirect.
+WPS appends the saved panel fragment to that redirect and preserves the query
+parameters. Run `php -n tests/wps-admin-requests.php` from the CMS root to check
+the dispatcher, action links and return URL.
+
 Use `wps.showToast(state, translatedText)` for transient action feedback. The
 framework owns the `wps-toast-host` and `.wps-toast` markup and the styles in
 `assets/css/toast.css`; errors and warnings remain until dismissed. Every toast

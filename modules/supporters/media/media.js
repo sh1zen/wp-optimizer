@@ -31,8 +31,8 @@ jQuery(document).ready(function ($) {
 
         wps.ajaxHandler({
             mod: 'media',
-            mod_action: 'autoCompleteDirs',
-            mod_args: $(this).val(),
+            modaction: 'autoCompleteDirs',
+            modargs: $(this).val(),
             callback: function (res, status) {
 
                 wps.semaphore.release('wpopt-dir-explorer');

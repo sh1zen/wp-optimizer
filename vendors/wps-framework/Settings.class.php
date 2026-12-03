@@ -557,18 +557,23 @@ class Settings
         $this->settings = $new_settings;
         wps($this->context)->moduleHandler->refresh_settings($this->settings);
 
-        add_action('shutdown', function () {
+        if (($_POST['option_page'] ?? '') === "{$this->context}-settings"
+            && is_string($_POST['option_panel'] ?? null)
+            && is_string($_POST['_wp_http_referer'] ?? null)) {
+            $panel = sanitize_key(wp_unslash($_POST['option_panel']));
+            $referer = wp_get_referer();
 
-            if (isset($_REQUEST['option_page'], $_REQUEST['option_panel'], $_REQUEST['_wp_http_referer'])
-                && is_scalar($_REQUEST['option_panel']) && is_scalar($_REQUEST['_wp_http_referer'])) {
+            if ($panel !== '' && $referer) {
+                $settings_redirect = add_query_arg('settings-updated', 'true', $referer);
+                add_filter('wp_redirect', static function ($location) use ($settings_redirect, $panel) {
+                    if ($location === $settings_redirect) {
+                        return explode('#', $location, 2)[0] . "#$panel";
+                    }
 
-                $rewriter = Rewriter::getInstance();
-
-                $rewriter->set_fragment(sanitize_key(wp_unslash((string)$_REQUEST['option_panel'])));
-
-                $rewriter->replace_path(sanitize_text_field(wp_unslash((string)$_REQUEST['_wp_http_referer'])));
+                    return $location;
+                });
             }
-        });
+        }
 
         return $this->settings;
     }

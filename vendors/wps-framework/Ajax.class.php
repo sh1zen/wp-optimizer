@@ -11,8 +11,9 @@ namespace WPS\core;
  * Generic Ajax Handler for all WOModules
  *
  * Required parameters:
- * mod-action: action to execute
+ * modaction: action to execute
  * mod: module slug
+ * modnonce: nonce for the WPS context
  */
 class Ajax
 {
@@ -25,9 +26,6 @@ class Ajax
         add_action("wp_ajax_wps", array($this, 'ajax_handler'), 10, 1);
     }
 
-    /**
-     * Note that nonce needs to be verified by each module
-     */
     public function ajax_handler($args = null)
     {
         if (!isset($_REQUEST['mod'])) {
@@ -36,23 +34,30 @@ class Ajax
 
         $request = array_merge(array(
             'mod'        => 'none',
-            'mod_context' => '',
-            'mod_nonce'  => '',
-            'mod_action' => 'none',
-            'mod_args'   => '',
-            'mod_form'   => ''
+            'modcontext' => '',
+            'modnonce'   => '',
+            'modaction'  => 'none',
+            'modargs'    => '',
+            'modform'    => ''
         ), $_REQUEST);
 
-        $requested_context = sanitize_key((string)$request['mod_context']);
+        if (!is_string($request['modcontext']) || !is_string($request['mod']) || !is_string($request['modaction'])) {
+            return;
+        }
+
+        $requested_context = sanitize_key(wp_unslash($request['modcontext']));
 
         if ($requested_context && $requested_context !== $this->context) {
             return;
         }
 
-        // A valid nonce is always required: a request without one must be rejected, not skipped (CSRF).
-        $request['mod_nonce'] = is_scalar($request['mod_nonce']) ? sanitize_text_field(wp_unslash((string)$request['mod_nonce'])) : '';
+        $nonce = $request['modnonce'];
+        if ('' === $nonce) {
+            $nonce = $_REQUEST['_ajax_nonce'] ?? $_REQUEST['_wpnonce'] ?? '';
+        }
+        $nonce = is_string($nonce) ? sanitize_text_field(wp_unslash($nonce)) : '';
 
-        if (!UtilEnv::verify_nonce("{$this->context}-ajax-nonce", $request['mod_nonce'])) {
+        if ('' === $nonce || !wp_verify_nonce($nonce, "{$this->context}-ajax-nonce")) {
             if (!$requested_context) {
                 return;
             }
@@ -66,10 +71,10 @@ class Ajax
         $object = wps($this->context)->moduleHandler->get_module_instance($request['mod']);
 
         $args = array(
-            'action'    => StringHelper::sanitize_text($request['mod_action']),
-            'nonce'     => $request['mod_nonce'],
-            'options'   => $request['mod_args'],
-            'form_data' => $request['mod_form'],
+            'action'    => StringHelper::sanitize_text($request['modaction']),
+            'nonce'     => $nonce,
+            'options'   => $request['modargs'],
+            'form_data' => $request['modform'],
         );
 
         if (!is_null($object)) {

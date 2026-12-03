@@ -109,7 +109,7 @@ class RequestActions
 
         $value = $_REQUEST[$hook] ?? '';
 
-        return is_scalar($value) ? esc_html((string)wp_unslash($value)) : '';
+        return is_scalar($value) ? esc_html(wp_unslash((string)$value)) : '';
     }
 
     public static function get_url($hook, $value, $ajax = false, $display = false): string

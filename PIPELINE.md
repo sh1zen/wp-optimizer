@@ -141,6 +141,10 @@ Scheduled age cleanup removes superseded snapshots.
 
 ## Database maintenance
 
+The admin table list accepts the sortable columns shown in the header and the
+two SQL sort directions. It caches results by page, page size, column and
+direction. A table maintenance action invalidates the table list cache.
+
 Both backup writers stage output in the backup directory and publish a nonempty
 file by rename. A failed write preserves any previously published file. The
 `mysqldump` writer uses WordPress's parsed host, port and socket, and requires a
@@ -218,8 +222,11 @@ against the attachment's current paths. Directory listings are captured when
 opened. The checkpoint stores the next root-relative path and offsets into the
 active listings under the WordPress content directory. The scanner accepts
 earlier path-only checkpoints. Pause keeps progress. Reset clears progress and
-results, and completion clears the checkpoint. Bulk deletion revalidates the
-selected result, its image extension, its location in uploads and current
+results, and completion clears the checkpoint. Bulk actions verify the
+administrator capability and form nonce, then validate all selected IDs before
+processing the batch. Ignore removes the result from the list and keeps the file.
+Bulk deletion revalidates the selected result, its image extension, its location
+in uploads and current
 attachment references, including derivatives and backups.
 
 Folder optimization keeps the filesystem's sibling order. Its Cron event

@@ -66,32 +66,47 @@ class Media_Table extends \WPS\core\List_Table
 
     public static function process_bulk_action()
     {
-        if (!empty($_REQUEST['filter_action'])) {
+        if (!empty($_POST['filter_action'])) {
             return false;
         }
 
-        if (!isset($_POST['_wpnonce']) or !isset($_REQUEST['action'])) {
+        $action = $_POST['action'] ?? '-1';
+        if ($action === '-1') {
+            $action = $_POST['action2'] ?? '';
+        }
+        $action = is_string($action) ? sanitize_key(wp_unslash($action)) : '';
+
+        if (!in_array($action, ['delete', 'ignore'], true)) {
             return false;
         }
 
-        $action = is_scalar($_REQUEST['action']) ? sanitize_key(wp_unslash((string)$_REQUEST['action'])) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- nonce is verified below.
-
-        if (in_array($action, ['delete', 'ignore'], true)) {
-
-            if (!current_user_can('manage_options') || !wp_verify_nonce(sanitize_text_field(wp_unslash((string)$_POST['_wpnonce'])), 'bulk-media')) {
-                wp_die(esc_html__('Security check failed!', 'wp-optimizer'));
-            }
-
-            $media_ids = isset($_POST['bulk-media']) && is_array($_POST['bulk-media']) ? array_map('absint', wp_unslash($_POST['bulk-media'])) : array();
-
-            foreach ($media_ids as $media) {
-                ImagesProcessor::remove($media, $action === 'delete');
-            }
-
-            return true;
+        $nonce = $_POST['_wpnonce'] ?? '';
+        if (!current_user_can('manage_options') || !is_string($nonce)
+            || !wp_verify_nonce(sanitize_text_field(wp_unslash($nonce)), 'bulk-media')) {
+            wp_die(esc_html__('Security check failed!', 'wp-optimizer'));
         }
 
-        return false;
+        if (empty($_POST['bulk-media']) || !is_array($_POST['bulk-media'])) {
+            return false;
+        }
+
+        $media_ids = [];
+        foreach (wp_unslash($_POST['bulk-media']) as $value) {
+            if (!is_string($value) && !is_int($value)) {
+                return false;
+            }
+            $media_id = filter_var($value, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+            if ($media_id === false) {
+                return false;
+            }
+            $media_ids[] = $media_id;
+        }
+
+        foreach ($media_ids as $media_id) {
+            ImagesProcessor::remove($media_id, $action === 'delete');
+        }
+
+        return true;
     }
 
     public function set_items($items)
