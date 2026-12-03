@@ -49,7 +49,10 @@ class Ajax
             return;
         }
 
-        if (!empty($request['mod_nonce']) and !UtilEnv::verify_nonce("{$this->context}-ajax-nonce", $request['mod_nonce'])) {
+        // A valid nonce is always required: a request without one must be rejected, not skipped (CSRF).
+        $request['mod_nonce'] = is_scalar($request['mod_nonce']) ? sanitize_text_field(wp_unslash((string)$request['mod_nonce'])) : '';
+
+        if (!UtilEnv::verify_nonce("{$this->context}-ajax-nonce", $request['mod_nonce'])) {
             if (!$requested_context) {
                 return;
             }

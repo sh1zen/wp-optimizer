@@ -74,16 +74,18 @@ class Media_Table extends \WPS\core\List_Table
             return false;
         }
 
-        $action = $_REQUEST['action'];
+        $action = is_scalar($_REQUEST['action']) ? sanitize_key(wp_unslash((string)$_REQUEST['action'])) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- nonce is verified below.
 
-        if (in_array($action, ['delete', 'ignore'])) {
+        if (in_array($action, ['delete', 'ignore'], true)) {
 
-            if (!wp_verify_nonce($_POST['_wpnonce'], 'bulk-media')) {
-                wp_die('Security check failed!');
+            if (!current_user_can('manage_options') || !wp_verify_nonce(sanitize_text_field(wp_unslash((string)$_POST['_wpnonce'])), 'bulk-media')) {
+                wp_die(esc_html__('Security check failed!', 'wp-optimizer'));
             }
 
-            foreach ($_POST['bulk-media'] as $media) {
-                ImagesProcessor::remove(absint($media), $action === 'delete');
+            $media_ids = isset($_POST['bulk-media']) && is_array($_POST['bulk-media']) ? array_map('absint', wp_unslash($_POST['bulk-media'])) : array();
+
+            foreach ($media_ids as $media) {
+                ImagesProcessor::remove($media, $action === 'delete');
             }
 
             return true;

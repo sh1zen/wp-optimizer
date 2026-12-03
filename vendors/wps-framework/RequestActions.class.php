@@ -107,7 +107,9 @@ class RequestActions
             return '';
         }
 
-        return esc_html($_REQUEST[$hook] ?? '');
+        $value = $_REQUEST[$hook] ?? '';
+
+        return is_scalar($value) ? esc_html((string)wp_unslash($value)) : '';
     }
 
     public static function get_url($hook, $value, $ajax = false, $display = false): string
@@ -127,7 +129,7 @@ class RequestActions
         $url = $rewriter->get_uri();
 
         if ($display) {
-            echo $url;
+            echo esc_url($url);
         }
 
         return $url;

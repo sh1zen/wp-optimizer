@@ -559,13 +559,14 @@ class Settings
 
         add_action('shutdown', function () {
 
-            if (isset($_REQUEST['option_page'], $_REQUEST['option_panel'])) {
+            if (isset($_REQUEST['option_page'], $_REQUEST['option_panel'], $_REQUEST['_wp_http_referer'])
+                && is_scalar($_REQUEST['option_panel']) && is_scalar($_REQUEST['_wp_http_referer'])) {
 
                 $rewriter = Rewriter::getInstance();
 
-                $rewriter->set_fragment($_REQUEST['option_panel']);
+                $rewriter->set_fragment(sanitize_key(wp_unslash((string)$_REQUEST['option_panel'])));
 
-                $rewriter->replace_path($_REQUEST['_wp_http_referer']);
+                $rewriter->replace_path(sanitize_text_field(wp_unslash((string)$_REQUEST['_wp_http_referer'])));
             }
         });
 

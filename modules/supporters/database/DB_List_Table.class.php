@@ -241,15 +241,14 @@ class DB_List_Table extends \WPS\core\List_Table
 
         $sql = "SELECT TABLE_NAME, ENGINE, TABLE_ROWS, DATA_LENGTH, DATA_FREE FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA = '" . DB_NAME . "'";
 
-        if (!empty($_GET['orderby'])) {
+        // Sorting is read-only display state; both values are checked against an allow-list before reaching SQL.
+        $order_by = isset($_GET['orderby']) && is_scalar($_GET['orderby']) ? sanitize_key(wp_unslash((string)$_GET['orderby'])) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
 
-            $order_by = esc_sql($_GET['orderby']);
+        if (in_array($order_by, array('table_name', 'table_rows', 'data_length', 'data_free', 'engine'), true)) {
+            $order = isset($_GET['order']) && is_scalar($_GET['order']) ? strtoupper(sanitize_key(wp_unslash((string)$_GET['order']))) : 'ASC'; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+            $order = 'DESC' === $order ? 'DESC' : 'ASC';
 
-            if (in_array($order_by, array("table_name", "table_rows", "data_length", "data_free", "engine"))) {
-                $order = empty($_GET['order']) ? "ASC" : esc_sql($_GET['order']);
-
-                $sql .= " ORDER BY {$order_by} {$order}";
-            }
+            $sql .= " ORDER BY {$order_by} {$order}";
         }
 
         $sql .= " LIMIT $per_page";
