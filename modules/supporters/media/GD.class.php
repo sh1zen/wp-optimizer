@@ -38,10 +38,25 @@ class GD
         return true;
     }
 
+    /**
+     * Release a GD image resource.
+     *
+     * GD images are objects since PHP 8.0 and are freed by the garbage collector;
+     * imagedestroy() is a no-op there and is deprecated as of PHP 8.5.
+     *
+     * @param \GdImage|resource|null $image Image to release.
+     */
+    private function free_image($image): void
+    {
+        if (PHP_VERSION_ID < 80000 && $image) {
+            imagedestroy($image);
+        }
+    }
+
     public function clear()
     {
         if ($this->image) {
-            imagedestroy($this->image);
+            $this->free_image($this->image);
         }
 
         $this->image = null;
@@ -403,7 +418,7 @@ class GD
             }
 
             if (!imagecopyresampled($scaledImage, $this->image, 0, 0, 0, 0, $newWidth, $newHeight, $this->width, $this->height)) {
-                imagedestroy($scaledImage);
+                $this->free_image($scaledImage);
                 return false;
             }
         }
@@ -414,7 +429,7 @@ class GD
             }
         }
 
-        imagedestroy($this->image);
+        $this->free_image($this->image);
         $this->image = $scaledImage;
         $this->width = imagesx($scaledImage);
         $this->height = imagesy($scaledImage);

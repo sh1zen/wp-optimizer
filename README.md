@@ -78,7 +78,7 @@ Create a database backup before database cleanup or media metadata migration. Wh
 
 ### Requirements
 
-- WordPress 5.0 or newer and PHP 7.4 or newer.
+- WordPress 6.1 or newer and PHP 7.4 or newer.
 - Imagick or GD for local image optimization; available formats depend on your server's image library.
 - A working WordPress Cron setup for media metadata migration, background image processing, Used CSS, local CSS/JavaScript minification and Cloudflare purges. Recurring optimization uses a lock in the writable WordPress content directory.
 - Redis or Memcached and its compatible PHP extension only if you enable that object-cache backend.
