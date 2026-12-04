@@ -1,8 +1,12 @@
 <?php
 /**
+ * Cron.
+ *
  * @author    sh1zen
  * @copyright Copyright (C) 2024.
  * @license   http://www.gnu.org/licenses/gpl.html GNU/GPL
+ *
+ * @package WPOptimizer
  */
 
 namespace WPOptimizer\modules;
@@ -10,24 +14,64 @@ namespace WPOptimizer\modules;
 use WPS\core\List_Table;
 use WPS\modules\Module;
 
+/**
+ * Mod cron class.
+ */
 class Mod_Cron extends Module
 {
+    /**
+     * Name.
+     *
+     * @var string|null
+     */
     public static ?string $name = 'Cron Manager';
 
 
+    /**
+     * Context.
+     *
+     * @var string
+     */
     protected string $context = 'wpopt';
 
     private const ACTION_NONCE = 'wpopt-cron-manager-action';
     private const DATETIME_INPUT_FORMAT = 'Y-m-d\TH:i';
 
+    /**
+     * Cron modules loaded.
+     *
+     * @var bool
+     */
     private bool $cron_modules_loaded = false;
 
+    /**
+     * Custom schedules.
+     *
+     * @var array|null
+     */
     private ?array $custom_schedules = null;
 
+    /**
+     * Callback lookup.
+     *
+     * @var array
+     */
     private array $callback_lookup = array();
 
+    /**
+     * Formatted intervals.
+     *
+     * @var array
+     */
     private array $formatted_intervals = array();
 
+    /**
+     * Cleanup.
+     *
+     * @param array $settings Settings.
+     * @param array $all_settings All settings.
+     * @return bool
+     */
     public function cleanup(array $settings = array(), array $all_settings = array()): bool
     {
         wps('wpopt')->cron->deactivate();
@@ -35,6 +79,13 @@ class Mod_Cron extends Module
         return true;
     }
 
+    /**
+     * Activate.
+     *
+     * @param array $settings Settings.
+     * @param array $all_settings All settings.
+     * @return bool
+     */
     public function activate(array $settings = array(), array $all_settings = array()): bool
     {
         $settings = !empty($settings) ? $settings : wps('wpopt')->settings->get('cron', array());
@@ -49,11 +100,24 @@ class Mod_Cron extends Module
         return true;
     }
 
+    /**
+     * Validate settings.
+     *
+     * @param mixed $input Input.
+     * @param bool  $filtering Filtering.
+     * @return array
+     */
     public function validate_settings($input, $filtering = false): array
     {
         return wps('wpopt')->cron->cron_setting_validator($input, $filtering);
     }
 
+    /**
+     * Restricted access.
+     *
+     * @param string $context Context.
+     * @return bool
+     */
     public function restricted_access($context = ''): bool
     {
         switch ($context) {
@@ -67,11 +131,22 @@ class Mod_Cron extends Module
         }
     }
 
+    /**
+     * Initialize the component.
+     *
+     * @return void
+     */
     protected function init(): void
     {
         add_filter('cron_schedules', array($this, 'register_custom_schedules'));
     }
 
+    /**
+     * Setting fields.
+     *
+     * @param string $filter Filter.
+     * @return array
+     */
     protected function setting_fields($filter = ''): array
     {
         /**
@@ -82,6 +157,11 @@ class Mod_Cron extends Module
         return wps('wpopt')->cron->cron_setting_fields();
     }
 
+    /**
+     * Infos.
+     *
+     * @return array
+     */
     protected function infos(): array
     {
         return array(
@@ -93,6 +173,12 @@ class Mod_Cron extends Module
         );
     }
 
+    /**
+     * Register custom schedules.
+     *
+     * @param array $schedules Schedules.
+     * @return array
+     */
     public function register_custom_schedules(array $schedules): array
     {
         foreach ($this->get_custom_schedules() as $slug => $schedule) {
@@ -105,6 +191,12 @@ class Mod_Cron extends Module
         return $schedules;
     }
 
+    /**
+     * Render sub modules.
+     *
+     * @param bool $standalone Standalone.
+     * @return void
+     */
     public function render_sub_modules(bool $standalone = true): void
     {
         $this->load_cron_modules();
@@ -138,6 +230,11 @@ class Mod_Cron extends Module
         <?php
     }
 
+    /**
+     * Load cron modules.
+     *
+     * @return void
+     */
     private function load_cron_modules(): void
     {
         if ($this->cron_modules_loaded) {
@@ -151,6 +248,11 @@ class Mod_Cron extends Module
         $this->cron_modules_loaded = true;
     }
 
+    /**
+     * Handle cron request.
+     *
+     * @return void
+     */
     private function handle_cron_request(): void
     {
         if ('POST' !== ($_SERVER['REQUEST_METHOD'] ?? '') || empty($_POST['wpopt_cron_action'])) {
@@ -196,6 +298,11 @@ class Mod_Cron extends Module
         }
     }
 
+    /**
+     * Create event.
+     *
+     * @return void
+     */
     private function create_event(): void
     {
         $hook = $this->sanitize_hook((string)wp_unslash($_POST['event_hook'] ?? ''));
@@ -237,6 +344,11 @@ class Mod_Cron extends Module
         $this->add_cron_notice(__('Cron event scheduled.', 'wp-optimizer'), 'updated');
     }
 
+    /**
+     * Run event.
+     *
+     * @return void
+     */
     private function run_event(): void
     {
         $event = $this->get_posted_event();
@@ -256,6 +368,11 @@ class Mod_Cron extends Module
         $this->add_cron_notice(__('Cron event executed. Its original schedule was preserved.', 'wp-optimizer'), 'updated');
     }
 
+    /**
+     * Delete event.
+     *
+     * @return void
+     */
     private function delete_event(): void
     {
         $event = $this->get_posted_event();
@@ -275,6 +392,11 @@ class Mod_Cron extends Module
         $this->add_cron_notice(__('Cron event deleted.', 'wp-optimizer'), 'updated');
     }
 
+    /**
+     * Reschedule event.
+     *
+     * @return void
+     */
     private function reschedule_event(): void
     {
         $event = $this->get_posted_event();
@@ -338,6 +460,11 @@ class Mod_Cron extends Module
         $this->add_cron_notice(__('Cron event updated.', 'wp-optimizer'), 'updated');
     }
 
+    /**
+     * Add schedule.
+     *
+     * @return void
+     */
     private function add_schedule(): void
     {
         $slug = sanitize_key(wp_unslash($_POST['schedule_slug'] ?? ''));
@@ -370,6 +497,11 @@ class Mod_Cron extends Module
         $this->add_cron_notice(__('Custom schedule saved.', 'wp-optimizer'), 'updated');
     }
 
+    /**
+     * Delete schedule.
+     *
+     * @return void
+     */
     private function delete_schedule(): void
     {
         $slug = sanitize_key(wp_unslash($_POST['schedule_slug'] ?? ''));
@@ -390,6 +522,11 @@ class Mod_Cron extends Module
         $this->add_cron_notice(__('Custom schedule deleted. Events already using it should be rescheduled before the next run.', 'wp-optimizer'), 'updated');
     }
 
+    /**
+     * Get posted event.
+     *
+     * @return array
+     */
     private function get_posted_event(): array
     {
         $timestamp = absint(wp_unslash($_POST['event_timestamp'] ?? 0));
@@ -399,6 +536,14 @@ class Mod_Cron extends Module
         return $this->get_event($timestamp, $hook, $signature);
     }
 
+    /**
+     * Get event.
+     *
+     * @param int    $timestamp Timestamp.
+     * @param string $hook Hook.
+     * @param string $signature Signature.
+     * @return array
+     */
     private function get_event(int $timestamp, string $hook, string $signature): array
     {
         $crons = (array)_get_cron_array();
@@ -420,6 +565,12 @@ class Mod_Cron extends Module
         );
     }
 
+    /**
+     * Restore event.
+     *
+     * @param array $event Event.
+     * @return void
+     */
     private function restore_event(array $event): void
     {
         if (empty($event['schedule'])) {
@@ -430,6 +581,13 @@ class Mod_Cron extends Module
         wp_schedule_event($event['timestamp'], $event['schedule'], $event['hook'], $event['args']);
     }
 
+    /**
+     * Get cron events.
+     *
+     * @param string $search Search.
+     * @param int    $now Now.
+     * @return array
+     */
     private function get_cron_events(string $search, int $now): array
     {
         $crons = (array)_get_cron_array();
@@ -472,6 +630,12 @@ class Mod_Cron extends Module
         return $events;
     }
 
+    /**
+     * Get event summary.
+     *
+     * @param array $events Events.
+     * @return array
+     */
     private function get_event_summary(array $events): array
     {
         $summary = array(
@@ -497,6 +661,13 @@ class Mod_Cron extends Module
         return $summary;
     }
 
+    /**
+     * Render summary.
+     *
+     * @param array $summary Summary.
+     * @param string $date_format Date format.
+     * @return string
+     */
     private function render_summary(array $summary, string $date_format): string
     {
         $next_event = $summary['next_event'];
@@ -1595,6 +1766,12 @@ class Mod_Cron extends Module
         return ob_get_clean();
     }
 
+    /**
+     * Render event form.
+     *
+     * @param array $schedules Schedules.
+     * @return string
+     */
     private function render_event_form(array $schedules): string
     {
         ob_start();
@@ -1627,6 +1804,12 @@ class Mod_Cron extends Module
         return ob_get_clean();
     }
 
+    /**
+     * Render create event modal.
+     *
+     * @param array $schedules Schedules.
+     * @return string
+     */
     private function render_create_event_modal(array $schedules): string
     {
         ob_start();
@@ -1645,6 +1828,16 @@ class Mod_Cron extends Module
         return ob_get_clean();
     }
 
+    /**
+     * Render events table.
+     *
+     * @param array  $events Events.
+     * @param array  $schedules Schedules.
+     * @param string $search Search.
+     * @param string $date_format Date format.
+     * @param int    $now Now.
+     * @return string
+     */
     private function render_events_table(array $events, array $schedules, string $search, string $date_format, int $now): string
     {
         ob_start();
@@ -1745,6 +1938,13 @@ class Mod_Cron extends Module
         return ob_get_clean();
     }
 
+    /**
+     * Render schedules table.
+     *
+     * @param array $schedules Schedules.
+     * @param array $custom_schedules Custom schedules.
+     * @return string
+     */
     private function render_schedules_table(array $schedules, array $custom_schedules): string
     {
         $rows = array();
@@ -1809,6 +2009,12 @@ class Mod_Cron extends Module
         return ob_get_clean();
     }
 
+    /**
+     * Render event identity fields.
+     *
+     * @param array $event Event.
+     * @return string
+     */
     private function render_event_identity_fields(array $event): string
     {
         return sprintf(
@@ -1819,6 +2025,14 @@ class Mod_Cron extends Module
         );
     }
 
+    /**
+     * Render schedule select.
+     *
+     * @param string $name Name.
+     * @param string $selected Selected.
+     * @param array  $schedules Schedules.
+     * @return string
+     */
     private function render_schedule_select(string $name, string $selected, array $schedules): string
     {
         ob_start();
@@ -1835,6 +2049,11 @@ class Mod_Cron extends Module
         return ob_get_clean();
     }
 
+    /**
+     * Get custom schedules.
+     *
+     * @return array
+     */
     private function get_custom_schedules(): array
     {
         if ($this->custom_schedules !== null) {
@@ -1875,6 +2094,12 @@ class Mod_Cron extends Module
         return $this->custom_schedules;
     }
 
+    /**
+     * Save custom schedules.
+     *
+     * @param array $custom_schedules Custom schedules.
+     * @return bool
+     */
     private function save_custom_schedules(array $custom_schedules): bool
     {
         $settings = wps('wpopt')->settings->get('', array());
@@ -1898,6 +2123,13 @@ class Mod_Cron extends Module
         return $saved;
     }
 
+    /**
+     * Parse json args.
+     *
+     * @param string    $raw_args Raw args.
+     * @param bool|null $valid Valid.
+     * @return array
+     */
     private function parse_json_args(string $raw_args, ?bool &$valid): array
     {
         $raw_args = trim($raw_args);
@@ -1918,6 +2150,12 @@ class Mod_Cron extends Module
         return $decoded;
     }
 
+    /**
+     * Check whether list array.
+     *
+     * @param array $value Value.
+     * @return bool
+     */
     private function is_list_array(array $value): bool
     {
         if (array() === $value) {
@@ -1927,6 +2165,13 @@ class Mod_Cron extends Module
         return array_keys($value) === range(0, count($value) - 1);
     }
 
+    /**
+     * Parse local datetime.
+     *
+     * @param string $value Value.
+     * @param int    $original Original.
+     * @return int
+     */
     private function parse_local_datetime($value, int $original = 0): int
     {
         if (!is_string($value) || !preg_match('/\A\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2})?\z/', $value)) {
@@ -1944,16 +2189,34 @@ class Mod_Cron extends Module
         return $timestamp > 0 && wps_time($format, 0, $timestamp) === $value ? $timestamp : 0;
     }
 
+    /**
+     * Sanitize hook.
+     *
+     * @param string $hook Hook.
+     * @return string
+     */
     private function sanitize_hook(string $hook): string
     {
         return trim(sanitize_text_field($hook));
     }
 
+    /**
+     * Check whether valid hook.
+     *
+     * @param string $hook Hook.
+     * @return bool
+     */
     private function is_valid_hook(string $hook): bool
     {
         return (bool)preg_match('/^[A-Za-z0-9_\-\/.:]+$/', $hook);
     }
 
+    /**
+     * Get request text.
+     *
+     * @param string $key Key.
+     * @return string
+     */
     private function get_request_text(string $key): string
     {
         $value = $_GET[$key] ?? '';
@@ -1965,6 +2228,13 @@ class Mod_Cron extends Module
         return sanitize_text_field(wp_unslash((string)$value));
     }
 
+    /**
+     * Format schedule label.
+     *
+     * @param array $event Event.
+     * @param array $schedules Schedules.
+     * @return string
+     */
     private function format_schedule_label(array $event, array $schedules): string
     {
         if (empty($event['schedule'])) {
@@ -1982,6 +2252,12 @@ class Mod_Cron extends Module
         return sprintf('%s, %s', $display, $this->format_interval($interval));
     }
 
+    /**
+     * Format interval.
+     *
+     * @param int $seconds Seconds.
+     * @return string
+     */
     private function format_interval(int $seconds): string
     {
         if (isset($this->formatted_intervals[$seconds])) {
@@ -2006,6 +2282,12 @@ class Mod_Cron extends Module
         return $this->formatted_intervals[$seconds] = sprintf(_n('%s day', '%s days', (int)ceil($days), 'wp-optimizer'), number_format_i18n($days, 1));
     }
 
+    /**
+     * Check whether it has callback.
+     *
+     * @param string $hook Hook.
+     * @return bool
+     */
     private function has_callback(string $hook): bool
     {
         if (!array_key_exists($hook, $this->callback_lookup)) {
@@ -2015,6 +2297,12 @@ class Mod_Cron extends Module
         return $this->callback_lookup[$hook];
     }
 
+    /**
+     * Format args json.
+     *
+     * @param array $args Args.
+     * @return string
+     */
     private function format_args_json(array $args): string
     {
         $json = wp_json_encode($args, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
@@ -2026,6 +2314,13 @@ class Mod_Cron extends Module
         return maybe_serialize($args);
     }
 
+    /**
+     * Add cron notice.
+     *
+     * @param string $message Message.
+     * @param string $type Type.
+     * @return void
+     */
     private function add_cron_notice(string $message, string $type = 'updated'): void
     {
         add_settings_error('wpopt-cron-manager', sanitize_key(md5($message)), $message, $type);

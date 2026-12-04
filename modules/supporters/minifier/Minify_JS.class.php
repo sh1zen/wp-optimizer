@@ -1,8 +1,12 @@
 <?php
 /**
+ * Minify js.
+ *
  * @author    sh1zen
  * @copyright Copyright (C) 2024.
  * @license   http://www.gnu.org/licenses/gpl.html GNU/GPL
+ *
+ * @package WPOptimizer
  */
 
 namespace WPOptimizer\modules\supporters;
@@ -18,40 +22,95 @@ namespace WPOptimizer\modules\supporters;
  */
 class Minify_JS extends Minify
 {
-    /** @var string|null Current character A */
+    /**
+     * Current character A.
+     *
+     * @var string|null
+     */
     protected ?string $a = "\n";
 
-    /** @var string|null Current character B */
+    /**
+
+     * Current character B.
+     *
+     * @var string|null
+     */
     protected ?string $b = '';
 
-    /** @var int Current position in input */
+    /**
+
+     * Current position in input.
+     *
+     * @var int
+     */
     protected int $idx = 0;
 
-    /** @var int Length of input */
+    /**
+
+     * Length of input.
+     *
+     * @var int
+     */
     protected int $len = 0;
 
-    /** @var string|null Lookahead character */
+    /**
+
+     * Lookahead character.
+     *
+     * @var string|null
+     */
     protected ?string $look = null;
 
-    /** @var string Output buffer */
+    /**
+
+     * Output buffer.
+     *
+     * @var string
+     */
     protected string $out = '';
 
-    /** @var string Last byte written to output */
+    /**
+
+     * Last byte written to output.
+     *
+     * @var string
+     */
     protected string $lastOut = '';
 
-    /** @var string Kept comment buffer */
+    /**
+
+     * Kept comment buffer.
+     *
+     * @var string
+     */
     protected string $kept = '';
 
-    /** @var array<int, bool> Lookup table for alphanumeric chars */
+    /**
+     * Lookup table for alphanumeric chars.
+     *
+     * @var array<int, bool>
+     */
     protected static array $alphaNum = [];
 
-    /** @var array<string, bool> Lookup table for regexp prefix chars */
+    /**
+     * Lookup table for regexp prefix chars.
+     *
+     * @var array<string, bool>
+     */
     protected static array $regexpPre = [];
 
-    /** @var array<string, bool> Lookup table for newline context chars */
+    /**
+     * Lookup table for newline context chars.
+     *
+     * @var array<string, bool>
+     */
     protected static array $nlContext = [];
 
-    /** @var array<string, bool> Lookup table for space context chars */
+    /**
+     * Lookup table for space context chars.
+     *
+     * @var array<string, bool>
+     */
     protected static array $spContext = [];
 
     /**
@@ -63,28 +122,28 @@ class Minify_JS extends Minify
             return;
         }
 
-        // Alphanumeric: a-z, A-Z, 0-9, _, $, \, and > 126
+        // Alphanumeric: a-z, A-Z, 0-9, _, $, \, and > 126.
         for ($i = 0; $i < 256; $i++) {
             self::$alphaNum[$i] = (
-                ($i >= 97 && $i <= 122) ||  // a-z
-                ($i >= 65 && $i <= 90) ||   // A-Z
+                ($i >= 97 && $i <= 122) ||  // a-z.
+                ($i >= 65 && $i <= 90) ||   // A-Z.
                 ($i >= 48 && $i <= 57) ||   // 0-9
                 $i === 95 || $i === 36 || $i === 92 || // _ $ \
                 $i > 126
             );
         }
 
-        // Chars that indicate a regexp follows
+        // Chars that indicate a regexp follows.
         foreach (str_split('(,=:[!&|?+-~*{;') as $c) {
             self::$regexpPre[$c] = true;
         }
 
-        // Chars relevant for newline context
+        // Chars relevant for newline context.
         foreach (str_split('{[(+-!~') as $c) {
             self::$nlContext[$c] = true;
         }
 
-        // Chars relevant for space context
+        // Chars relevant for space context.
         foreach (str_split('}])+-"\'') as $c) {
             self::$spContext[$c] = true;
         }
@@ -97,7 +156,7 @@ class Minify_JS extends Minify
     {
         self::initLookups();
 
-        // Handle mbstring overload (PHP < 8.0 only)
+        // Handle mbstring overload (PHP < 8.0 only).
         $mbEnc = null;
         if (PHP_VERSION_ID < 80000 && function_exists('mb_strlen')) {
             $overload = (int)@ini_get('mbstring.func_overload');
@@ -109,12 +168,12 @@ class Minify_JS extends Minify
 
         $content = $this->content;
 
-        // Remove UTF-8 BOM
+        // Remove UTF-8 BOM.
         if (isset($content[0]) && $content[0] === "\xef" && isset($content[1], $content[2])) {
             $content = substr($content, 3);
         }
 
-        // Initialize state
+        // Initialize state.
         $this->len = strlen($content);
         $this->content = $content;
         $this->idx = 0;
@@ -125,7 +184,7 @@ class Minify_JS extends Minify
         $this->lastOut = '';
         $this->kept = '';
 
-        // Pre-size output buffer (estimate ~70% of input)
+        // Pre-size output buffer (estimate ~70% of input).
         if ($this->len > 1000) {
             $this->out = str_repeat(' ', (int)($this->len * 0.7));
             $this->out = '';
@@ -230,7 +289,7 @@ class Minify_JS extends Minify
      */
     protected function actionDeleteAB(): void
     {
-        // Check for "+ +" or "- -" case
+        // Check for "+ +" or "- -" case.
         if ($this->b === ' ' && ($this->a === '+' || $this->a === '-')) {
             if (isset($this->content[$this->idx]) && $this->content[$this->idx] === $this->a) {
                 $this->actionKeepA();
@@ -247,6 +306,8 @@ class Minify_JS extends Minify
 
     /**
      * Process string or template literal
+     *
+     * @throws \Exception If the operation cannot be completed.
      */
     protected function processString(): void
     {
@@ -260,7 +321,7 @@ class Minify_JS extends Minify
             $out .= $this->a;
             $this->lastOut = $this->a;
 
-            // Inline get() for performance
+            // Inline get() for performance.
             if ($this->look !== null) {
                 $c = $this->look;
                 $this->look = null;
@@ -290,7 +351,7 @@ class Minify_JS extends Minify
                 $out .= $c;
                 $this->lastOut = $c;
 
-                // Get escaped char
+                // Get escaped char.
                 if ($this->look !== null) {
                     $this->a = $this->look;
                     $this->look = null;
@@ -309,6 +370,8 @@ class Minify_JS extends Minify
 
     /**
      * Process regexp literal
+     *
+     * @throws \Exception If the operation cannot be completed.
      */
     protected function processRegexp(): void
     {
@@ -319,7 +382,7 @@ class Minify_JS extends Minify
         $out = &$this->out;
 
         while (true) {
-            // Inline get()
+            // Inline get().
             if ($this->look !== null) {
                 $c = $this->look;
                 $this->look = null;
@@ -338,7 +401,7 @@ class Minify_JS extends Minify
             $this->a = $c;
 
             if ($c === '[') {
-                // Character class
+                // Character class.
                 while (true) {
                     $out .= $this->a;
 
@@ -450,7 +513,7 @@ class Minify_JS extends Minify
             return $c;
         }
 
-        // Peek next char
+        // Peek next char.
         if ($this->idx < $this->len) {
             $peek = $this->content[$this->idx];
         }
@@ -486,7 +549,7 @@ class Minify_JS extends Minify
         while ($idx < $len) {
             $c = $content[$idx++];
             if ($c === "\n" || $c === "\r") {
-                // Check for IE conditional
+                // Check for IE conditional.
                 $comment = substr($content, $start, $idx - $start - 1);
                 if (isset($comment[0]) && $comment[0] === '@' && preg_match('/^@(?:cc_on|if|elif|else|end)\b/', $comment)) {
                     $this->kept .= "//{$comment}\n";
@@ -498,6 +561,8 @@ class Minify_JS extends Minify
 
     /**
      * Consume multi-line comment
+     *
+     * @throws \Exception If the operation cannot be completed.
      */
     protected function consumeMultiComment(): void
     {
@@ -545,30 +610,30 @@ class Minify_JS extends Minify
             }
         }
 
-        // Check for keywords
+        // Check for keywords.
         $out = $this->out;
         $outLen = strlen($out);
 
-        // Quick check: must end with a keyword char
+        // Quick check: must end with a keyword char.
         if ($outLen === 0) {
             return false;
         }
 
         $lastChar = $out[$outLen - 1];
 
-        // Keywords end with: e(case,else,typeof), n(in,return)
+        // Keywords end with: e(case,else,typeof), n(in,return).
         if ($lastChar !== 'e' && $lastChar !== 'n') {
             return false;
         }
 
-        // Check each keyword
+        // Check each keyword.
         $keywords = ['case' => 4, 'else' => 4, 'in' => 2, 'return' => 6, 'typeof' => 6];
 
         foreach ($keywords as $kw => $kwLen) {
             if ($outLen >= $kwLen) {
                 $pos = $outLen - $kwLen;
                 if (substr($out, $pos, $kwLen) === $kw) {
-                    // Check char before keyword
+                    // Check char before keyword.
                     if ($pos === 0) {
                         if ($a === ' ' || $a === "\n") $this->a = '';
                         return true;

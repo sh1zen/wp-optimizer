@@ -1,14 +1,21 @@
 <?php
 /**
+ * Staticcache rules.
+ *
  * @author    sh1zen
  * @copyright Copyright (C) 2024.
  * @license   http://www.gnu.org/licenses/gpl.html GNU/GPL
+ *
+ * @package WPOptimizer
  */
 
 namespace WPOptimizer\modules\supporters;
 
 use WPS\core\StringHelper;
 
+/**
+ * Static cache rules class.
+ */
 class StaticCacheRules
 {
     private const CONTEXT = 'cache';
@@ -17,6 +24,12 @@ class StaticCacheRules
     private const INDEX_WRITE_BATCH_SIZE = 250;
     private const BASE_DEPENDENCY_TYPE = '__entry';
 
+    /**
+     * Normalize rules.
+     *
+     * @param array $rules Rules.
+     * @return array
+     */
     public static function normalize_rules(array $rules): array
     {
         $normalized = [];
@@ -52,6 +65,14 @@ class StaticCacheRules
         return $normalized;
     }
 
+    /**
+     * Create rule.
+     *
+     * @param string $name Name.
+     * @param string $pattern Pattern.
+     * @param string $mode Mode.
+     * @return array
+     */
     public static function create_rule(string $name, string $pattern, string $mode = 'include'): array
     {
         $pattern = trim($pattern);
@@ -67,16 +88,34 @@ class StaticCacheRules
         ];
     }
 
+    /**
+     * Normalize rule mode.
+     *
+     * @param string $mode Mode.
+     * @return string
+     */
     public static function normalize_rule_mode(string $mode): string
     {
         return in_array($mode, ['include', 'exclude'], true) ? $mode : 'include';
     }
 
+    /**
+     * Generate rule id.
+     *
+     * @param string $pattern Pattern.
+     * @return string
+     */
     private static function generate_rule_id(string $pattern): string
     {
         return 'rule-' . substr(md5($pattern . '|' . microtime(true)), 0, 12);
     }
 
+    /**
+     * Pattern is valid.
+     *
+     * @param string $pattern Pattern.
+     * @return bool
+     */
     public static function pattern_is_valid(string $pattern): bool
     {
         $pattern = trim($pattern);
@@ -88,6 +127,12 @@ class StaticCacheRules
         return self::compile_pattern($pattern) !== '';
     }
 
+    /**
+     * Get active rules.
+     *
+     * @param array $rules Rules.
+     * @return array
+     */
     public static function get_active_rules(array $rules): array
     {
         return array_values(array_filter(self::normalize_rules($rules), static function (array $rule): bool {
@@ -95,12 +140,25 @@ class StaticCacheRules
         }));
     }
 
+    /**
+     * Match rule.
+     *
+     * @param array  $rules Rules.
+     * @param string $request_path Request path.
+     * @return array
+     */
     public static function match_rule(array $rules, string $request_path): array
     {
         return self::match_normalized_rules(self::get_active_rules($rules), $request_path);
     }
 
-    /** Match active normalized rules in their original order. */
+    /**
+     * Match active normalized rules in their original order.
+     *
+     * @param array  $rules Rules.
+     *
+     * @param string $request_path Request path.
+     */
     private static function match_normalized_rules(array $rules, string $request_path): array
     {
         $request_path = trim($request_path, '/');
@@ -114,6 +172,12 @@ class StaticCacheRules
         return [];
     }
 
+    /**
+     * Split rules by mode.
+     *
+     * @param array $rules Rules.
+     * @return array
+     */
     public static function split_rules_by_mode(array $rules): array
     {
         $include_rules = [];
@@ -131,7 +195,15 @@ class StaticCacheRules
         return [$include_rules, $exclude_rules];
     }
 
-    /** Normalize once, then apply exclusion precedence and the first matching include. */
+    /**
+     * Normalize once, then apply exclusion precedence and the first matching include.
+     *
+     * @param array  $rules Rules.
+     *
+     * @param string $request_path Request path.
+     *
+     * @param bool   $include_only Include only.
+     */
     public static function cacheability(array $rules, string $request_path, bool $include_only = false): array
     {
         [$include_rules, $exclude_rules] = self::split_rules_by_mode($rules);
@@ -154,7 +226,13 @@ class StaticCacheRules
             : array('cacheable' => true, 'rule_id' => '', 'reason' => '');
     }
 
-    /** Compile once and test the path with and without its leading slash. */
+    /**
+     * Compile once and test the path with and without its leading slash.
+     *
+     * @param string $pattern Pattern.
+     *
+     * @param string $subject Subject.
+     */
     private static function pattern_matches(string $pattern, string $subject): bool
     {
         $compiled_pattern = self::compile_pattern($pattern);
@@ -171,6 +249,12 @@ class StaticCacheRules
         return $matched;
     }
 
+    /**
+     * Compile pattern.
+     *
+     * @param string $pattern Pattern.
+     * @return string
+     */
     private static function compile_pattern(string $pattern): string
     {
         $pattern = trim($pattern);
@@ -197,6 +281,12 @@ class StaticCacheRules
         return '';
     }
 
+    /**
+     * Regex compiles.
+     *
+     * @param string $pattern Pattern.
+     * @return bool
+     */
     private static function regex_compiles(string $pattern): bool
     {
         set_error_handler(static function () {
@@ -207,16 +297,41 @@ class StaticCacheRules
         return $is_valid;
     }
 
+    /**
+     * Record hit.
+     *
+     * @param string $rule_id Rule id.
+     * @param string $namespace Namespace.
+     * @return void
+     */
     public static function record_hit(string $rule_id, string $namespace = 'static'): void
     {
         self::increment_stats($rule_id, 'hits', 'last_hit', $namespace);
     }
 
+    /**
+     * Record miss.
+     *
+     * @param string $rule_id Rule id.
+     * @param string $namespace Namespace.
+     * @return void
+     */
     public static function record_miss(string $rule_id, string $namespace = 'static'): void
     {
         self::increment_stats($rule_id, 'misses', 'last_miss', $namespace);
     }
 
+    /**
+     * Record write.
+     *
+     * @param string $rule_id Rule id.
+     * @param string $cache_key Cache key.
+     * @param string $request_path Request path.
+     * @param int    $bytes Bytes.
+     * @param string $namespace Namespace.
+     * @param array  $metadata Metadata.
+     * @return void
+     */
     public static function record_write(string $rule_id, string $cache_key, string $request_path, int $bytes, string $namespace = 'static', array $metadata = array()): void
     {
         if ($cache_key === '') {
@@ -250,6 +365,15 @@ class StaticCacheRules
         }
     }
 
+    /**
+     * Increment stats.
+     *
+     * @param string $rule_id Rule id.
+     * @param string $counter Counter.
+     * @param string $timestamp_field Timestamp field.
+     * @param string $namespace Namespace.
+     * @return void
+     */
     private static function increment_stats(string $rule_id, string $counter, string $timestamp_field, string $namespace = 'static'): void
     {
         if ($rule_id === '') {
@@ -263,6 +387,13 @@ class StaticCacheRules
         wps('wpopt')->options->upsert($rule_id, self::stats_option($namespace), $stats, self::CONTEXT);
     }
 
+    /**
+     * Get rule stats.
+     *
+     * @param string $rule_id Rule id.
+     * @param string $namespace Namespace.
+     * @return array
+     */
     public static function get_rule_stats(string $rule_id, string $namespace = 'static'): array
     {
         return wp_parse_args(
@@ -278,7 +409,15 @@ class StaticCacheRules
         );
     }
 
-    /** Report SQL-index totals; $cache_group is retained for named and positional callers. */
+    /**
+     * Report SQL-index totals; $cache_group is retained for named and positional callers.
+     *
+     * @param array  $rules Rules.
+     *
+     * @param string $cache_group Cache group.
+     *
+     * @param string $namespace Namespace.
+     */
     public static function get_rules_report(array $rules, string $cache_group, string $namespace = 'static'): array
     {
         $report = [];
@@ -323,6 +462,14 @@ class StaticCacheRules
         return $report;
     }
 
+    /**
+     * Clear rule.
+     *
+     * @param string $rule_id Rule id.
+     * @param string $cache_group Cache group.
+     * @param string $namespace Namespace.
+     * @return int
+     */
     public static function clear_rule(string $rule_id, string $cache_group, string $namespace = 'static'): int
     {
         $rule_id = sanitize_key($rule_id);
@@ -340,6 +487,14 @@ class StaticCacheRules
         );
     }
 
+    /**
+     * Clear by dependencies.
+     *
+     * @param array  $criteria Criteria.
+     * @param string $cache_group Cache group.
+     * @param string $namespace Namespace.
+     * @return int
+     */
     public static function clear_by_dependencies(array $criteria, string $cache_group, string $namespace = 'static'): int
     {
         $criteria = self::normalize_dependency_map($criteria);
@@ -360,6 +515,14 @@ class StaticCacheRules
         return self::clear_indexed_entries($where, $params, $cache_group, $namespace);
     }
 
+    /**
+     * Clear paths.
+     *
+     * @param array  $request_paths Request paths.
+     * @param string $cache_group Cache group.
+     * @param string $namespace Namespace.
+     * @return int
+     */
     public static function clear_paths(array $request_paths, string $cache_group, string $namespace = 'static'): int
     {
         $paths = array_values(array_unique(array_map(static function ($path): string {
@@ -384,6 +547,12 @@ class StaticCacheRules
         return $deleted;
     }
 
+    /**
+     * Normalize dependency map.
+     *
+     * @param array $map Map.
+     * @return array
+     */
     private static function normalize_dependency_map(array $map): array
     {
         $normalized = array();
@@ -399,6 +568,12 @@ class StaticCacheRules
         return $normalized;
     }
 
+    /**
+     * Normalize dependency values.
+     *
+     * @param array $values Values.
+     * @return array
+     */
     private static function normalize_dependency_values(array $values): array
     {
         return array_values(array_unique(array_filter(array_map(static function ($value): string {
@@ -406,11 +581,23 @@ class StaticCacheRules
         }, $values))));
     }
 
+    /**
+     * Cache entries table.
+     *
+     * @param int $blog_id Blog id.
+     * @return string
+     */
     private static function cache_entries_table(int $blog_id = 0): string
     {
         return defined('WPOPT_TABLE_CACHE_ENTRIES') ? wpopt_db_table_name('cache_entries', $blog_id) : '';
     }
 
+    /**
+     * Cache entries table is ready.
+     *
+     * @param int $blog_id Blog id.
+     * @return bool
+     */
     private static function cache_entries_table_is_ready(int $blog_id = 0): bool
     {
         static $ready = array();
@@ -429,6 +616,12 @@ class StaticCacheRules
         return $ready[$table] = $wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s', $table)) === $table;
     }
 
+    /**
+     * Normalize namespace.
+     *
+     * @param string $namespace Namespace.
+     * @return string
+     */
     private static function normalize_namespace(string $namespace): string
     {
         $namespace = sanitize_key($namespace);
@@ -436,12 +629,28 @@ class StaticCacheRules
         return $namespace !== '' ? $namespace : 'static';
     }
 
+    /**
+     * Hash lookup value.
+     *
+     * @param string $value Value.
+     * @return string
+     */
     private static function hash_lookup_value(string $value): string
     {
         return md5($value);
     }
 
-    /** Build shared entry fields once and insert bounded batches of dependency rows. */
+    /**
+     * Build shared entry fields once and insert bounded batches of dependency rows.
+     *
+     * @param string $cache_key Cache key.
+     *
+     * @param string $namespace Namespace.
+     *
+     * @param array  $entry Entry.
+     *
+     * @param array  $dependencies Dependencies.
+     */
     private static function insert_index_rows(string $cache_key, string $namespace, array $entry, array $dependencies): void
     {
         $request_path = trim((string)($entry['path'] ?? ''), '/');
@@ -462,7 +671,11 @@ class StaticCacheRules
         if ($rows) { self::write_index_batch($rows); }
     }
 
-    /** Publish a parameterized multi-row INSERT without per-dependency database calls. */
+    /**
+     * Publish a parameterized multi-row INSERT without per-dependency database calls.
+     *
+     * @param array $rows Rows.
+     */
     private static function write_index_batch(array $rows): void
     {
         global $wpdb;
@@ -475,6 +688,13 @@ class StaticCacheRules
         $wpdb->query(self::prepare_sql($sql, $values));
     }
 
+    /**
+     * Delete index rows.
+     *
+     * @param string $cache_key Cache key.
+     * @param string $namespace Namespace.
+     * @return void
+     */
     private static function delete_index_rows(string $cache_key, string $namespace): void
     {
         if (!self::cache_entries_table_is_ready()) {
@@ -494,6 +714,16 @@ class StaticCacheRules
         );
     }
 
+    /**
+     * Clear indexed entries.
+     *
+     * @param array  $where Where.
+     * @param array  $params Params.
+     * @param string $cache_group Cache group.
+     * @param string $namespace Namespace.
+     * @param bool   $clear_direct Clear direct.
+     * @return int
+     */
     private static function clear_indexed_entries(array $where, array $params, string $cache_group, string $namespace, bool $clear_direct = false): int
     {
         if (empty($where) || !self::cache_entries_table_is_ready()) {
@@ -536,7 +766,18 @@ class StaticCacheRules
         return $deleted;
     }
 
-    /** Remove every dependency row for a bounded batch of exact cache keys. */
+    /**
+     * Remove every dependency row for a bounded batch of exact cache keys.
+     *
+     * @param array    $keys Keys.
+     *
+     * @param string   $namespace Namespace.
+     *
+     * @param string   $table Table.
+     *
+     * @param int|null $updated_before Updated before.
+     * @throws \RuntimeException If the operation cannot be completed.
+     */
     private static function delete_index_batch(array $keys, string $namespace, string $table, ?int $updated_before = null): void
     {
         if (!$keys) { return; }
@@ -558,7 +799,18 @@ class StaticCacheRules
         }
     }
 
-    /** Reconcile the SQL index with disk after expiry cleanup, retaining files that survived. */
+    /**
+     * Reconcile the SQL index with disk after expiry cleanup, retaining files that survived.
+     *
+     * @param string $cache_group Cache group.
+     *
+     * @param string $namespace Namespace.
+     *
+     * @param int    $lifetime Lifetime.
+     *
+     * @param int    $blog_id Blog id.
+     * @throws \RuntimeException If the operation cannot be completed.
+     */
     public static function clear_missing_entries(string $cache_group, string $namespace, int $lifetime, int $blog_id = 0): void
     {
         if (!self::cache_entries_table_is_ready($blog_id)) { return; }
@@ -586,6 +838,13 @@ class StaticCacheRules
         } while (count($keys) === self::ENTRY_BATCH_SIZE);
     }
 
+    /**
+     * Prepare sql.
+     *
+     * @param string $sql Sql.
+     * @param array  $params Params.
+     * @return string
+     */
     private static function prepare_sql(string $sql, array $params): string
     {
         global $wpdb;
@@ -593,6 +852,13 @@ class StaticCacheRules
         return call_user_func_array([$wpdb, 'prepare'], array_merge([$sql], $params));
     }
 
+    /**
+     * Clear all entries.
+     *
+     * @param string $namespace Namespace.
+     * @param int    $blog_id Blog id.
+     * @return void
+     */
     public static function clear_all_entries(string $namespace = 'static', int $blog_id = 0): void
     {
         if (self::cache_entries_table_is_ready($blog_id)) {
@@ -606,11 +872,24 @@ class StaticCacheRules
         }
     }
 
+    /**
+     * Delete rule stats.
+     *
+     * @param string $rule_id Rule id.
+     * @param string $namespace Namespace.
+     * @return void
+     */
     public static function delete_rule_stats(string $rule_id, string $namespace = 'static'): void
     {
         wps('wpopt')->options->remove($rule_id, self::stats_option($namespace), self::CONTEXT);
     }
 
+    /**
+     * Stats option.
+     *
+     * @param string $namespace Namespace.
+     * @return string
+     */
     private static function stats_option(string $namespace): string
     {
         $namespace = sanitize_key($namespace);

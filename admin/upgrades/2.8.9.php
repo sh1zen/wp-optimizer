@@ -6,6 +6,8 @@
  * @author    sh1zen
  * @copyright Copyright (C) 2026.
  * @license   http://www.gnu.org/licenses/gpl.html GNU/GPL
+ *
+ * @package WPOptimizer
  */
 
 require_once WPOPT_SUPPORTERS . 'optisec/localConf.php';

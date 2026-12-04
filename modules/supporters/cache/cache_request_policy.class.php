@@ -1,8 +1,12 @@
 <?php
 /**
+ * Cache request policy.
+ *
  * @author    sh1zen
  * @copyright Copyright (C) 2024.
  * @license   http://www.gnu.org/licenses/gpl.html GNU/GPL
+ *
+ * @package WPOptimizer
  */
 
 namespace WPOptimizer\modules\supporters;
@@ -11,15 +15,34 @@ use WPS\core\Settings;
 use WPS\core\StringHelper;
 use WPOptimizer\core\Compatibility;
 
+/**
+ * Cache request policy class.
+ */
 class CacheRequestPolicy
 {
+    /**
+     * Options.
+     *
+     * @var array
+     */
     private array $options;
 
+    /**
+     * Set up the instance.
+     *
+     * @param array $options Options.
+     */
     public function __construct(array $options)
     {
         $this->options = $options;
     }
 
+    /**
+     * Rule cacheability.
+     *
+     * @param string $request_path Request path.
+     * @return array
+     */
     public function rule_cacheability(string $request_path): array
     {
         return StaticCacheRules::cacheability(
@@ -29,6 +52,12 @@ class CacheRequestPolicy
         );
     }
 
+    /**
+     * Check whether it has no cache cookie.
+     *
+     * @param bool $default_enabled Default enabled.
+     * @return bool
+     */
     public function has_no_cache_cookie(bool $default_enabled = false): bool
     {
         if (!(bool)Settings::get_option($this->options, 'no_cache_cookies_enabled', $default_enabled)) {
@@ -56,6 +85,11 @@ class CacheRequestPolicy
         return false;
     }
 
+    /**
+     * User agent is excluded.
+     *
+     * @return bool
+     */
     public function user_agent_is_excluded(): bool
     {
         if (!(bool)Settings::get_option($this->options, 'user_agent_exclusions_enabled', false)) {
@@ -81,11 +115,21 @@ class CacheRequestPolicy
         return false;
     }
 
+    /**
+     * Automatic bypass reason.
+     *
+     * @return string
+     */
     public function automatic_bypass_reason(): string
     {
         return Compatibility::cache_bypass_reason();
     }
 
+    /**
+     * Normalize request path.
+     *
+     * @return string
+     */
     public static function normalize_request_path(): string
     {
         $path = parse_url((string)($_SERVER['REQUEST_URI'] ?? '/'), PHP_URL_PATH);
@@ -104,6 +148,12 @@ class CacheRequestPolicy
         return trim((string)$path, '/');
     }
 
+    /**
+     * Normalized query string.
+     *
+     * @param array $excluded_keys Excluded keys.
+     * @return string
+     */
     public static function normalized_query_string(array $excluded_keys = array()): string
     {
         if (empty($_GET) || !is_array($_GET)) {
@@ -125,6 +175,13 @@ class CacheRequestPolicy
         return http_build_query($args, '', '&', PHP_QUERY_RFC3986);
     }
 
+    /**
+     * Pattern matches text.
+     *
+     * @param string $pattern Pattern.
+     * @param string $value Value.
+     * @return bool
+     */
     public static function pattern_matches_text(string $pattern, string $value): bool
     {
         $pattern = trim($pattern);
@@ -144,6 +201,13 @@ class CacheRequestPolicy
         return stripos($value, $pattern) !== false;
     }
 
+    /**
+     * Pattern matches.
+     *
+     * @param string $pattern Pattern.
+     * @param string $value Value.
+     * @return bool
+     */
     private function pattern_matches(string $pattern, string $value): bool
     {
         if (!empty($this->options['plain_text_patterns_only'])) {

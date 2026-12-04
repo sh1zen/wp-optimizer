@@ -1,6 +1,10 @@
 <?php
+/**
+ * Bring existing Performance Monitor tables up to date without rebuilding history.
+ *
+ * @package WPOptimizer
+ */
 
-// Bring existing Performance Monitor tables up to date without rebuilding history.
 global $wpdb;
 
 $performance_table = wpopt_db_table_name('request_performance');

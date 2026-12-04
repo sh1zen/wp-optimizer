@@ -1,8 +1,12 @@
 <?php
 /**
+ * Database.
+ *
  * @author    sh1zen
  * @copyright Copyright (C) 2024.
  * @license   http://www.gnu.org/licenses/gpl.html GNU/GPL
+ *
+ * @package WPOptimizer
  */
 
 namespace WPOptimizer\modules;
@@ -17,18 +21,48 @@ use WPS\core\List_Table;
 use WPS\core\UtilEnv;
 use WPS\modules\Module;
 
+/**
+ * Mod database class.
+ */
 class Mod_Database extends Module
 {
+    /**
+     * Name.
+     *
+     * @var string|null
+     */
     public static ?string $name = 'Database Manager';
 
     const BACKUP_PATH = WPOPT_STORAGE . 'backup-db/';
 
+    /**
+     * Ajax limit.
+     *
+     * @var int
+     */
     private int $ajax_limit = 100;
 
+    /**
+     * Context.
+     *
+     * @var string
+     */
     protected string $context = 'wpopt';
 
+    /**
+     * Dependencies loaded.
+     *
+     * @var bool
+     */
     private bool $dependencies_loaded = false;
 
+    /**
+     * Cleanup.
+     *
+     * @param array $settings Settings.
+     * @param array $all_settings All settings.
+     * @return bool
+     */
     public function cleanup(array $settings = array(), array $all_settings = array()): bool
     {
         try {
@@ -44,6 +78,11 @@ class Mod_Database extends Module
         return true;
     }
 
+    /**
+     * Load dependencies.
+     *
+     * @return void
+     */
     private function load_dependencies(): void
     {
         if ($this->dependencies_loaded) {
@@ -55,6 +94,12 @@ class Mod_Database extends Module
         $this->dependencies_loaded = true;
     }
 
+    /**
+     * Cron handler.
+     *
+     * @param array $args Args.
+     * @return void
+     */
     public function cron_handler($args = array())
     {
         $this->load_dependencies();
@@ -62,6 +107,11 @@ class Mod_Database extends Module
         DBSupport::cron_job();
     }
 
+    /**
+     * Cron setting fields.
+     *
+     * @return array
+     */
     public function cron_setting_fields(): array
     {
         return [
@@ -71,6 +121,8 @@ class Mod_Database extends Module
 
     /**
      * Handle the gui for tables list
+     *
+     * @param array $settings Settings.
      */
     public function render_tablesList_panel($settings = array()): string
     {
@@ -150,6 +202,8 @@ class Mod_Database extends Module
 
     /**
      * Handle the gui for backup panel
+     *
+     * @param array $settings Settings.
      */
     public function render_backup_panel($settings = array()): string
     {
@@ -204,11 +258,23 @@ class Mod_Database extends Module
         return ob_get_clean();
     }
 
+    /**
+     * Render database backup files table.
+     *
+     * @param bool $file_mods_disabled File mods disabled.
+     * @return string
+     */
     private function render_database_backup_files_table(bool $file_mods_disabled): string
     {
         return List_Table::generateHTML_table($this->get_database_backup_files_table_args($file_mods_disabled));
     }
 
+    /**
+     * Get database backup files table args.
+     *
+     * @param bool $file_mods_disabled File mods disabled.
+     * @return array
+     */
     private function get_database_backup_files_table_args(bool $file_mods_disabled): array
     {
         $data = $this->get_database_backup_files_table_data($file_mods_disabled);
@@ -237,6 +303,12 @@ class Mod_Database extends Module
         );
     }
 
+    /**
+     * Get database backup files table data.
+     *
+     * @param bool $file_mods_disabled File mods disabled.
+     * @return array
+     */
     private function get_database_backup_files_table_data(bool $file_mods_disabled): array
     {
         $rows = array();
@@ -283,6 +355,11 @@ class Mod_Database extends Module
         );
     }
 
+    /**
+     * Get database backup files columns.
+     *
+     * @return array
+     */
     private function get_database_backup_files_columns(): array
     {
         return array(
@@ -295,6 +372,13 @@ class Mod_Database extends Module
         );
     }
 
+    /**
+     * Render database backup file actions.
+     *
+     * @param string $database_file Database file.
+     * @param bool   $file_mods_disabled File mods disabled.
+     * @return string
+     */
     private function render_database_backup_file_actions(string $database_file, bool $file_mods_disabled): string
     {
         $args = esc_attr(base64_encode(serialize(array('file' => $database_file))));
@@ -322,6 +406,12 @@ class Mod_Database extends Module
         return ob_get_clean();
     }
 
+    /**
+     * Render database backup summary panel.
+     *
+     * @param bool $file_mods_disabled File mods disabled.
+     * @return string
+     */
     private function render_database_backup_summary_panel(bool $file_mods_disabled): string
     {
         ob_start();
@@ -342,6 +432,11 @@ class Mod_Database extends Module
         return ob_get_clean();
     }
 
+    /**
+     * Render database backup summary cards.
+     *
+     * @return string
+     */
     private function render_database_backup_summary_cards(): string
     {
         ob_start();
@@ -359,6 +454,11 @@ class Mod_Database extends Module
         return ob_get_clean();
     }
 
+    /**
+     * Get database backup summary rows.
+     *
+     * @return array
+     */
     private function get_database_backup_summary_rows(): array
     {
         global $wpdb;
@@ -407,6 +507,12 @@ class Mod_Database extends Module
         );
     }
 
+    /**
+     * Handle the handler AJAX request.
+     *
+     * @param array $args Args.
+     * @return void
+     */
     public function ajax_handler($args = array()): void
     {
         $this->load_dependencies();
@@ -517,6 +623,12 @@ class Mod_Database extends Module
         }
     }
 
+    /**
+     * Exec sql.
+     *
+     * @param mixed $sql Sql.
+     * @return array
+     */
     private function exec_sql($sql): array
     {
         if (!$this->can_execute_sql_scripts()) {
@@ -565,11 +677,24 @@ class Mod_Database extends Module
         return $this->new_response(number_format_i18n($success_query) . '/' . number_format_i18n($total_query) . ' ' . __('Query(s) executed successfully', 'wp-optimizer'), 'info', $query_status);
     }
 
+    /**
+     * New response.
+     *
+     * @param mixed  $text Text.
+     * @param string $status Status.
+     * @param array  $extra_data Extra data.
+     * @return array
+     */
     private function new_response($text, $status = 'success', $extra_data = []): array
     {
         return array('text' => $text, 'status' => $status, 'list' => $extra_data);
     }
 
+    /**
+     * Sql execution denied response.
+     *
+     * @return array
+     */
     private function sql_execution_denied_response(): array
     {
         return $this->new_response(
@@ -578,6 +703,13 @@ class Mod_Database extends Module
         );
     }
 
+    /**
+     * Handle option action.
+     *
+     * @param string $action Action.
+     * @param string $option_name Option name.
+     * @return array
+     */
     private function handle_option_action(string $action, string $option_name): array
     {
         $option_name = DBSupport::sanitize_option_name($option_name);
@@ -620,6 +752,13 @@ class Mod_Database extends Module
         return $this->new_response(__('Invalid request.', 'wp-optimizer'), 'error');
     }
 
+    /**
+     * Handle database actions.
+     *
+     * @param mixed $action Action.
+     * @param array $args Args.
+     * @return mixed
+     */
     private function handle_database_actions($action, $args = array())
     {
         switch ($action) {
@@ -721,16 +860,31 @@ class Mod_Database extends Module
         return $response;
     }
 
+    /**
+     * File mods disabled.
+     *
+     * @return bool
+     */
     private function file_mods_disabled(): bool
     {
         return defined('DISALLOW_FILE_MODS') && DISALLOW_FILE_MODS;
     }
 
+    /**
+     * Check whether it can execute sql scripts.
+     *
+     * @return bool
+     */
     private function can_execute_sql_scripts(): bool
     {
         return !is_multisite() || current_user_can('manage_network_options');
     }
 
+    /**
+     * Enqueue scripts.
+     *
+     * @return void
+     */
     public function enqueue_scripts(): void
     {
         parent::enqueue_scripts();
@@ -738,6 +892,12 @@ class Mod_Database extends Module
         wp_enqueue_script('wpopt-db-sweep', $script_asset['url'], array('vendor-wps-js'), $script_asset['version'] ?: WPOPT_VERSION);
     }
 
+    /**
+     * Render sub modules.
+     *
+     * @param bool $standalone Standalone.
+     * @return void
+     */
     public function render_sub_modules(bool $standalone = true): void
     {
         $panels = array(
@@ -799,6 +959,12 @@ class Mod_Database extends Module
         <?php
     }
 
+    /**
+     * Render lazy panel placeholder.
+     *
+     * @param string $panel_id Panel id.
+     * @return string
+     */
     public function render_lazy_panel_placeholder(string $panel_id): string
     {
         return sprintf(
@@ -809,6 +975,12 @@ class Mod_Database extends Module
         );
     }
 
+    /**
+     * Get requested panel id.
+     *
+     * @param mixed $options Options.
+     * @return string
+     */
     private function get_requested_panel_id($options): string
     {
         if (is_array($options)) {
@@ -818,6 +990,13 @@ class Mod_Database extends Module
         return sanitize_key((string)$options);
     }
 
+    /**
+     * Render database panel content.
+     *
+     * @param string $panel_id Panel id.
+     * @param array  $options Options.
+     * @return string
+     */
     private function render_database_panel_content(string $panel_id, array $options = array()): string
     {
         switch ($panel_id) {
@@ -845,6 +1024,12 @@ class Mod_Database extends Module
         return '';
     }
 
+    /**
+     * Sanitize tables list request.
+     *
+     * @param array $options Options.
+     * @return array
+     */
     private function sanitize_tables_list_request(array $options): array
     {
         $request = array();
@@ -876,6 +1061,12 @@ class Mod_Database extends Module
         return $request;
     }
 
+    /**
+     * Sanitize options list request.
+     *
+     * @param array $options Options.
+     * @return array
+     */
     private function sanitize_options_list_request(array $options): array
     {
         $request = array();
@@ -915,6 +1106,12 @@ class Mod_Database extends Module
         return $request;
     }
 
+    /**
+     * Set tables list request.
+     *
+     * @param array $request Request.
+     * @return void
+     */
     private function set_tables_list_request(array $request): void
     {
         foreach (array('paged', 'orderby', 'order', 's') as $key) {
@@ -930,6 +1127,11 @@ class Mod_Database extends Module
         }
     }
 
+    /**
+     * Render sweeper panel.
+     *
+     * @return mixed
+     */
     public function render_sweeper_panel()
     {
         $this->load_dependencies();
@@ -1056,6 +1258,14 @@ class Mod_Database extends Module
         return ob_get_clean();
     }
 
+    /**
+     * Render sweeper table.
+     *
+     * @param array  $sweeper Sweeper.
+     * @param int    $total Total.
+     * @param string $nonce Nonce.
+     * @return string
+     */
     private function render_sweeper_table(array $sweeper, int $total, string $nonce): string
     {
         $rows = array();
@@ -1097,6 +1307,8 @@ class Mod_Database extends Module
 
     /**
      * Handle the gui for wp_options list.
+     *
+     * @param array $settings Settings.
      */
     public function render_options_panel($settings = array()): string
     {
@@ -1143,6 +1355,15 @@ class Mod_Database extends Module
         return ob_get_clean();
     }
 
+    /**
+     * Render options table bottom controls.
+     *
+     * @param array $request Request.
+     * @param int   $total_items Total items.
+     * @param int   $total_pages Total pages.
+     * @param int   $current_page Current page.
+     * @return string
+     */
     private function render_options_table_bottom_controls(array $request, int $total_items, int $total_pages, int $current_page): string
     {
         $pagination = $this->render_options_pagination($request, $total_items, $total_pages, $current_page, 'bottom');
@@ -1154,6 +1375,12 @@ class Mod_Database extends Module
         return '<div class="tablenav bottom">' . $pagination . '<br class="clear"/></div>';
     }
 
+    /**
+     * Normalize options list request.
+     *
+     * @param array $request Request.
+     * @return array
+     */
     private function normalize_options_list_request(array $request): array
     {
         $request['wpopt_autoload'] = $request['wpopt_autoload'] ?? 'all';
@@ -1164,6 +1391,15 @@ class Mod_Database extends Module
         return $request;
     }
 
+    /**
+     * Render options table controls.
+     *
+     * @param array $request Request.
+     * @param int   $total_items Total items.
+     * @param int   $total_pages Total pages.
+     * @param int   $current_page Current page.
+     * @return string
+     */
     private function render_options_table_controls(array $request, int $total_items, int $total_pages, int $current_page): string
     {
         ob_start();
@@ -1189,6 +1425,13 @@ class Mod_Database extends Module
         return ob_get_clean();
     }
 
+    /**
+     * Render options table.
+     *
+     * @param array $rows Rows.
+     * @param array $request Request.
+     * @return string
+     */
     private function render_options_table(array $rows, array $request): string
     {
         $columns = array(
@@ -1222,6 +1465,13 @@ class Mod_Database extends Module
         ));
     }
 
+    /**
+     * Render option name.
+     *
+     * @param string $option_name Option name.
+     * @param bool   $protected Protected.
+     * @return string
+     */
     private function render_option_name(string $option_name, bool $protected): string
     {
         $args = esc_attr(base64_encode(serialize(array('option-name' => $option_name))));
@@ -1240,6 +1490,14 @@ class Mod_Database extends Module
         );
     }
 
+    /**
+     * Render option autoload.
+     *
+     * @param string $option_name Option name.
+     * @param string $autoload Autoload.
+     * @param bool   $protected Protected.
+     * @return string
+     */
     private function render_option_autoload(string $option_name, string $autoload, bool $protected): string
     {
         $autoloads = DBSupport::option_autoloads($autoload);
@@ -1254,6 +1512,13 @@ class Mod_Database extends Module
         );
     }
 
+    /**
+     * Render option actions.
+     *
+     * @param string $option_name Option name.
+     * @param bool   $protected Protected.
+     * @return string
+     */
     private function render_option_actions(string $option_name, bool $protected): string
     {
         $args = esc_attr(base64_encode(serialize(array('option-name' => $option_name))));
@@ -1274,6 +1539,16 @@ class Mod_Database extends Module
         return '<div class="wpopt-option-actions">' . $delete_button . '</div>';
     }
 
+    /**
+     * Render options pagination.
+     *
+     * @param array  $request Request.
+     * @param int    $total_items Total items.
+     * @param int    $total_pages Total pages.
+     * @param int    $current_page Current page.
+     * @param string $which Which.
+     * @return string
+     */
     private function render_options_pagination(array $request, int $total_items, int $total_pages, int $current_page, string $which): string
     {
         if ($total_items <= 0 || $total_pages <= 1) {
@@ -1312,6 +1587,13 @@ class Mod_Database extends Module
         return ob_get_clean();
     }
 
+    /**
+     * Get options table url.
+     *
+     * @param array $request Request.
+     * @param array $overrides Overrides.
+     * @return string
+     */
     private function get_options_table_url(array $request, array $overrides = array()): string
     {
         $args = array(
@@ -1340,6 +1622,14 @@ class Mod_Database extends Module
         return add_query_arg($args, wps_module_panel_url('database', 'db-options', 'wpopt'));
     }
 
+    /**
+     * Display list table on panel url.
+     *
+     * @param \WP_List_Table $table Table.
+     * @param string         $module Module.
+     * @param string         $panel Panel.
+     * @return void
+     */
     private function display_list_table_on_panel_url(\WP_List_Table $table, string $module, string $panel): void
     {
         $original_request_uri = $_SERVER['REQUEST_URI'] ?? '';
@@ -1353,6 +1643,12 @@ class Mod_Database extends Module
         }
     }
 
+    /**
+     * Get admin request uri.
+     *
+     * @param string $url Url.
+     * @return string
+     */
     private function get_admin_request_uri(string $url): string
     {
         $path = wp_parse_url($url, PHP_URL_PATH) ?: '';
@@ -1362,6 +1658,12 @@ class Mod_Database extends Module
         return $path . ($query ? '?' . $query : '') . ($fragment ? '#' . $fragment : '');
     }
 
+    /**
+     * Render options summary cards.
+     *
+     * @param array $summary Summary.
+     * @return string
+     */
     private function render_options_summary_cards(array $summary): string
     {
         $autoload_size = (int)($summary['autoload_size'] ?? 0);
@@ -1391,6 +1693,13 @@ class Mod_Database extends Module
         return ob_get_clean();
     }
 
+    /**
+     * Validate settings.
+     *
+     * @param mixed $input Input.
+     * @param bool  $filtering Filtering.
+     * @return array
+     */
     public function validate_settings($input, $filtering = false): array
     {
         $new_valid = parent::validate_settings($input, $filtering);
@@ -1412,6 +1721,12 @@ class Mod_Database extends Module
         return $new_valid;
     }
 
+    /**
+     * Restricted access.
+     *
+     * @param string $context Context.
+     * @return bool
+     */
     public function restricted_access($context = 'settings'): bool
     {
         switch ($context) {
@@ -1426,10 +1741,22 @@ class Mod_Database extends Module
         }
     }
 
+    /**
+     * Initialize the component.
+     *
+     * @return void
+     */
     protected function init(): void
     {
     }
 
+    /**
+     * Activate.
+     *
+     * @param array $settings Settings.
+     * @param array $all_settings All settings.
+     * @return bool
+     */
     public function activate(array $settings = array(), array $all_settings = array()): bool
     {
         try {
@@ -1442,6 +1769,12 @@ class Mod_Database extends Module
         }
     }
 
+    /**
+     * Setting fields.
+     *
+     * @param string $filter Filter.
+     * @return array
+     */
     protected function setting_fields($filter = ''): array
     {
         $media = MediaMetadata::bootstrap();

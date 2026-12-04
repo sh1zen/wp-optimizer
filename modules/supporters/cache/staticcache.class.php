@@ -1,6 +1,8 @@
 <?php
 /**
  * Backward-compatible loader for the static cache runtime.
+ *
+ * @package WPOptimizer
  */
 
 namespace WPOptimizer\modules\supporters;

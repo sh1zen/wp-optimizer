@@ -1,27 +1,42 @@
 <?php
 /**
+ * Db list table.
+ *
  * @author    sh1zen
  * @copyright Copyright (C) 2024.
  * @license   http://www.gnu.org/licenses/gpl.html GNU/GPL
+ *
+ * @package WPOptimizer
  */
 
 namespace WPOptimizer\modules\supporters;
 
 use WPS\core\UtilEnv;
 
+/**
+ * Db list table class.
+ */
 class DB_List_Table extends \WPS\core\List_Table
 {
     /**
+     * Response message.
+     *
      * @var mixed|string|void
      */
     private $response_message;
 
     /**
+     * Response type.
+     *
      * @var mixed|string
      */
     private $response_type;
 
-    /** Class constructor */
+    /**
+     * Class constructor
+     *
+     * @param string $pagination_base_url Pagination base url.
+     */
     public function __construct(string $pagination_base_url = '')
     {
         $this->response_type = 'updated';
@@ -42,8 +57,8 @@ class DB_List_Table extends \WPS\core\List_Table
     /**
      * Render a column when no column specific method exist.
      *
-     * @param array $item
-     * @param string $column_name
+     * @param array  $item Item.
+     * @param string $column_name Column name.
      *
      * @return mixed
      */
@@ -60,14 +75,14 @@ class DB_List_Table extends \WPS\core\List_Table
             case 'table_rows':
                 return $item[$column_name];
             default:
-                return print_r($item, true); //Show the whole array for troubleshooting purposes
+                return print_r($item, true); // Show the whole array for troubleshooting purposes.
         }
     }
 
     /**
      * Render the bulk edit checkbox
      *
-     * @param array $item
+     * @param array $item Item.
      *
      * @return string
      */
@@ -161,6 +176,11 @@ class DB_List_Table extends \WPS\core\List_Table
         );
     }
 
+    /**
+     * Process bulk action.
+     *
+     * @return void
+     */
     public function process_bulk_action()
     {
         global $wpdb;
@@ -226,8 +246,8 @@ class DB_List_Table extends \WPS\core\List_Table
     /**
      * Retrieve customers data from the database
      *
-     * @param int $per_page
-     * @param int $current_page
+     * @param int $per_page Per page.
+     * @param int $current_page Current page.
      *
      * @return array
      */
@@ -293,6 +313,12 @@ class DB_List_Table extends \WPS\core\List_Table
         return $items_to_display;
     }
 
+    /**
+     * Extra tablenav.
+     *
+     * @param mixed $which Which.
+     * @return void
+     */
     protected function extra_tablenav($which)
     {
     }

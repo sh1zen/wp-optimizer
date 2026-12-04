@@ -1,8 +1,12 @@
 <?php
 /**
+ * Minify.
+ *
  * @author    sh1zen
  * @copyright Copyright (C) 2024.
  * @license   http://www.gnu.org/licenses/gpl.html GNU/GPL
+ *
+ * @package WPOptimizer
  */
 
 namespace WPOptimizer\modules\supporters;
@@ -10,16 +14,45 @@ namespace WPOptimizer\modules\supporters;
 use WPS\core\StringHelper;
 use WPS\core\UtilEnv;
 
+/**
+ * Minify class.
+ */
 class Minify
 {
+    /**
+     * Content.
+     *
+     * @var string
+     */
     protected string $content;
 
+    /**
+     * Keep comments.
+     *
+     * @var bool
+     */
     protected bool $keepComments;
 
+    /**
+     * Multi process.
+     *
+     * @var bool
+     */
     protected bool $multiProcess = false;
 
+    /**
+     * Options.
+     *
+     * @var array
+     */
     protected array $options;
 
+    /**
+     * Set up the instance.
+     *
+     * @param mixed $content Content.
+     * @param array $options Options.
+     */
     public function __construct($content, $options = [])
     {
         $this->content = str_replace("\r\n", "\n", trim($content));
@@ -28,6 +61,13 @@ class Minify
         $this->keepComments = isset($options['comments']) && UtilEnv::to_boolean($options['comments']);
     }
 
+    /**
+     * Minify.
+     *
+     * @param mixed $content Content.
+     * @param array $options Options.
+     * @return mixed
+     */
     public static function minify($content, $options = [])
     {
         $minifier = new static($content, $options);
@@ -37,10 +77,20 @@ class Minify
         return $minifier->export();
     }
 
+    /**
+     * Run.
+     *
+     * @return void
+     */
     public function run()
     {
     }
 
+    /**
+     * Export.
+     *
+     * @return mixed
+     */
     public function export()
     {
         return $this->content;

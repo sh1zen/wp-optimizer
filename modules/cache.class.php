@@ -1,8 +1,12 @@
 <?php
 /**
+ * Cache.
+ *
  * @author    sh1zen
  * @copyright Copyright (C) 2024.
  * @license   http://www.gnu.org/licenses/gpl.html GNU/GPL
+ *
+ * @package WPOptimizer
  */
 
 namespace WPOptimizer\modules;
@@ -28,19 +32,62 @@ use WPOptimizer\modules\supporters\WP_Htaccess;
 
 require_once __DIR__ . '/supporters/cache/querycache_types.class.php';
 
+/**
+ * Mod cache class.
+ */
 class Mod_Cache extends Module
 {
+    /**
+     * Name.
+     *
+     * @var string|null
+     */
     public static ?string $name = 'Cache';
 
+    /**
+     * Storage internal.
+     *
+     * @var string
+     */
     public static string $storage_internal = 'cache';
 
 
+    /**
+     * Context.
+     *
+     * @var string
+     */
     protected string $context = 'wpopt';
 
+    /**
+     * Dependencies loaded.
+     *
+     * @var bool
+     */
     private bool $dependencies_loaded = false;
+    /**
+     * Cache auto purge suspensions.
+     *
+     * @var array
+     */
     private array $cache_auto_purge_suspensions = array();
+    /**
+     * Cache auto purge dirty.
+     *
+     * @var array
+     */
     private array $cache_auto_purge_dirty = array();
+    /**
+     * Cache runtime suspensions.
+     *
+     * @var array
+     */
     private array $cache_runtime_suspensions = array();
+    /**
+     * Cache trash cleanup registered.
+     *
+     * @var bool
+     */
     private bool $cache_trash_cleanup_registered = false;
 
     private const DEFAULT_STATIC_LIFESPAN = '04:00';
@@ -72,6 +119,13 @@ class Mod_Cache extends Module
         'disable_admin_cache'           => self::DEFAULT_LAYER_DISABLE_ADMIN_CACHE,
     );
 
+    /**
+     * Validate settings.
+     *
+     * @param mixed $input Input.
+     * @param bool  $filtering Filtering.
+     * @return array
+     */
     public function validate_settings($input, $filtering = false): array
     {
         $new_valid = parent::validate_settings($input, $filtering);
@@ -163,7 +217,19 @@ class Mod_Cache extends Module
         return $new_valid;
     }
 
-    /** Validate shared cache settings, retaining each layer's fields and invalidation policy. */
+    /**
+     * Validate shared cache settings, retaining each layer's fields and invalidation policy.
+     *
+     * @param string $layer Layer.
+     *
+     * @param array  $layer_settings Layer settings.
+     *
+     * @param mixed  $input Input.
+     *
+     * @param bool   $filtering Filtering.
+     *
+     * @param bool   $options_changed Options changed.
+     */
     private function validate_cache_layer_settings(string $layer, array $layer_settings, $input, bool $filtering, bool &$options_changed): array
     {
         $input = (array)$input;
@@ -249,7 +315,19 @@ class Mod_Cache extends Module
         return $layer_settings;
     }
 
-    /** Read nested or flat layer input, preserving submitted-value precedence. */
+    /**
+     * Read nested or flat layer input, preserving submitted-value precedence.
+     *
+     * @param string $layer Layer.
+     *
+     * @param array  $input Input.
+     *
+     * @param bool   $filtering Filtering.
+     *
+     * @param string $option_key Option key.
+     *
+     * @param mixed  $current_value Current value.
+     */
     private function read_layer_input(string $layer, array $input, bool $filtering, string $option_key, $current_value)
     {
         if (isset($input[$layer]) && is_array($input[$layer]) && array_key_exists($option_key, $input[$layer])) {
@@ -265,7 +343,21 @@ class Mod_Cache extends Module
         return array_key_exists($flat_key, $input) ? $input[$flat_key] : $current_value;
     }
 
-    /** Only submitted, non-filtered input can trigger cache invalidation. */
+    /**
+     * Only submitted, non-filtered input can trigger cache invalidation.
+     *
+     * @param string $layer Layer.
+     *
+     * @param array  $input Input.
+     *
+     * @param bool   $filtering Filtering.
+     *
+     * @param string $option_key Option key.
+     *
+     * @param mixed  $current_value Current value.
+     *
+     * @param mixed  $new_value New value.
+     */
     private function layer_input_changed(string $layer, array $input, bool $filtering, string $option_key, $current_value, $new_value): bool
     {
         if ($filtering || !$this->layer_input_exists($layer, $input, $filtering, $option_key)) {
@@ -275,7 +367,17 @@ class Mod_Cache extends Module
         return $current_value !== $new_value;
     }
 
-    /** Recognize explicit null values in either supported input representation. */
+    /**
+     * Recognize explicit null values in either supported input representation.
+     *
+     * @param string $layer Layer.
+     *
+     * @param array  $input Input.
+     *
+     * @param bool   $filtering Filtering.
+     *
+     * @param string $option_key Option key.
+     */
     private function layer_input_exists(string $layer, array $input, bool $filtering, string $option_key): bool
     {
         if (isset($input[$layer]) && is_array($input[$layer]) && array_key_exists($option_key, $input[$layer])) {
@@ -291,6 +393,14 @@ class Mod_Cache extends Module
         return $filtering && Settings::get_option($input, $flat_key, null) !== null;
     }
 
+    /**
+     * Cache layer configuration form submitted.
+     *
+     * @param string $layer Layer.
+     * @param array  $input Input.
+     * @param bool   $filtering Filtering.
+     * @return bool
+     */
     private function cache_layer_configuration_form_submitted(string $layer, array $input, bool $filtering): bool
     {
         if ($filtering) {
@@ -306,6 +416,12 @@ class Mod_Cache extends Module
         return false;
     }
 
+    /**
+     * Cache layer configuration keys.
+     *
+     * @param string $layer Layer.
+     * @return array
+     */
     private function cache_layer_configuration_keys(string $layer): array
     {
         $keys = array(
@@ -341,6 +457,12 @@ class Mod_Cache extends Module
         return $keys;
     }
 
+    /**
+     * Cache layer boolean defaults.
+     *
+     * @param string $layer Layer.
+     * @return array
+     */
     private function cache_layer_boolean_defaults(string $layer): array
     {
         if ($layer === 'static_pages') {
@@ -358,11 +480,22 @@ class Mod_Cache extends Module
         return $defaults;
     }
 
+    /**
+     * Check whether it can manage global dropins.
+     *
+     * @return bool
+     */
     private function can_manage_global_dropins(): bool
     {
         return !is_multisite() || current_user_can('manage_network_options');
     }
 
+    /**
+     * Report dropin install failure.
+     *
+     * @param string $name Name.
+     * @return void
+     */
     private function report_dropin_install_failure(string $name): void
     {
         $message = sprintf(__('Could not install the %s cache drop-in. Check for an existing drop-in and verify that the content directory is writable.', 'wp-optimizer'), $name);
@@ -370,6 +503,12 @@ class Mod_Cache extends Module
         error_log($message);
     }
 
+    /**
+     * Protect global dropin settings.
+     *
+     * @param array $settings Settings.
+     * @return array
+     */
     private function protect_global_dropin_settings(array $settings): array
     {
         if ($this->can_manage_global_dropins()) {
@@ -383,11 +522,24 @@ class Mod_Cache extends Module
         return $settings;
     }
 
+    /**
+     * Check whether it can manage cache layer.
+     *
+     * @param string $layer Layer.
+     * @return bool
+     */
     private function can_manage_cache_layer(string $layer): bool
     {
         return !in_array($layer, self::GLOBAL_DROPIN_LAYERS, true) || $this->can_manage_global_dropins();
     }
 
+    /**
+     * Cleanup.
+     *
+     * @param array $settings Settings.
+     * @param array $all_settings All settings.
+     * @return bool
+     */
     public function cleanup(array $settings = array(), array $all_settings = array()): bool
     {
         $this->load_dependencies();
@@ -407,6 +559,13 @@ class Mod_Cache extends Module
         return $response;
     }
 
+    /**
+     * Activate.
+     *
+     * @param array $settings Settings.
+     * @param array $all_settings All settings.
+     * @return bool
+     */
     public function activate(array $settings = array(), array $all_settings = array()): bool
     {
         $this->load_dependencies();
@@ -442,6 +601,11 @@ class Mod_Cache extends Module
         return $response;
     }
 
+    /**
+     * Load dependencies.
+     *
+     * @return void
+     */
     private function load_dependencies(): void
     {
         if ($this->dependencies_loaded) {
@@ -457,6 +621,12 @@ class Mod_Cache extends Module
         $this->dependencies_loaded = true;
     }
 
+    /**
+     * Flush cache blog.
+     *
+     * @param mixed $blog_id Blog id.
+     * @return void
+     */
     public function flush_cache_blog($blog_id): void
     {
         $blog_id = absint($blog_id);
@@ -471,7 +641,11 @@ class Mod_Cache extends Module
         $this->flush_single_cache_layer('wp_query', $blog_id);
     }
 
-    /** Flush each site in the network identified by WordPress's network-cache hook. */
+    /**
+     * Flush each site in the network identified by WordPress's network-cache hook.
+     *
+     * @param mixed $network_id Network id.
+     */
     public function flush_cache_network($network_id): void
     {
         $network_id = absint($network_id);
@@ -485,11 +659,24 @@ class Mod_Cache extends Module
         }
     }
 
+    /**
+     * Flush handler.
+     *
+     * @param mixed $arg Arg.
+     * @return void
+     */
     public function flush_handler($arg = null): void
     {
         $this->flush_cache();
     }
 
+    /**
+     * Purge query cache for post id.
+     *
+     * @param int           $post_id Post id.
+     * @param \WP_Post|null $post Post.
+     * @return void
+     */
     public function purge_query_cache_for_post_id($post_id = 0, ?\WP_Post $post = null): void
     {
         $post_id = absint($post_id);
@@ -506,7 +693,15 @@ class Mod_Cache extends Module
         }
     }
 
-    /** The regular post-cache hook covers the new type. Invalidate the old type as well. */
+    /**
+     * The regular post-cache hook covers the new type. Invalidate the old type as well.
+     *
+     * @param int      $post_id Post id.
+     *
+     * @param \WP_Post $after After.
+     *
+     * @param \WP_Post $before Before.
+     */
     public function purge_query_cache_for_post_type_change(int $post_id, \WP_Post $after, \WP_Post $before): void
     {
         if ($before->post_type !== $after->post_type && $this->wp_query_auto_purge_is_enabled()) {
@@ -514,6 +709,11 @@ class Mod_Cache extends Module
         }
     }
 
+    /**
+     * Purge query cache for comments.
+     *
+     * @return void
+     */
     public function purge_query_cache_for_comments(): void
     {
         // Native comment-count changes already clean the affected post cache.
@@ -522,6 +722,12 @@ class Mod_Cache extends Module
         }
     }
 
+    /**
+     * Purge query cache for taxonomy.
+     *
+     * @param string $taxonomy Taxonomy.
+     * @return void
+     */
     public function purge_query_cache_for_taxonomy(string $taxonomy = ''): void
     {
         if (!$this->wp_query_auto_purge_is_enabled() || $taxonomy === '') {
@@ -531,6 +737,12 @@ class Mod_Cache extends Module
         QueryCache::invalidate_scopes(array('terms'));
     }
 
+    /**
+     * Purge query cache for user.
+     *
+     * @param int $user User.
+     * @return void
+     */
     public function purge_query_cache_for_user($user = 0): void
     {
         $user_id = is_object($user) ? absint($user->ID ?? 0) : absint($user);
@@ -539,6 +751,12 @@ class Mod_Cache extends Module
         }
     }
 
+    /**
+     * Flush cache.
+     *
+     * @param bool $just_expired Just expired.
+     * @return void
+     */
     private function flush_cache($just_expired = false): void
     {
         if (!$this->has_active_cache_layers()) {
@@ -559,6 +777,15 @@ class Mod_Cache extends Module
         }
     }
 
+    /**
+     * Flush cache layers.
+     *
+     * @param bool $just_expired Just expired.
+     * @param bool $flush_query Flush query.
+     * @param bool $flush_static Flush static.
+     * @param bool $flush_db Flush db.
+     * @return void
+     */
     private function flush_cache_layers(bool $just_expired, bool $flush_query, bool $flush_static, bool $flush_db): void
     {
         if ($flush_query) {
@@ -594,6 +821,11 @@ class Mod_Cache extends Module
         $this->sync_cache_auto_purge_globals();
     }
 
+    /**
+     * Actions.
+     *
+     * @return void
+     */
     public function actions(): void
     {
         $this->register_cache_trash_cleanup();
@@ -622,6 +854,12 @@ class Mod_Cache extends Module
         }, false, true);
     }
 
+    /**
+     * Schedule expired cache cleanup.
+     *
+     * @param array $settings Settings.
+     * @return void
+     */
     private function schedule_expired_cache_cleanup(array $settings): void
     {
         if (!$this->settings_have_active_cache_layers($settings)) {
@@ -634,6 +872,12 @@ class Mod_Cache extends Module
         }, '06:00');
     }
 
+    /**
+     * Handle the handler AJAX request.
+     *
+     * @param array $args Args.
+     * @return void
+     */
     public function ajax_handler($args = array()): void
     {
         if (!current_user_can('manage_options')) {
@@ -661,6 +905,13 @@ class Mod_Cache extends Module
         ), $notice_status);
     }
 
+    /**
+     * Handle cache action.
+     *
+     * @param string $action Action.
+     * @param array  $input Input.
+     * @return bool
+     */
     private function handle_cache_action(string $action, array $input = array()): bool
     {
         if (strpos($action, 'reset_cache:') === 0) {
@@ -728,6 +979,13 @@ class Mod_Cache extends Module
         return false;
     }
 
+    /**
+     * Parse cache rule action.
+     *
+     * @param string $action Action.
+     * @param string $prefix Prefix.
+     * @return array
+     */
     private function parse_cache_rule_action(string $action, string $prefix): array
     {
         $parts = explode(':', substr($action, strlen($prefix)), 2);
@@ -738,6 +996,12 @@ class Mod_Cache extends Module
         ];
     }
 
+    /**
+     * Cache action layer.
+     *
+     * @param string $action Action.
+     * @return string
+     */
     private function cache_action_layer(string $action): string
     {
         if ($action === 'add_static_rule' || strpos($action, '_static_rule') !== false) {
@@ -753,6 +1017,12 @@ class Mod_Cache extends Module
         return 'static_pages';
     }
 
+    /**
+     * Reset cache layer.
+     *
+     * @param string $layer Layer.
+     * @return bool
+     */
     private function reset_cache_layer(string $layer): bool
     {
         $layer = sanitize_key($layer);
@@ -771,6 +1041,11 @@ class Mod_Cache extends Module
         return true;
     }
 
+    /**
+     * Get cache layers.
+     *
+     * @return array
+     */
     private function get_cache_layers(): array
     {
         $this->load_dependencies();
@@ -837,6 +1112,13 @@ class Mod_Cache extends Module
         return $layers;
     }
 
+    /**
+     * Add cache rule.
+     *
+     * @param string $layer Layer.
+     * @param array  $input Input.
+     * @return bool
+     */
     private function add_cache_rule(string $layer, array $input): bool
     {
         $layer = $this->normalize_cache_layer($layer);
@@ -862,6 +1144,13 @@ class Mod_Cache extends Module
         return $this->update_cache_layer_rules($layer, $rules);
     }
 
+    /**
+     * Clear cache rule.
+     *
+     * @param string $layer Layer.
+     * @param string $rule_id Rule id.
+     * @return bool
+     */
     private function clear_cache_rule(string $layer, string $rule_id): bool
     {
         $layer = $this->normalize_cache_layer($layer);
@@ -876,6 +1165,13 @@ class Mod_Cache extends Module
         return true;
     }
 
+    /**
+     * Reset cache rule stats.
+     *
+     * @param string $layer Layer.
+     * @param string $rule_id Rule id.
+     * @return bool
+     */
     private function reset_cache_rule_stats(string $layer, string $rule_id): bool
     {
         $layer = $this->normalize_cache_layer($layer);
@@ -890,6 +1186,13 @@ class Mod_Cache extends Module
         return true;
     }
 
+    /**
+     * Remove cache rule.
+     *
+     * @param string $layer Layer.
+     * @param string $rule_id Rule id.
+     * @return bool
+     */
     private function remove_cache_rule(string $layer, string $rule_id): bool
     {
         $layer = $this->normalize_cache_layer($layer);
@@ -921,6 +1224,13 @@ class Mod_Cache extends Module
         return $this->update_cache_layer_rules($layer, $rules);
     }
 
+    /**
+     * Toggle cache rule mode.
+     *
+     * @param string $layer Layer.
+     * @param string $rule_id Rule id.
+     * @return bool
+     */
     private function toggle_cache_rule_mode(string $layer, string $rule_id): bool
     {
         $layer = $this->normalize_cache_layer($layer);
@@ -958,11 +1268,22 @@ class Mod_Cache extends Module
         return $updated;
     }
 
+    /**
+     * Get static page rules.
+     *
+     * @return array
+     */
     private function get_static_page_rules(): array
     {
         return (array)wps('wpopt')->settings->get($this->slug . '.static_pages.rules', []);
     }
 
+    /**
+     * Get cache layer rules.
+     *
+     * @param string $layer Layer.
+     * @return array
+     */
     private function get_cache_layer_rules(string $layer): array
     {
         $layer = $this->normalize_cache_layer($layer);
@@ -974,6 +1295,12 @@ class Mod_Cache extends Module
         return (array)wps('wpopt')->settings->get($this->slug . ".{$layer}.rules", []);
     }
 
+    /**
+     * Normalize cache layer.
+     *
+     * @param string $layer Layer.
+     * @return string
+     */
     private function normalize_cache_layer(string $layer): string
     {
         $layer = sanitize_key($layer);
@@ -981,16 +1308,34 @@ class Mod_Cache extends Module
         return $this->cache_layer_is_configurable($layer) && $this->can_manage_cache_layer($layer) ? $layer : '';
     }
 
+    /**
+     * Cache layer is configurable.
+     *
+     * @param string $layer Layer.
+     * @return bool
+     */
     private function cache_layer_is_configurable(string $layer): bool
     {
         return in_array($layer, array('static_pages', 'wp_query', 'wp_db'), true);
     }
 
+    /**
+     * Cache layer supports rules.
+     *
+     * @param string $layer Layer.
+     * @return bool
+     */
     private function cache_layer_supports_rules(string $layer): bool
     {
         return $layer === 'static_pages';
     }
 
+    /**
+     * Cache layer label.
+     *
+     * @param string $layer Layer.
+     * @return string
+     */
     private function cache_layer_label(string $layer): string
     {
         switch ($layer) {
@@ -1005,11 +1350,23 @@ class Mod_Cache extends Module
         return __('Cache', 'wp-optimizer');
     }
 
+    /**
+     * Cache layer rules namespace.
+     *
+     * @param string $layer Layer.
+     * @return string
+     */
     private function cache_layer_rules_namespace(string $layer): string
     {
         return $layer === 'static_pages' ? 'static' : $layer;
     }
 
+    /**
+     * Cache layer storage group.
+     *
+     * @param string $layer Layer.
+     * @return string
+     */
     private function cache_layer_storage_group(string $layer): string
     {
         $this->load_dependencies();
@@ -1025,6 +1382,13 @@ class Mod_Cache extends Module
         return StaticCache::get_static_cache_group();
     }
 
+    /**
+     * Flush single cache layer.
+     *
+     * @param string $layer Layer.
+     * @param int    $blog_id Blog id.
+     * @return void
+     */
     private function flush_single_cache_layer(string $layer, int $blog_id = 0): void
     {
         if ($layer === 'wp_query') {
@@ -1043,6 +1407,12 @@ class Mod_Cache extends Module
         $this->flush_static_cache_layer($blog_id);
     }
 
+    /**
+     * Flush static cache layer.
+     *
+     * @param int $blog_id Blog id.
+     * @return void
+     */
     private function flush_static_cache_layer(int $blog_id = 0): void
     {
         require_once WPOPT_SUPPORTERS . 'cache/staticcache.class.php';
@@ -1053,22 +1423,44 @@ class Mod_Cache extends Module
         StaticCacheRules::clear_all_entries('static', $blog_id);
     }
 
+    /**
+     * Deactivate static cache layer.
+     *
+     * @return void
+     */
     private function deactivate_static_cache_layer(): void
     {
         $this->flush_static_cache_layer();
         $this->deactivate_static_direct_access_fast();
     }
 
+    /**
+     * Flush static direct index.
+     *
+     * @return void
+     */
     private function flush_static_direct_index(): void
     {
         StaticCacheDirectAccess::clear_index();
     }
 
+    /**
+     * Deactivate static direct access fast.
+     *
+     * @return bool
+     */
     private function deactivate_static_direct_access_fast(): bool
     {
         return StaticCacheDirectAccess::deactivate();
     }
 
+    /**
+     * Flush cache storage group.
+     *
+     * @param string $storage_group Storage group.
+     * @param int    $blog_id Blog id.
+     * @return void
+     */
     private function flush_cache_storage_group(string $storage_group, int $blog_id = 0): void
     {
         if ($storage_group === '') {
@@ -1096,11 +1488,21 @@ class Mod_Cache extends Module
         }
     }
 
+    /**
+     * Cache trash root.
+     *
+     * @return string
+     */
     private function cache_trash_root(): string
     {
         return trailingslashit(WPOPT_STORAGE) . 'cache-trash';
     }
 
+    /**
+     * Register cache trash cleanup.
+     *
+     * @return void
+     */
     private function register_cache_trash_cleanup(): void
     {
         if ($this->cache_trash_cleanup_registered) {
@@ -1115,6 +1517,12 @@ class Mod_Cache extends Module
         }
     }
 
+    /**
+     * Schedule cache trash cleanup.
+     *
+     * @param int $delay Delay.
+     * @return void
+     */
     private function schedule_cache_trash_cleanup(int $delay = 60): void
     {
         if (!function_exists('wp_next_scheduled') || !function_exists('wp_schedule_single_event')) {
@@ -1126,6 +1534,11 @@ class Mod_Cache extends Module
         }
     }
 
+    /**
+     * Cleanup cache trash.
+     *
+     * @return void
+     */
     public function cleanup_cache_trash(): void
     {
         if ($this->delete_cache_trash_batch()) {
@@ -1133,6 +1546,11 @@ class Mod_Cache extends Module
         }
     }
 
+    /**
+     * Delete cache trash batch.
+     *
+     * @return bool
+     */
     private function delete_cache_trash_batch(): bool
     {
         $trash_root = realpath($this->cache_trash_root());
@@ -1175,6 +1593,11 @@ class Mod_Cache extends Module
         return $this->cache_trash_has_entries();
     }
 
+    /**
+     * Cache trash has entries.
+     *
+     * @return bool
+     */
     private function cache_trash_has_entries(): bool
     {
         $trash_root = realpath($this->cache_trash_root());
@@ -1190,6 +1613,13 @@ class Mod_Cache extends Module
         }
     }
 
+    /**
+     * Path is inside.
+     *
+     * @param string $path Path.
+     * @param string $base Base.
+     * @return bool
+     */
     private function path_is_inside(string $path, string $base): bool
     {
         $path = wp_normalize_path($path);
@@ -1198,6 +1628,12 @@ class Mod_Cache extends Module
         return strpos($path, $base) === 0;
     }
 
+    /**
+     * Normalize static user scope.
+     *
+     * @param mixed $scope Scope.
+     * @return string
+     */
     private function normalize_static_user_scope($scope): string
     {
         $scope = is_scalar($scope) ? sanitize_key((string)$scope) : '';
@@ -1209,7 +1645,11 @@ class Mod_Cache extends Module
         return self::DEFAULT_STATIC_USER_SCOPE;
     }
 
-    /** Normalize the literal/regex lists shared by cache settings and runtime options. */
+    /**
+     * Normalize the literal/regex lists shared by cache settings and runtime options.
+     *
+     * @param mixed $patterns Patterns.
+     */
     private function normalize_cache_patterns($patterns): array
     {
         if (is_string($patterns)) {
@@ -1225,6 +1665,11 @@ class Mod_Cache extends Module
         }, $patterns))));
     }
 
+    /**
+     * Default static user agent exclusions.
+     *
+     * @return array
+     */
     private function default_static_user_agent_exclusions(): array
     {
         return array(
@@ -1240,6 +1685,13 @@ class Mod_Cache extends Module
         );
     }
 
+    /**
+     * Normalize static lifespan.
+     *
+     * @param mixed  $lifespan Lifespan.
+     * @param string $default Default.
+     * @return string
+     */
     private function normalize_static_lifespan($lifespan, string $default = self::DEFAULT_STATIC_LIFESPAN): string
     {
         $lifespan = is_scalar($lifespan) ? trim((string)$lifespan) : '';
@@ -1254,11 +1706,21 @@ class Mod_Cache extends Module
         return $default;
     }
 
+    /**
+     * Default static status cache policy.
+     *
+     * @return array
+     */
     private function default_static_status_cache_policy(): array
     {
         return self::DEFAULT_STATIC_STATUS_CACHE_POLICY;
     }
 
+    /**
+     * Get static status cache policy options.
+     *
+     * @return array
+     */
     private function get_static_status_cache_policy_options(): array
     {
         return array(
@@ -1269,6 +1731,12 @@ class Mod_Cache extends Module
         );
     }
 
+    /**
+     * Normalize static status cache policy.
+     *
+     * @param mixed $statuses Statuses.
+     * @return array
+     */
     private function normalize_static_status_cache_policy($statuses): array
     {
         if (is_string($statuses)) {
@@ -1292,6 +1760,11 @@ class Mod_Cache extends Module
         return array_values(array_unique($normalized));
     }
 
+    /**
+     * Get wp query cache type options.
+     *
+     * @return array
+     */
     private function get_wp_query_cache_type_options(): array
     {
         return array(
@@ -1309,11 +1782,21 @@ class Mod_Cache extends Module
         );
     }
 
+    /**
+     * Default db cache tables.
+     *
+     * @return array
+     */
     private function default_db_cache_tables(): array
     {
         return array_keys($this->get_db_cache_table_options());
     }
 
+    /**
+     * Get db cache table options.
+     *
+     * @return array
+     */
     private function get_db_cache_table_options(): array
     {
         global $wpdb;
@@ -1349,6 +1832,12 @@ class Mod_Cache extends Module
         return $options;
     }
 
+    /**
+     * Normalize db cache tables.
+     *
+     * @param mixed $tables Tables.
+     * @return array
+     */
     private function normalize_db_cache_tables($tables): array
     {
         if (is_string($tables)) {
@@ -1372,6 +1861,12 @@ class Mod_Cache extends Module
         return $normalized;
     }
 
+    /**
+     * Format db table label.
+     *
+     * @param string $table Table.
+     * @return string
+     */
     private function format_db_table_label(string $table): string
     {
         global $wpdb;
@@ -1385,6 +1880,13 @@ class Mod_Cache extends Module
         return $table;
     }
 
+    /**
+     * Update cache layer rules.
+     *
+     * @param string $layer Layer.
+     * @param array  $rules Rules.
+     * @return bool
+     */
     private function update_cache_layer_rules(string $layer, array $rules): bool
     {
         $layer = $this->normalize_cache_layer($layer);
@@ -1407,6 +1909,12 @@ class Mod_Cache extends Module
         return $updated;
     }
 
+    /**
+     * Sync static direct access.
+     *
+     * @param array $static_options Static options.
+     * @return bool
+     */
     private function sync_static_direct_access(array $static_options): bool
     {
         $requested = !empty($static_options['direct_access_enabled']);
@@ -1434,6 +1942,13 @@ class Mod_Cache extends Module
         return true;
     }
 
+    /**
+     * Toggle static direct access rules.
+     *
+     * @param bool  $enabled Enabled.
+     * @param array $static_options Static options.
+     * @return bool
+     */
     private function toggle_static_direct_access_rules(bool $enabled, array $static_options): bool
     {
         $settings = $this->option();
@@ -1445,6 +1960,12 @@ class Mod_Cache extends Module
         return !$htaccess->edited() || $htaccess->write();
     }
 
+    /**
+     * Get static direct access status.
+     *
+     * @param array $static_options Static options.
+     * @return array
+     */
     private function get_static_direct_access_status(array $static_options): array
     {
         $settings = $this->option();
@@ -1495,6 +2016,11 @@ class Mod_Cache extends Module
         );
     }
 
+    /**
+     * Initialize the component.
+     *
+     * @return void
+     */
     protected function init(): void
     {
         $this->register_cache_trash_cleanup();
@@ -1513,11 +2039,22 @@ class Mod_Cache extends Module
         $this->loader();
     }
 
+    /**
+     * Check whether it has active cache layers.
+     *
+     * @return bool
+     */
     private function has_active_cache_layers(): bool
     {
         return $this->settings_have_active_cache_layers($this->option());
     }
 
+    /**
+     * Settings have active cache layers.
+     *
+     * @param array $settings Settings.
+     * @return bool
+     */
     private function settings_have_active_cache_layers(array $settings): bool
     {
         return (bool)Settings::get_option($settings, 'wp_query.active')
@@ -1526,16 +2063,36 @@ class Mod_Cache extends Module
             || (bool)Settings::get_option($settings, 'object_cache.active');
     }
 
+    /**
+     * Layer options.
+     *
+     * @param string $layer Layer.
+     * @return array
+     */
     private function layer_options(string $layer): array
     {
         return $this->normalize_runtime_layer_options($layer, (array)$this->option($layer));
     }
 
+    /**
+     * Layer options from settings.
+     *
+     * @param array  $settings Settings.
+     * @param string $layer Layer.
+     * @return array
+     */
     private function layer_options_from_settings(array $settings, string $layer): array
     {
         return $this->normalize_runtime_layer_options($layer, (array)Settings::get_option($settings, $layer, array()));
     }
 
+    /**
+     * Normalize runtime layer options.
+     *
+     * @param string $layer Layer.
+     * @param array  $options Options.
+     * @return array
+     */
     private function normalize_runtime_layer_options(string $layer, array $options): array
     {
         if (!$this->cache_layer_is_configurable($layer)) {
@@ -1574,16 +2131,33 @@ class Mod_Cache extends Module
         return $options;
     }
 
+    /**
+     * Layer admin cache disabled from settings.
+     *
+     * @param array  $settings Settings.
+     * @param string $layer Layer.
+     * @return bool
+     */
     private function layer_admin_cache_disabled_from_settings(array $settings, string $layer): bool
     {
         return (bool)Settings::get_option($settings, "{$layer}.disable_admin_cache", self::DEFAULT_LAYER_DISABLE_ADMIN_CACHE);
     }
 
+    /**
+     * Static direct access options.
+     *
+     * @return array
+     */
     private function static_direct_access_options(): array
     {
         return (array)$this->option('static_pages', array());
     }
 
+    /**
+     * Purge cloudflare cache.
+     *
+     * @return bool
+     */
     private function purge_cloudflare_cache(): bool
     {
         $cloudflare = wps('wpopt')->moduleHandler->get_module_instance('cloudflare');
@@ -1595,16 +2169,32 @@ class Mod_Cache extends Module
         return (bool)$cloudflare->purge_cache();
     }
 
+    /**
+     * Static auto purge is enabled.
+     *
+     * @return bool
+     */
     private function static_auto_purge_is_enabled(): bool
     {
         return (bool)$this->option('static_pages.auto_purge_content', true);
     }
 
+    /**
+     * Dynamic auto purge is enabled.
+     *
+     * @param string $layer Layer.
+     * @return bool
+     */
     private function dynamic_auto_purge_is_enabled(string $layer): bool
     {
         return (bool)$this->option("{$layer}.auto_purge_content", true);
     }
 
+    /**
+     * Wp query auto purge is enabled.
+     *
+     * @return bool
+     */
     private function wp_query_auto_purge_is_enabled(): bool
     {
         if (!(bool)$this->option('wp_query.active') || !$this->dynamic_auto_purge_is_enabled('wp_query')) {
@@ -1618,11 +2208,22 @@ class Mod_Cache extends Module
         return true;
     }
 
+    /**
+     * Cache is active.
+     *
+     * @return bool
+     */
     public function cache_is_active(): bool
     {
         return !empty($this->get_active_cache_layers());
     }
 
+    /**
+     * Suspend cache auto purge.
+     *
+     * @param string $source Source.
+     * @return bool
+     */
     public function suspend_cache_auto_purge(string $source = ''): bool
     {
         $active_layers = $this->get_active_cache_layers();
@@ -1645,6 +2246,13 @@ class Mod_Cache extends Module
         return true;
     }
 
+    /**
+     * Resume cache auto purge.
+     *
+     * @param bool   $flush_if_dirty Flush if dirty.
+     * @param string $source Source.
+     * @return bool
+     */
     public function resume_cache_auto_purge(bool $flush_if_dirty = true, string $source = ''): bool
     {
         if (!$this->has_cache_auto_purge_suspensions()) {
@@ -1684,6 +2292,11 @@ class Mod_Cache extends Module
         return $flushed;
     }
 
+    /**
+     * Flush cache layers active.
+     *
+     * @return bool
+     */
     public function flush_cache_layers_active(): bool
     {
         $active_layers = $this->get_active_cache_layers();
@@ -1711,6 +2324,11 @@ class Mod_Cache extends Module
         return true;
     }
 
+    /**
+     * Get active cache layers.
+     *
+     * @return array
+     */
     private function get_active_cache_layers(): array
     {
         $active_layers = array();
@@ -1724,6 +2342,12 @@ class Mod_Cache extends Module
         return $active_layers;
     }
 
+    /**
+     * Cache auto purge is suspended.
+     *
+     * @param string $layer Layer.
+     * @return bool
+     */
     private function cache_auto_purge_is_suspended(string $layer): bool
     {
         if (empty($this->cache_auto_purge_suspensions[$layer])) {
@@ -1735,6 +2359,12 @@ class Mod_Cache extends Module
         return true;
     }
 
+    /**
+     * Mark cache auto purge dirty.
+     *
+     * @param string $layer Layer.
+     * @return void
+     */
     private function mark_cache_auto_purge_dirty(string $layer): void
     {
         if (!in_array($layer, self::CACHE_LAYERS, true)) {
@@ -1745,6 +2375,12 @@ class Mod_Cache extends Module
         $this->sync_cache_auto_purge_globals();
     }
 
+    /**
+     * Increment cache auto purge suspension.
+     *
+     * @param string $layer Layer.
+     * @return void
+     */
     private function increment_cache_auto_purge_suspension(string $layer): void
     {
         if (!in_array($layer, self::CACHE_LAYERS, true)) {
@@ -1754,6 +2390,12 @@ class Mod_Cache extends Module
         $this->cache_auto_purge_suspensions[$layer] = absint($this->cache_auto_purge_suspensions[$layer] ?? 0) + 1;
     }
 
+    /**
+     * Decrement cache auto purge suspension.
+     *
+     * @param string $layer Layer.
+     * @return void
+     */
     private function decrement_cache_auto_purge_suspension(string $layer): void
     {
         if (empty($this->cache_auto_purge_suspensions[$layer])) {
@@ -1767,11 +2409,22 @@ class Mod_Cache extends Module
         }
     }
 
+    /**
+     * Check whether it has cache auto purge suspensions.
+     *
+     * @return bool
+     */
     private function has_cache_auto_purge_suspensions(): bool
     {
         return !empty(array_filter($this->cache_auto_purge_suspensions));
     }
 
+    /**
+     * Increment cache runtime suspension.
+     *
+     * @param string $layer Layer.
+     * @return void
+     */
     private function increment_cache_runtime_suspension(string $layer): void
     {
         if (!in_array($layer, self::CACHE_RUNTIME_SUSPEND_LAYERS, true)) {
@@ -1781,6 +2434,12 @@ class Mod_Cache extends Module
         $this->cache_runtime_suspensions[$layer] = absint($this->cache_runtime_suspensions[$layer] ?? 0) + 1;
     }
 
+    /**
+     * Decrement cache runtime suspension.
+     *
+     * @param string $layer Layer.
+     * @return void
+     */
     private function decrement_cache_runtime_suspension(string $layer): void
     {
         if (empty($this->cache_runtime_suspensions[$layer])) {
@@ -1794,6 +2453,11 @@ class Mod_Cache extends Module
         }
     }
 
+    /**
+     * Flush dirty cache layers.
+     *
+     * @return bool
+     */
     private function flush_dirty_cache_layers(): bool
     {
         $active_layers = $this->get_active_cache_layers();
@@ -1822,6 +2486,11 @@ class Mod_Cache extends Module
         return true;
     }
 
+    /**
+     * Sync cache auto purge globals.
+     *
+     * @return void
+     */
     private function sync_cache_auto_purge_globals(): void
     {
         $GLOBALS['wpopt_cache_auto_purge_suspensions'] = array_sum(array_map('absint', $this->cache_auto_purge_suspensions));
@@ -1831,6 +2500,14 @@ class Mod_Cache extends Module
         $GLOBALS['wpopt_cache_runtime_suspended_layers'] = array_keys(array_filter($this->cache_runtime_suspensions));
     }
 
+    /**
+     * Purge static cache for post.
+     *
+     * @param int      $post_id Post id.
+     * @param \WP_Post $post Post.
+     * @param bool     $update Update.
+     * @return void
+     */
     public function purge_static_cache_for_post(int $post_id, \WP_Post $post, bool $update): void
     {
         if ($update || wp_is_post_revision($post_id) || wp_is_post_autosave($post_id)) {
@@ -1840,6 +2517,14 @@ class Mod_Cache extends Module
         $this->purge_static_cache_paths($this->get_post_related_static_paths($post));
     }
 
+    /**
+     * Purge static cache for post update.
+     *
+     * @param int      $post_id Post id.
+     * @param \WP_Post $post_after Post after.
+     * @param \WP_Post $post_before Post before.
+     * @return void
+     */
     public function purge_static_cache_for_post_update(int $post_id, \WP_Post $post_after, \WP_Post $post_before): void
     {
         if (wp_is_post_revision($post_id) || wp_is_post_autosave($post_id)) {
@@ -1854,6 +2539,12 @@ class Mod_Cache extends Module
         $this->purge_static_cache_paths($paths);
     }
 
+    /**
+     * Purge static cache for post id.
+     *
+     * @param int $post_id Post id.
+     * @return void
+     */
     public function purge_static_cache_for_post_id(int $post_id): void
     {
         if (wp_is_post_revision($post_id) || wp_is_post_autosave($post_id)) {
@@ -1869,6 +2560,15 @@ class Mod_Cache extends Module
         $this->purge_static_cache_paths($this->get_post_related_static_paths($post));
     }
 
+    /**
+     * Purge static cache for term.
+     *
+     * @param int    $term_id Term id.
+     * @param int    $tt_id Tt id.
+     * @param string $taxonomy Taxonomy.
+     * @param mixed  $deleted_term Deleted term.
+     * @return void
+     */
     public function purge_static_cache_for_term(int $term_id, int $tt_id = 0, string $taxonomy = '', $deleted_term = null): void
     {
         $paths = array(home_url('/'));
@@ -1883,6 +2583,17 @@ class Mod_Cache extends Module
         $this->purge_static_cache_paths($paths);
     }
 
+    /**
+     * Purge static cache for object terms.
+     *
+     * @param int    $object_id Object id.
+     * @param array  $terms Terms.
+     * @param array  $tt_ids Tt ids.
+     * @param string $taxonomy Taxonomy.
+     * @param bool   $append Append.
+     * @param array  $old_tt_ids Old tt ids.
+     * @return void
+     */
     public function purge_static_cache_for_object_terms(int $object_id, array $terms, array $tt_ids, string $taxonomy, bool $append, array $old_tt_ids): void
     {
         $post = get_post($object_id);
@@ -1912,6 +2623,14 @@ class Mod_Cache extends Module
         $this->purge_static_cache_paths($paths);
     }
 
+    /**
+     * Purge static cache for comment.
+     *
+     * @param string      $new_status New status.
+     * @param string      $old_status Old status.
+     * @param \WP_Comment $comment Comment.
+     * @return void
+     */
     public function purge_static_cache_for_comment(string $new_status, string $old_status, \WP_Comment $comment): void
     {
         if ($new_status === $old_status || ($new_status !== 'approved' && $old_status !== 'approved')) {
@@ -1926,6 +2645,12 @@ class Mod_Cache extends Module
         $this->purge_static_cache_paths($this->get_post_related_static_paths($post));
     }
 
+    /**
+     * Get post related static paths.
+     *
+     * @param \WP_Post $post Post.
+     * @return array
+     */
     private function get_post_related_static_paths(\WP_Post $post): array
     {
         $paths = array(home_url('/'));
@@ -1966,6 +2691,12 @@ class Mod_Cache extends Module
         return $paths;
     }
 
+    /**
+     * Purge static cache paths.
+     *
+     * @param array $urls Urls.
+     * @return int
+     */
     private function purge_static_cache_paths(array $urls): int
     {
         if ($this->cache_auto_purge_is_suspended('static_pages')) {
@@ -1994,6 +2725,12 @@ class Mod_Cache extends Module
         return StaticCacheRules::clear_paths($paths, StaticCache::get_static_cache_group());
     }
 
+    /**
+     * Url to static request path.
+     *
+     * @param string $url Url.
+     * @return string|null
+     */
     private function url_to_static_request_path(string $url): ?string
     {
         if ($url === '') {
@@ -2016,6 +2753,11 @@ class Mod_Cache extends Module
         return $path;
     }
 
+    /**
+     * Cache flush hooks.
+     *
+     * @return void
+     */
     private function cache_flush_hooks(): void
     {
         if ($this->option('static_pages.active')) {
@@ -2024,7 +2766,7 @@ class Mod_Cache extends Module
         }
         if ($this->option('wp_query.active') or $this->option('wp_db.active') or $this->option('static_pages.active')) {
 
-            add_action('clean_site_cache', array($this, 'flush_cache_blog'), 10, 1); //blog_id
+            add_action('clean_site_cache', array($this, 'flush_cache_blog'), 10, 1); // blog_id.
             add_action('clean_network_cache', array($this, 'flush_cache_network'), 10, 1);
         }
 
@@ -2054,6 +2796,12 @@ class Mod_Cache extends Module
         }
     }
 
+    /**
+     * Purge frontend asset page.
+     *
+     * @param string $url Url.
+     * @return void
+     */
     public function purge_frontend_asset_page(string $url): void
     {
         if (wp_parse_url($url, PHP_URL_HOST) === wp_parse_url(home_url('/'), PHP_URL_HOST)) {
@@ -2061,11 +2809,21 @@ class Mod_Cache extends Module
         }
     }
 
+    /**
+     * Purge frontend asset pages.
+     *
+     * @return void
+     */
     public function purge_frontend_asset_pages(): void
     {
         $this->flush_static_cache_layer();
     }
 
+    /**
+     * Loader.
+     *
+     * @return void
+     */
     private function loader(): void
     {
         if ($this->option('wp_query.active')) {
@@ -2081,6 +2839,12 @@ class Mod_Cache extends Module
         }
     }
 
+    /**
+     * Setting fields.
+     *
+     * @param string $filter Filter.
+     * @return array
+     */
     protected function setting_fields($filter = ''): array
     {
         $fields = array(
@@ -2130,6 +2894,11 @@ class Mod_Cache extends Module
         return $this->group_setting_fields(...$fields);
     }
 
+    /**
+     * Infos.
+     *
+     * @return array
+     */
     protected function infos(): array
     {
         return [
@@ -2142,6 +2911,11 @@ class Mod_Cache extends Module
         ];
     }
 
+    /**
+     * Print header.
+     *
+     * @return string
+     */
     protected function print_header(): string
     {
         ob_start();
@@ -2153,11 +2927,21 @@ class Mod_Cache extends Module
         return ob_get_clean();
     }
 
+    /**
+     * Print before settings fields.
+     *
+     * @return string
+     */
     protected function print_before_settings_fields(): string
     {
         return $this->cache_reset_panel();
     }
 
+    /**
+     * Cache reset panel.
+     *
+     * @return string
+     */
     private function cache_reset_panel(): string
     {
         $layers = array_filter(
@@ -2195,6 +2979,12 @@ class Mod_Cache extends Module
         return ob_get_clean();
     }
 
+    /**
+     * Cache layer size label.
+     *
+     * @param array $layer Layer.
+     * @return string
+     */
     private function cache_layer_size_label(array $layer): string
     {
         if (!isset($layer['size']) || !is_callable($layer['size'])) {
@@ -2222,6 +3012,12 @@ class Mod_Cache extends Module
         }
     }
 
+    /**
+     * Storage group size bytes.
+     *
+     * @param string $layer Layer.
+     * @return int
+     */
     private static function storage_group_size_bytes(string $layer): int
     {
         $storage = wps('wpopt')->storage;
@@ -2238,6 +3034,12 @@ class Mod_Cache extends Module
         return 0;
     }
 
+    /**
+     * Storage group file count.
+     *
+     * @param string $layer Layer.
+     * @return int
+     */
     private static function storage_group_file_count(string $layer): int
     {
         $storage = wps('wpopt')->storage;
@@ -2249,6 +3051,12 @@ class Mod_Cache extends Module
         return Disk::count_files($storage->get_path(self::storage_group_for_layer($layer)));
     }
 
+    /**
+     * Storage group for layer.
+     *
+     * @param string $layer Layer.
+     * @return string
+     */
     private static function storage_group_for_layer(string $layer): string
     {
         switch ($layer) {
@@ -2263,11 +3071,22 @@ class Mod_Cache extends Module
         return '';
     }
 
+    /**
+     * Print footer.
+     *
+     * @return string
+     */
     protected function print_footer(): string
     {
         return '';
     }
 
+    /**
+     * Get configuration page label.
+     *
+     * @param string $target Target.
+     * @return string
+     */
     public function get_configuration_page_label(string $target): string
     {
         if ($target === 'wp_query') {
@@ -2285,6 +3104,12 @@ class Mod_Cache extends Module
         return __('Cache configuration', 'wp-optimizer');
     }
 
+    /**
+     * Render configuration page.
+     *
+     * @param string $target Target.
+     * @return void
+     */
     public function render_configuration_page(string $target): void
     {
         if ($this->restricted_access('settings')) {
@@ -2519,6 +3344,12 @@ class Mod_Cache extends Module
         <?php
     }
 
+    /**
+     * Render dynamic cache configuration page.
+     *
+     * @param string $layer Layer.
+     * @return void
+     */
     private function render_dynamic_cache_configuration_page(string $layer): void
     {
         $layer = $this->normalize_cache_layer($layer);
@@ -2750,11 +3581,22 @@ class Mod_Cache extends Module
         <?php
     }
 
+    /**
+     * Render static rules section.
+     *
+     * @return string
+     */
     private function render_static_rules_section(): string
     {
         return $this->render_cache_rules_section('static_pages');
     }
 
+    /**
+     * Render cache rules section.
+     *
+     * @param string $layer Layer.
+     * @return string
+     */
     private function render_cache_rules_section(string $layer): string
     {
         $layer = $this->normalize_cache_layer($layer);
@@ -2832,6 +3674,13 @@ class Mod_Cache extends Module
         return ob_get_clean();
     }
 
+    /**
+     * Render cache rules table.
+     *
+     * @param array  $rules_report Rules report.
+     * @param string $layer Layer.
+     * @return string
+     */
     private function render_cache_rules_table(array $rules_report, string $layer): string
     {
         $rows = array();
@@ -2903,6 +3752,13 @@ class Mod_Cache extends Module
         ));
     }
 
+    /**
+     * Format static rule hit ratio.
+     *
+     * @param int $hits Hits.
+     * @param int $misses Misses.
+     * @return string
+     */
     private function format_static_rule_hit_ratio(int $hits, int $misses): string
     {
         $total = $hits + $misses;

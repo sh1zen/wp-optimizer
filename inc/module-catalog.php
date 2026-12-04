@@ -1,4 +1,9 @@
 <?php
+/**
+ * Module catalog.
+ *
+ * @package WPOptimizer
+ */
 
 return array(
     'directory' => '../modules',

@@ -5,8 +5,15 @@
  * @author    sh1zen
  * @copyright Copyright (C) 2024.
  * @license   http://www.gnu.org/licenses/gpl.html GNU/GPL
+ *
+ * @package WPOptimizer
  */
 
+/**
+ * Get the cache module instance.
+ *
+ * @return object|null The cache module, or null when the plugin is not loaded.
+ */
 function wpopt_get_cache_module_instance()
 {
     if (!function_exists('wps')) {
@@ -31,6 +38,12 @@ function wpopt_get_cache_module_instance()
     return $wpopt->moduleHandler->get_module_instance('cache');
 }
 
+/**
+ * Wpopt cache auto purge is suspended.
+ *
+ * @param string $layer Layer.
+ * @return bool
+ */
 function wpopt_cache_auto_purge_is_suspended(string $layer = ''): bool
 {
     $suspensions = isset($GLOBALS['wpopt_cache_auto_purge_suspensions'])
@@ -61,6 +74,12 @@ function wpopt_cache_auto_purge_is_suspended(string $layer = ''): bool
     return true;
 }
 
+/**
+ * Wpopt cache runtime is suspended.
+ *
+ * @param string $layer Layer.
+ * @return bool
+ */
 function wpopt_cache_runtime_is_suspended(string $layer = ''): bool
 {
     $suspensions = isset($GLOBALS['wpopt_cache_runtime_suspensions'])
@@ -78,6 +97,11 @@ function wpopt_cache_runtime_is_suspended(string $layer = ''): bool
     return $layer === '' || in_array(sanitize_key($layer), $suspended_layers, true);
 }
 
+/**
+ * Wpopt is cache active.
+ *
+ * @return bool
+ */
 function wpopt_is_cache_active(): bool
 {
     $cache_module = wpopt_get_cache_module_instance();
@@ -87,6 +111,12 @@ function wpopt_is_cache_active(): bool
         && $cache_module->cache_is_active();
 }
 
+/**
+ * Wpopt suspend cache auto purge.
+ *
+ * @param string $source Source.
+ * @return bool
+ */
 function wpopt_suspend_cache_auto_purge(string $source = 'external'): bool
 {
     $cache_module = wpopt_get_cache_module_instance();
@@ -96,6 +126,13 @@ function wpopt_suspend_cache_auto_purge(string $source = 'external'): bool
         && $cache_module->suspend_cache_auto_purge($source);
 }
 
+/**
+ * Wpopt resume cache auto purge.
+ *
+ * @param bool   $flush_if_dirty Flush if dirty.
+ * @param string $source Source.
+ * @return bool
+ */
 function wpopt_resume_cache_auto_purge(bool $flush_if_dirty = true, string $source = 'external'): bool
 {
     $cache_module = wpopt_get_cache_module_instance();
@@ -105,6 +142,12 @@ function wpopt_resume_cache_auto_purge(bool $flush_if_dirty = true, string $sour
         && $cache_module->resume_cache_auto_purge($flush_if_dirty, $source);
 }
 
+/**
+ * Wpopt flush cache.
+ *
+ * @param string $source Source.
+ * @return bool
+ */
 function wpopt_flush_cache(string $source = 'external'): bool
 {
     $cache_module = wpopt_get_cache_module_instance();

@@ -1,4 +1,9 @@
 <?php
+/**
+ * Media directory walk.
+ *
+ * @package WPOptimizer
+ */
 
 namespace WPOptimizer\modules\supporters;
 
@@ -8,11 +13,38 @@ final class MediaDirectoryWalk
     public const ORPHAN_JOB = 'orphan-media-scanner';
     public const FOLDER_JOB = 'optimize-media-path';
     private const HEADER = "<?php exit; ?>\n";
+    /**
+     * Root.
+     *
+     * @var string
+     */
     private string $root;
+    /**
+     * Work.
+     *
+     * @var string
+     */
     private string $work;
+    /**
+     * Workspace directory.
+     *
+     * @var string
+     */
     private string $workspace_directory;
+    /**
+     * Sorted.
+     *
+     * @var bool
+     */
     private bool $sorted;
 
+    /**
+     * Set up the instance.
+     *
+     * @param string $root Root.
+     * @param string $job Job.
+     * @param bool   $sorted Sorted.
+     */
     public function __construct(string $root, string $job, bool $sorted = true)
     {
         $this->root = $root;
@@ -22,6 +54,12 @@ final class MediaDirectoryWalk
         $this->sorted = $sorted;
     }
 
+    /**
+     * Workspace.
+     *
+     * @param string $job Job.
+     * @return string
+     */
     private static function workspace(string $job): string
     {
         global $wpdb;
@@ -29,7 +67,11 @@ final class MediaDirectoryWalk
         return WP_CONTENT_DIR . '/.wpopt-media-walks/' . hash('sha256', DB_NAME . ':' . $wpdb->prefix . ':' . $job);
     }
 
-    /** Clear only the files owned by this site's walk. The job lock protects the workspace. */
+    /**
+     * Clear only the files owned by this site's walk. The job lock protects the workspace.
+     *
+     * @param string $job Job.
+     */
     public static function clear(string $job): bool
     {
         $work = self::workspace($job);
@@ -47,7 +89,12 @@ final class MediaDirectoryWalk
         return @rmdir($work);
     }
 
-    /** Walk from an existing checkpoint, accepting the old root-relative path as well. */
+    /**
+     * Walk from an existing checkpoint, accepting the old root-relative path as well.
+     *
+     * @param mixed $checkpoint Checkpoint.
+     * @throws \RuntimeException If the operation cannot be completed.
+     */
     public function entries($checkpoint): \Generator
     {
         $next = is_array($checkpoint) ? $checkpoint['next'] : $checkpoint;
@@ -59,6 +106,16 @@ final class MediaDirectoryWalk
         yield from $this->walk('', $next, $offsets, []);
     }
 
+    /**
+     * Walk.
+     *
+     * @param string $parent Parent.
+     * @param string $next Next.
+     * @param array  $offsets Offsets.
+     * @param array  $position Position.
+     * @return \Generator
+     * @throws \RuntimeException If the operation cannot be completed.
+     */
     private function walk(string $parent, string $next, array $offsets, array $position): \Generator
     {
         $directory = $this->root . $parent;
@@ -133,7 +190,16 @@ final class MediaDirectoryWalk
         @unlink($manifest);
     }
 
-    /** Publish a complete list before a checkpoint can reference any offsets in it. */
+    /**
+     * Publish a complete list before a checkpoint can reference any offsets in it.
+     *
+     * @param string $file File.
+     *
+     * @param string $manifest Manifest.
+     *
+     * @param array  $entries Entries.
+     * @throws \RuntimeException If the operation cannot be completed.
+     */
     private function write_entries(string $file, string $manifest, array $entries): void
     {
         $temporary = $file . '.tmp';

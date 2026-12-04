@@ -1,8 +1,12 @@
 <?php
 /**
+ * Wps and constants.
+ *
  * @author    sh1zen
  * @copyright Copyright (C) 2024.
  * @license   http://www.gnu.org/licenses/gpl.html GNU/GPL
+ *
+ * @package WPOptimizer
  */
 
 if (!defined("WPOPT_CACHE_DB_THRESHOLD_STORE")) {
@@ -21,7 +25,7 @@ const WPOPT_SUPPORTERS = WPOPT_MODULES . 'supporters/';
 const WPOPT_STORAGE = WP_CONTENT_DIR . '/wpopt/';
 
 
-// wps-framework commons
+// wps-framework commons.
 if (!defined('WPS_FRAMEWORK')) {
     if (defined('WPS_FRAMEWORK_SOURCE') and file_exists(WPS_FRAMEWORK_SOURCE . 'loader.php')) {
         require_once WPS_FRAMEWORK_SOURCE . 'loader.php';
@@ -68,6 +72,13 @@ add_filter('wps_wpopt_core_settings_description', static function (): string {
 
 define('WPOPT_DEBUG', !wps_core()->online);
 
+/**
+ * Wpopt db table name.
+ *
+ * @param string $table Table.
+ * @param int    $blog_id Blog id.
+ * @return string
+ */
 function wpopt_db_table_name(string $table, int $blog_id = 0): string
 {
     global $wpdb;
@@ -87,9 +98,14 @@ function wpopt_db_table_name(string $table, int $blog_id = 0): string
     return ($blog_id ? $wpdb->get_blog_prefix($blog_id) : $wpdb->prefix) . $tables[$table];
 }
 
+/**
+ * Wpopt setup db table constants.
+ *
+ * @return void
+ */
 function wpopt_setup_db_table_constants(): void
 {
-    // prevent double initialization
+    // prevent double initialization.
     if (defined('WPOPT_TABLE_LOG_MAILS')) {
         return;
     }

@@ -1,8 +1,12 @@
 <?php
 /**
+ * Minify.
+ *
  * @author    sh1zen
  * @copyright Copyright (C) 2024.
  * @license   http://www.gnu.org/licenses/gpl.html GNU/GPL
+ *
+ * @package WPOptimizer
  */
 
 namespace WPOptimizer\modules;
@@ -22,13 +26,30 @@ use WPOptimizer\modules\supporters\Minify_JS;
  */
 class Mod_Minify extends Module
 {
+    /**
+     * Name.
+     *
+     * @var string|null
+     */
     public static ?string $name = 'Minify';
 
 
+    /**
+     * Context.
+     *
+     * @var string
+     */
     protected string $context = 'wpopt';
 
     private const ASSET_BUILD_HOOK = 'wpopt_minify_asset_build';
 
+    /**
+     * Cleanup.
+     *
+     * @param array $settings Settings.
+     * @param array $all_settings All settings.
+     * @return bool
+     */
     public function cleanup(array $settings = array(), array $all_settings = array()): bool
     {
         wp_clear_scheduled_hook(self::ASSET_BUILD_HOOK);
@@ -37,6 +58,12 @@ class Mod_Minify extends Module
         return true;
     }
 
+    /**
+     * Minify.
+     *
+     * @param mixed $buffer Buffer.
+     * @return mixed
+     */
     public function minify($buffer)
     {
         if (Compatibility::should_bypass_optimization() || !UtilEnv::is_safe_buffering() or !$this->is_valid_buffer($buffer)) {
@@ -64,6 +91,9 @@ class Mod_Minify extends Module
 
     /**
      * Use ready output or enqueue a build. Null means pending and false means unavailable.
+     *
+     * @param array  $urls Urls.
+     * @param string $type Type.
      *
      * @return string|false|null
      */
@@ -93,20 +123,38 @@ class Mod_Minify extends Module
         return null;
     }
 
-    /** Use ordered bundle keys and version the corrected CSS output. */
+    /**
+     * Use ordered bundle keys and version the corrected CSS output.
+     *
+     * @param array  $urls Urls.
+     *
+     * @param string $type Type.
+     */
     private function asset_path(array $urls, string $type): string
     {
         $key = count($urls) > 1 ? 'bundle|' . serialize($urls) : $urls[0];
         return WPOPT_STORAGE . 'minify/' . $type . '/' . md5(($type === 'css' ? 'css-v2|' : '') . $key) . '.' . $type;
     }
 
+    /**
+     * Asset skip key.
+     *
+     * @param string $file File.
+     * @return string
+     */
     private function asset_skip_key(string $file): string
     {
         // Keep existing negative bundle records valid.
         return 'wpopt_minify_bundle_skip_' . basename($file);
     }
 
-    /** Apply the same source policy before scheduling and before reading. */
+    /**
+     * Apply the same source policy before scheduling and before reading.
+     *
+     * @param string $url Url.
+     *
+     * @param string $type Type.
+     */
     private function local_source(string $url, string $type): string
     {
         $file = FrontendAssets::local($url);
@@ -114,6 +162,14 @@ class Mod_Minify extends Module
             && is_readable($file) ? $file : '';
     }
 
+    /**
+     * Report asset failure.
+     *
+     * @param array  $urls Urls.
+     * @param string $type Type.
+     * @param string $message Message.
+     * @return void
+     */
     private function report_asset_failure(array $urls, string $type, string $message): void
     {
         foreach ($urls as $url) {
@@ -125,6 +181,8 @@ class Mod_Minify extends Module
      * Resolve local input in Cron, lock without waiting, and publish complete output.
      *
      * @param string|string[] $original_url Source URL or ordered bundle members.
+     * @param string          $type Type.
+     * @throws \RuntimeException If the operation cannot be completed.
      */
     public function build_asset($original_url, string $type): void
     {
@@ -188,7 +246,13 @@ class Mod_Minify extends Module
         }
     }
 
-    /** Keep constructs whose behavior depends on a separate source file. */
+    /**
+     * Keep constructs whose behavior depends on a separate source file.
+     *
+     * @param string $content Content.
+     *
+     * @param string $type Type.
+     */
     private function requires_separate_asset(string $content, string $type): bool
     {
         if ($type === 'css') {
@@ -199,6 +263,8 @@ class Mod_Minify extends Module
 
     /**
      * Returns true if given markup is considered valid/processable/optimizable.
+     *
+     * @param mixed $content Content.
      */
     private function is_valid_buffer($content): bool
     {
@@ -230,7 +296,7 @@ class Mod_Minify extends Module
      * Returns true if given $content is considered to be AMP markup.
      * This is far from actual validation against AMP spec, but it'll do for now.
      *
-     * @param string $content Markup to check
+     * @param string $content Markup to check.
      * @return bool
      */
     private function is_amp_markup($content): bool
@@ -261,6 +327,12 @@ class Mod_Minify extends Module
         return false;
     }
 
+    /**
+     * Restricted access.
+     *
+     * @param string $context Context.
+     * @return bool
+     */
     public function restricted_access($context = ''): bool
     {
         if ($context === 'settings') {
@@ -270,6 +342,11 @@ class Mod_Minify extends Module
         return false;
     }
 
+    /**
+     * Check whether it has active minifiers.
+     *
+     * @return bool
+     */
     private function has_active_minifiers(): bool
     {
         return (bool)$this->option('html.active', false)
@@ -277,6 +354,11 @@ class Mod_Minify extends Module
             || (bool)$this->option('css.active', false);
     }
 
+    /**
+     * Initialize the component.
+     *
+     * @return void
+     */
     public function init(): void
     {
         if (!$this->has_active_minifiers()) {
@@ -298,6 +380,12 @@ class Mod_Minify extends Module
         );
     }
 
+    /**
+     * Setting fields.
+     *
+     * @param string $filter Filter.
+     * @return array
+     */
     protected function setting_fields($filter = ''): array
     {
         return $this->group_setting_fields(
@@ -318,6 +406,11 @@ class Mod_Minify extends Module
         );
     }
 
+    /**
+     * Print header.
+     *
+     * @return string
+     */
     protected function print_header(): string
     {
         return '';

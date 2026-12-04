@@ -1,19 +1,34 @@
 <?php
 /**
+ * Dbsupport.
+ *
  * @author    sh1zen
  * @copyright Copyright (C) 2024.
  * @license   http://www.gnu.org/licenses/gpl.html GNU/GPL
+ *
+ * @package WPOptimizer
  */
 
 namespace WPOptimizer\modules\supporters;
 
+/**
+ * Dbsupport class.
+ */
 class DBSupport
 {
+    /**
+     * Instance.
+     *
+     * @var DBSupport
+     */
     private static DBSupport $_Instance;
     private const COUNT_CACHE_TTL = 300;
     private const SWEEP_BATCH_SIZE = 500;
     private const AUTOLOAD_ENABLED_VALUES = array('yes', 'on', 'auto', 'auto-on');
 
+    /**
+     * Set up the instance.
+     */
     private function __construct()
     {
     }
@@ -21,7 +36,7 @@ class DBSupport
     /**
      * Count the number of total items
      *
-     * @param string $name
+     * @param string $name Name.
      * @return int
      */
     public static function total_count($name)
@@ -81,8 +96,8 @@ class DBSupport
     /**
      * Count the number of items for each sweep
      *
-     * @param string $name
-     * @param array $args
+     * @param string $name Name.
+     * @param array  $args Args.
      * @return int
      */
     public static function count($name, $args = array())
@@ -158,6 +173,13 @@ class DBSupport
         return (int)$count;
     }
 
+    /**
+     * Clear count cache.
+     *
+     * @param array $sweep_names Sweep names.
+     * @param array $total_names Total names.
+     * @return void
+     */
     public static function clear_count_cache(array $sweep_names = array(), array $total_names = array()): void
     {
         foreach ($sweep_names as $name) {
@@ -169,11 +191,24 @@ class DBSupport
         }
     }
 
+    /**
+     * Count cache key.
+     *
+     * @param string $scope Scope.
+     * @param string $name Name.
+     * @return string
+     */
     private static function count_cache_key(string $scope, string $name): string
     {
         return 'wpopt_db_' . $scope . '_' . md5(DB_NAME . ':' . $name);
     }
 
+    /**
+     * Sanitize option name.
+     *
+     * @param mixed $option_name Option name.
+     * @return string
+     */
     public static function sanitize_option_name($option_name): string
     {
         $option_name = trim((string)wp_unslash($option_name));
@@ -212,6 +247,12 @@ class DBSupport
         );
     }
 
+    /**
+     * Get autoload health.
+     *
+     * @param int $autoload_size Autoload size.
+     * @return array
+     */
     public static function get_autoload_health(int $autoload_size): array
     {
         if ($autoload_size >= 1048576) {
@@ -234,11 +275,23 @@ class DBSupport
         );
     }
 
+    /**
+     * Option autoloads.
+     *
+     * @param mixed $autoload Autoload.
+     * @return bool
+     */
     public static function option_autoloads($autoload): bool
     {
         return in_array((string)$autoload, self::AUTOLOAD_ENABLED_VALUES, true);
     }
 
+    /**
+     * Count options.
+     *
+     * @param array $args Args.
+     * @return int
+     */
     public static function count_options(array $args = array()): int
     {
         global $wpdb;
@@ -253,6 +306,14 @@ class DBSupport
         return (int)$wpdb->get_var($sql);
     }
 
+    /**
+     * Get options data.
+     *
+     * @param array $args Args.
+     * @param int   $per_page Per page.
+     * @param int   $current_page Current page.
+     * @return array
+     */
     public static function get_options_data(array $args = array(), int $per_page = 25, int $current_page = 1): array
     {
         global $wpdb;
@@ -280,6 +341,12 @@ class DBSupport
         return (array)$wpdb->get_results($wpdb->prepare($sql, $params), ARRAY_A);
     }
 
+    /**
+     * Get option row summary.
+     *
+     * @param string $option_name Option name.
+     * @return array
+     */
     public static function get_option_row_summary(string $option_name): array
     {
         global $wpdb;
@@ -301,6 +368,13 @@ class DBSupport
         return is_array($row) ? $row : array();
     }
 
+    /**
+     * Get option preview.
+     *
+     * @param string $option_name Option name.
+     * @param int    $limit Limit.
+     * @return array
+     */
     public static function get_option_preview(string $option_name, int $limit = 120000): array
     {
         global $wpdb;
@@ -365,6 +439,12 @@ class DBSupport
         );
     }
 
+    /**
+     * Disable option autoload.
+     *
+     * @param string $option_name Option name.
+     * @return array
+     */
     public static function disable_option_autoload(string $option_name): array
     {
         global $wpdb;
@@ -401,6 +481,12 @@ class DBSupport
         return self::option_action_result(true, sprintf(__('Autoload disabled for "%s".', 'wp-optimizer'), $option_name));
     }
 
+    /**
+     * Enable option autoload.
+     *
+     * @param string $option_name Option name.
+     * @return array
+     */
     public static function enable_option_autoload(string $option_name): array
     {
         global $wpdb;
@@ -437,6 +523,12 @@ class DBSupport
         return self::option_action_result(true, sprintf(__('Autoload enabled for "%s".', 'wp-optimizer'), $option_name));
     }
 
+    /**
+     * Toggle option autoload.
+     *
+     * @param string $option_name Option name.
+     * @return array
+     */
     public static function toggle_option_autoload(string $option_name): array
     {
         $row = self::get_option_row_summary($option_name);
@@ -452,6 +544,12 @@ class DBSupport
         return self::enable_option_autoload($option_name);
     }
 
+    /**
+     * Delete option row.
+     *
+     * @param string $option_name Option name.
+     * @return array
+     */
     public static function delete_option_row(string $option_name): array
     {
         $option_name = self::sanitize_option_name($option_name);
@@ -473,6 +571,12 @@ class DBSupport
         return self::option_action_result(true, sprintf(__('Option "%s" deleted.', 'wp-optimizer'), $option_name));
     }
 
+    /**
+     * Check whether protected option.
+     *
+     * @param string $option_name Option name.
+     * @return bool
+     */
     public static function is_protected_option(string $option_name): bool
     {
         global $wpdb;
@@ -516,6 +620,12 @@ class DBSupport
         return false;
     }
 
+    /**
+     * Build options where.
+     *
+     * @param array $args Args.
+     * @return array
+     */
     private static function build_options_where(array $args): array
     {
         global $wpdb;
@@ -538,6 +648,11 @@ class DBSupport
         return array(implode(' AND ', $where), $params);
     }
 
+    /**
+     * Get disabled autoload value.
+     *
+     * @return string
+     */
     private static function get_disabled_autoload_value(): string
     {
         global $wpdb;
@@ -555,6 +670,11 @@ class DBSupport
         return $modern_value ? 'off' : 'no';
     }
 
+    /**
+     * Get enabled autoload value.
+     *
+     * @return string
+     */
     private static function get_enabled_autoload_value(): string
     {
         global $wpdb;
@@ -572,6 +692,12 @@ class DBSupport
         return $modern_value ? 'on' : 'yes';
     }
 
+    /**
+     * Clear option cache.
+     *
+     * @param string $option_name Option name.
+     * @return void
+     */
     private static function clear_option_cache(string $option_name): void
     {
         wp_cache_delete('alloptions', 'options');
@@ -579,6 +705,13 @@ class DBSupport
         wp_cache_delete($option_name, 'options');
     }
 
+    /**
+     * Option action result.
+     *
+     * @param bool   $success Success.
+     * @param string $message Message.
+     * @return array
+     */
     private static function option_action_result(bool $success, string $message): array
     {
         return array(
@@ -611,6 +744,8 @@ class DBSupport
 
     /**
      * A missing post proves a relationship is orphaned only for post-only taxonomies.
+     *
+     * @param bool $scheduled Scheduled.
      */
     private static function orphan_relationships_query(bool $scheduled = false): string
     {
@@ -644,7 +779,11 @@ class DBSupport
                  WHERE ($orphan)";
     }
 
-    /** Identify the owner and primary key of each supported metadata table. */
+    /**
+     * Identify the owner and primary key of each supported metadata table.
+     *
+     * @param string $name Name.
+     */
     private static function metadata_table(string $name): array
     {
         global $wpdb;
@@ -657,20 +796,42 @@ class DBSupport
         ][$name];
     }
 
-    /** Match metadata using the database collation and the sweep's NULL semantics. */
+    /**
+     * Match metadata using the database collation and the sweep's NULL semantics.
+     *
+     * @param string $owner Owner.
+     *
+     * @param bool   $scheduled Scheduled.
+     */
     private static function duplicate_match(string $owner, bool $scheduled = false): string
     {
         $equals = $scheduled ? '=' : '<=>';
         return "n.$owner = m.$owner AND n.meta_key $equals m.meta_key AND n.meta_value $equals m.meta_value";
     }
 
-    /** Find duplicates within an owner's indexed rows and stop after the first match. */
+    /**
+     * Find duplicates within an owner's indexed rows and stop after the first match.
+     *
+     * @param string $table Table.
+     *
+     * @param string $id Id.
+     *
+     * @param string $match Match.
+     *
+     * @param string $direction Direction.
+     */
     private static function duplicate_lookup(string $table, string $id, string $match, string $direction): string
     {
         return "FROM $table n WHERE n.$id $direction m.$id AND $match";
     }
 
-    /** Window the current primary-key range, including sparse IDs and the initial lower bound. */
+    /**
+     * Window the current primary-key range, including sparse IDs and the initial lower bound.
+     *
+     * @param string $table Table.
+     *
+     * @param string $id Id.
+     */
     private static function sweep_id_windows(string $table, string $id): \Generator
     {
         global $wpdb;
@@ -702,7 +863,15 @@ class DBSupport
         return true;
     }
 
-    /** Bound the work and locks of each metadata delete to a primary-key window. */
+    /**
+     * Bound the work and locks of each metadata delete to a primary-key window.
+     *
+     * @param string $table Table.
+     *
+     * @param string $id Id.
+     *
+     * @param string $condition Condition.
+     */
     private static function delete_in_windows(string $table, string $id, string $condition): int
     {
         global $wpdb;
@@ -718,7 +887,15 @@ class DBSupport
         return $count;
     }
 
-    /** Keep the newest row and count groups once, when their last redundant row is removed. */
+    /**
+     * Keep the newest row and count groups once, when their last redundant row is removed.
+     *
+     * @param string   $name Name.
+     *
+     * @param bool     $scheduled Scheduled.
+     *
+     * @param int|null $remaining Remaining.
+     */
     private static function sweep_duplicates(string $name, bool $scheduled, ?int &$remaining = null): int
     {
         global $wpdb;
@@ -777,8 +954,8 @@ class DBSupport
     /**
      * Return details about a sweep
      *
-     * @param string $name
-     * @param array $excluded_taxonomies
+     * @param string $name Name.
+     * @param array  $excluded_taxonomies Excluded taxonomies.
      * @return array
      */
     public static function details($name, $excluded_taxonomies = array())
@@ -851,6 +1028,12 @@ class DBSupport
         return $details;
     }
 
+    /**
+     * Execute sql.
+     *
+     * @param mixed $sql_query Sql query.
+     * @return mixed
+     */
     public static function execute_sql($sql_query)
     {
         global $wpdb;
@@ -868,7 +1051,13 @@ class DBSupport
         return false;
     }
 
-    /** Retrieve successive bounded selections while preserving WordPress deletion hooks. */
+    /**
+     * Retrieve successive bounded selections while preserving WordPress deletion hooks.
+     *
+     * @param string $sql Sql.
+     *
+     * @param array  $keys Keys.
+     */
     private static function sweep_rows(string $sql, array $keys): \Generator
     {
         global $wpdb;
@@ -944,7 +1133,15 @@ class DBSupport
         }
     }
 
-    /** Return the sweep count. A completed duplicate sweep also knows its remaining count. */
+    /**
+     * Return the sweep count. A completed duplicate sweep also knows its remaining count.
+     *
+     * @param string   $name Name.
+     *
+     * @param array    $args Args.
+     *
+     * @param int|null $remaining Remaining.
+     */
     public static function sweep(string $name, array $args = array(), ?int &$remaining = null)
     {
         global $wpdb;
@@ -1024,6 +1221,11 @@ class DBSupport
         return $count ? number_format_i18n($count) : 0;
     }
 
+    /**
+     * Cron job.
+     *
+     * @return mixed
+     */
     public static function cron_job()
     {
         global $wpdb;
@@ -1087,6 +1289,11 @@ class DBSupport
         return $results;
     }
 
+    /**
+     * Get instance.
+     *
+     * @return DBSupport
+     */
     public static function getInstance(): DBSupport
     {
         if (!isset(self::$_Instance)) {
@@ -1099,8 +1306,8 @@ class DBSupport
     /**
      * Manage database tables
      *
-     * @param $action
-     * @param array $tables
+     * @param mixed $action Action.
+     * @param array $tables Tables.
      * @return bool|int
      */
     public static function manage_tables($action, array $tables = array())
@@ -1109,7 +1316,7 @@ class DBSupport
 
         if (empty($tables)) {
             return false;
-            //$tables = $wpdb->get_col('SHOW TABLES');
+            // $tables = $wpdb->get_col('SHOW TABLES');
         }
 
         $succeeded = 0;
@@ -1173,7 +1380,11 @@ class DBSupport
         return $succeeded;
     }
 
-    /** Read and check the whole dump before applying any of its statements. */
+    /**
+     * Read and check the whole dump before applying any of its statements.
+     *
+     * @param mixed $backup Backup.
+     */
     public static function restore_db($backup)
     {
         global $wpdb;
@@ -1226,7 +1437,11 @@ class DBSupport
         }
     }
 
-    /** Read the statement and delimiter layout emitted by the backup writers. */
+    /**
+     * Read the statement and delimiter layout emitted by the backup writers.
+     *
+     * @param mixed $file File.
+     */
     private static function backup_statements($file): \Generator
     {
         $delimiter = ';';
@@ -1265,19 +1480,31 @@ class DBSupport
         return feof($file) && trim($statement) === '' && $delimiter === ';' && (!$native_dump || $native_footer);
     }
 
-    /** Decode a table name from a generated SQL statement. */
+    /**
+     * Decode a table name from a generated SQL statement.
+     *
+     * @param string $identifier Identifier.
+     */
     private static function dump_table_name(string $identifier): string
     {
         return $identifier[0] === '`' ? str_replace('``', '`', substr($identifier, 1, -1)) : $identifier;
     }
 
-    /** Quote a table name as a single SQL identifier. */
+    /**
+     * Quote a table name as a single SQL identifier.
+     *
+     * @param string $table Table.
+     */
     private static function quote_table_name(string $table): string
     {
         return '`' . str_replace('`', '``', $table) . '`';
     }
 
-    /** Find a complete, non-null unique index that can order every exported row. */
+    /**
+     * Find a complete, non-null unique index that can order every exported row.
+     *
+     * @param array $indexes Indexes.
+     */
     private static function dump_cursor_columns(array $indexes): array
     {
         $keys = array();
@@ -1301,7 +1528,13 @@ class DBSupport
         return array();
     }
 
-    /** Expand a composite cursor into indexable ranges, with equality on its preceding columns. */
+    /**
+     * Expand a composite cursor into indexable ranges, with equality on its preceding columns.
+     *
+     * @param array $columns Columns.
+     *
+     * @param array $last Last.
+     */
     private static function dump_cursor_condition(array $columns, array $last): string
     {
         global $wpdb;
@@ -1316,7 +1549,15 @@ class DBSupport
         return ' WHERE ' . implode(' OR ', $ranges);
     }
 
-    /** Write a PHP-generated SQL backup in batches. */
+    /**
+     * Write a PHP-generated SQL backup in batches.
+     *
+     * @param mixed $SQLfilename Sqlfilename.
+     *
+     * @param array $_excluded_tables Excluded tables.
+     *
+     * @param int   $row_number Row number.
+     */
     public static function queryDump_db($SQLfilename, $_excluded_tables = array(), $row_number = 500)
     {
         global $wpdb;
@@ -1409,7 +1650,15 @@ class DBSupport
         });
     }
 
-    /** Run mysqldump with WordPress's database connection parameters. */
+    /**
+     * Run mysqldump with WordPress's database connection parameters.
+     *
+     * @param mixed  $SQLfilename Sqlfilename.
+     *
+     * @param array  $_excluded_tables Excluded tables.
+     *
+     * @param string $mysqldump_locations Mysqldump locations.
+     */
     public static function mysqlDump_db($SQLfilename, $_excluded_tables = array(), $mysqldump_locations = '')
     {
         global $wpdb;
@@ -1459,7 +1708,13 @@ class DBSupport
         });
     }
 
-    /** Keep partial writes outside the backup list and publish only complete files. */
+    /**
+     * Keep partial writes outside the backup list and publish only complete files.
+     *
+     * @param string   $filename Filename.
+     *
+     * @param callable $write Write.
+     */
     private static function publish_backup(string $filename, callable $write): bool
     {
         $directory = realpath(dirname($filename));
@@ -1485,7 +1740,11 @@ class DBSupport
         }
     }
 
-    /** Resolve the configured executable, or search PATH and common install locations. */
+    /**
+     * Resolve the configured executable, or search PATH and common install locations.
+     *
+     * @param string $mysqldump_path Mysqldump path.
+     */
     public static function get_mysqlDump_cmd_path($mysqldump_path = '')
     {
         if (!function_exists('proc_open') || !function_exists('proc_close')) {
