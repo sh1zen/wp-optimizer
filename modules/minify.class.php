@@ -66,7 +66,7 @@ class Mod_Minify extends Module
      */
     public function minify($buffer)
     {
-        if (Compatibility::should_bypass_optimization() || !UtilEnv::is_safe_buffering() or !$this->is_valid_buffer($buffer)) {
+        if (Compatibility::should_bypass_optimization() || !UtilEnv::is_safe_buffering() || !$this->is_valid_buffer($buffer)) {
             return $buffer;
         }
 
@@ -285,7 +285,7 @@ class Mod_Minify extends Module
         }
 
         // If it's not html, or if it's amp or contains xsl stylesheets we don't touch it.
-        if ($has_no_html_tag && !$has_html5_doctype || $is_amp_markup || $has_xsl_stylesheet || $has_noptimize_page) {
+        if (($has_no_html_tag && !$has_html5_doctype) || $is_amp_markup || $has_xsl_stylesheet || $has_noptimize_page) {
             $valid = false;
         }
 

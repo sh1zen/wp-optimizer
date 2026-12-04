@@ -1,0 +1,112 @@
+<?xml version="1.0"?>
+<ruleset name="WP Optimizer" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="https://raw.githubusercontent.com/PHPCSStandards/PHP_CodeSniffer/master/phpcs.xsd">
+	<description>Coding standards for WP Optimizer: WordPress Core, Docs and Extra, minus the layout rules the code base intentionally does not follow.</description>
+
+	<!-- Run with:  phpcs   (or:  phpcs -s  to see sniff names). -->
+	<file>.</file>
+	<arg name="extensions" value="php"/>
+	<arg name="basepath" value="."/>
+	<arg name="parallel" value="8"/>
+	<arg value="ps"/>
+
+	<!-- Bundled third-party code and tooling are not linted. -->
+	<exclude-pattern>*/vendors/*</exclude-pattern>
+	<exclude-pattern>*/node_modules/*</exclude-pattern>
+	<exclude-pattern>*/.git/*</exclude-pattern>
+
+	<config name="testVersion" value="7.4-"/>
+	<config name="minimum_wp_version" value="6.1"/>
+
+	<rule ref="WordPress"/>
+	<rule ref="WordPress-Docs"/>
+	<rule ref="WordPress-Extra"/>
+	<rule ref="PHPCompatibilityWP"/>
+
+	<rule ref="WordPress.WP.I18n">
+		<properties>
+			<property name="text_domain" type="array">
+				<element value="wp-optimizer"/>
+			</property>
+		</properties>
+	</rule>
+
+	<!--
+		Layout rules. The code base is consistently formatted with 4-space indents, short array
+		syntax and its own brace and spacing style. Re-indenting ~70,000 lines would bury the
+		history, so these purely cosmetic sniffs are switched off rather than auto-fixed.
+	-->
+	<rule ref="Generic.WhiteSpace.DisallowSpaceIndent"><severity>0</severity></rule>
+	<rule ref="Universal.WhiteSpace.PrecisionAlignment"><severity>0</severity></rule>
+	<rule ref="PEAR.Functions.FunctionCallSignature"><severity>0</severity></rule>
+	<rule ref="Squiz.Functions.FunctionDeclarationArgumentSpacing"><severity>0</severity></rule>
+	<rule ref="Squiz.Functions.MultiLineFunctionDeclaration"><severity>0</severity></rule>
+	<rule ref="Squiz.ControlStructures.ControlSignature"><severity>0</severity></rule>
+	<rule ref="Squiz.Strings.DoubleQuoteUsage"><severity>0</severity></rule>
+	<rule ref="Squiz.Strings.DoubleQuoteUsage.NotRequired"><severity>0</severity></rule>
+	<rule ref="Squiz.Strings.DoubleQuoteUsage.ContainsVar"><severity>0</severity></rule>
+	<rule ref="Squiz.PHP.EmbeddedPhp"><severity>0</severity></rule>
+	<rule ref="Squiz.WhiteSpace.SuperfluousWhitespace"><severity>0</severity></rule>
+	<rule ref="Generic.Functions.OpeningFunctionBraceKernighanRitchie"><severity>0</severity></rule>
+	<rule ref="Generic.Classes.OpeningBraceSameLine"><severity>0</severity></rule>
+	<rule ref="Generic.Formatting.MultipleStatementAlignment"><severity>0</severity></rule>
+	<rule ref="Generic.Formatting.SpaceAfterCast"><severity>0</severity></rule>
+	<rule ref="Generic.WhiteSpace.ArbitraryParenthesesSpacing"><severity>0</severity></rule>
+	<rule ref="Generic.ControlStructures.InlineControlStructure"><severity>0</severity></rule>
+	<rule ref="Generic.Formatting.DisallowMultipleStatements"><severity>0</severity></rule>
+	<rule ref="WordPress.WhiteSpace.ControlStructureSpacing"><severity>0</severity></rule>
+	<rule ref="WordPress.WhiteSpace.OperatorSpacing"><severity>0</severity></rule>
+	<rule ref="WordPress.WhiteSpace.CastStructureSpacing"><severity>0</severity></rule>
+	<rule ref="WordPress.Arrays.ArrayDeclarationSpacing"><severity>0</severity></rule>
+	<rule ref="WordPress.Arrays.ArrayIndentation"><severity>0</severity></rule>
+	<rule ref="WordPress.Arrays.ArrayKeySpacingRestrictions"><severity>0</severity></rule>
+	<rule ref="WordPress.Arrays.MultipleStatementAlignment"><severity>0</severity></rule>
+	<rule ref="NormalizedArrays.Arrays.ArrayBraceSpacing"><severity>0</severity></rule>
+	<rule ref="NormalizedArrays.Arrays.CommaAfterLast"><severity>0</severity></rule>
+	<rule ref="Universal.Arrays.DisallowShortArraySyntax"><severity>0</severity></rule>
+	<rule ref="Universal.Operators.DisallowShortTernary"><severity>0</severity></rule>
+	<rule ref="Universal.Operators.DisallowStandalonePostIncrementDecrement"><severity>0</severity></rule>
+	<rule ref="Universal.CodeAnalysis.NoEchoSprintf"><severity>0</severity></rule>
+	<rule ref="Squiz.Operators.ValidLogicalOperators"><severity>0</severity></rule>
+	<rule ref="Squiz.PHP.DisallowMultipleAssignments"><severity>0</severity></rule>
+	<rule ref="Squiz.PHP.DisallowSizeFunctionsInLoops"><severity>0</severity></rule>
+	<rule ref="Squiz.Operators.IncrementDecrementUsage"><severity>0</severity></rule>
+	<rule ref="Universal.ControlStructures.DisallowLonelyIf"><severity>0</severity></rule>
+	<rule ref="PSR2.ControlStructures.SwitchDeclaration"><severity>0</severity></rule>
+	<rule ref="PSR2.Files.EndFileNewline"><severity>0</severity></rule>
+	<rule ref="PSR2.Methods.FunctionClosingBrace"><severity>0</severity></rule>
+	<rule ref="PSR2.Methods.MethodDeclaration"><severity>0</severity></rule>
+	<rule ref="PSR2.Classes.ClassDeclaration"><severity>0</severity></rule>
+	<rule ref="PSR2.Classes.PropertyDeclaration"><severity>0</severity></rule>
+
+	<!--
+		Naming. Class and file names (class-*.php vs *.class.php) and public method and property
+		names are part of the plugin's internal API and of the saved-options schema, so renaming them
+		is a breaking change that belongs in its own release, not in a lint pass.
+	-->
+	<rule ref="WordPress.Files.FileName"><severity>0</severity></rule>
+	<rule ref="WordPress.NamingConventions.ValidVariableName"><severity>0</severity></rule>
+	<rule ref="WordPress.NamingConventions.ValidFunctionName"><severity>0</severity></rule>
+	<rule ref="Universal.NamingConventions.NoReservedKeywordParameterNames"><severity>0</severity></rule>
+
+	<!--
+		Intentional: a few pre-WordPress and drop-in files cannot carry a standard file docblock because
+		the docblock is followed by a require/global statement, which PHPCS then reads as that
+		statement's comment. These files do have a documented header.
+	-->
+	<rule ref="Squiz.Commenting.FileComment.Missing">
+		<exclude-pattern>*/admin/upgrades/*</exclude-pattern>
+		<exclude-pattern>*/wp-optimizer.php</exclude-pattern>
+	</rule>
+
+	<!--
+		The plugin is its own database layer for the cache, performance and media tables, so direct
+		queries are expected. Report them as warnings (visible, non-blocking); prepared-statement and
+		escaping problems stay as errors.
+	-->
+	<rule ref="WordPress.DB.DirectDatabaseQuery">
+		<type>warning</type>
+	</rule>
+	<rule ref="WordPress.DB.SlowDBQuery">
+		<type>warning</type>
+	</rule>
+</ruleset>

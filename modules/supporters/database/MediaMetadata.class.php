@@ -459,6 +459,7 @@ class MediaMetadata
     {
         $this->lock_migration(function () {
             $this->request_migration(false, false);
+            // phpcs:ignore Generic.CodeAnalysis.EmptyStatement.DetectedWhile -- The loop condition does the work: it runs batches until none is left.
             while ($this->migration_batch()) {
                 // Each successful batch survives interruptions of the deactivation request.
             }

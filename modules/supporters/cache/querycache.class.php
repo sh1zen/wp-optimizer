@@ -450,7 +450,7 @@ class QueryCache extends Cache_Dispatcher
      */
     private function query_has_search_constraints(\WP_Query $wp_query, array $query_vars): bool
     {
-        return $wp_query->is_search() || isset($query_vars['s']) && trim((string)$query_vars['s']) !== '';
+        return $wp_query->is_search() || (isset($query_vars['s']) && '' !== trim((string)$query_vars['s']));
     }
 
     /**

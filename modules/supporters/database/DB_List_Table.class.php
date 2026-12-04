@@ -86,7 +86,7 @@ class DB_List_Table extends \WPS\core\List_Table
      *
      * @return string
      */
-    function column_cb($item)
+    public function column_cb($item)
     {
         return sprintf('<input type="checkbox" name="bulk-tables[]" value="%s" />', $item['table_name']);
     }
@@ -155,7 +155,7 @@ class DB_List_Table extends \WPS\core\List_Table
     }
 
     /** WP: Get columns that should be hidden */
-    function get_hidden_columns()
+    public function get_hidden_columns()
     {
         return [];
     }

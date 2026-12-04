@@ -41,6 +41,7 @@ if (function_exists('did_action') && did_action('plugins_loaded')) {
 
 require_once __DIR__ . '/dbcache_storage.class.php';
 
+// phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- A db.php drop-in is required to replace $wpdb.
 $GLOBALS['wpdb'] = new WPOPT_DB(DB_USER, DB_PASSWORD, DB_NAME, DB_HOST);
 
 /*
