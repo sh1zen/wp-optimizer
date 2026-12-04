@@ -272,7 +272,7 @@ final class Compatibility
 
     public static function is_page_builder_asset(string $url): bool
     {
-        $path = parse_url(html_entity_decode($url), PHP_URL_PATH);
+        $path = wp_parse_url(html_entity_decode($url), PHP_URL_PATH);
         $path = strtolower(str_replace('\\', '/', is_string($path) ? $path : $url));
 
         foreach (self::PAGE_BUILDER_ASSET_PATHS as $builder_path) {
@@ -286,7 +286,7 @@ final class Compatibility
 
     public static function is_woocommerce_asset(string $url): bool
     {
-        $path = parse_url(html_entity_decode($url), PHP_URL_PATH);
+        $path = wp_parse_url(html_entity_decode($url), PHP_URL_PATH);
         $path = strtolower(str_replace('\\', '/', is_string($path) ? $path : $url));
 
         foreach (self::WOOCOMMERCE_ASSET_PATHS as $woocommerce_path) {
@@ -317,11 +317,11 @@ final class Compatibility
 
     public static function request_path(): string
     {
-        $path = parse_url((string)($_SERVER['REQUEST_URI'] ?? '/'), PHP_URL_PATH);
+        $path = wp_parse_url((string)($_SERVER['REQUEST_URI'] ?? '/'), PHP_URL_PATH);
         $path = self::normalize_path(rawurldecode((string)$path));
 
         if (function_exists('home_url')) {
-            $site_path = self::normalize_path((string)parse_url(home_url('/'), PHP_URL_PATH));
+            $site_path = self::normalize_path((string)wp_parse_url(home_url('/'), PHP_URL_PATH));
             if ($site_path !== '' && ($path === $site_path || str_starts_with($path, $site_path . '/'))) {
                 $path = ltrim(substr($path, strlen($site_path)), '/');
             }

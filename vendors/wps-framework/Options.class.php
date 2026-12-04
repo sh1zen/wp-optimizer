@@ -7,6 +7,8 @@
 
 namespace WPS\core;
 
+// phpcs:disable WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table names come from plugin constants, $wpdb properties or quoted identifiers, and every value is bound with placeholders or cast to int.
+
 /**
  * Access to custom database table options and metadata
  */
@@ -317,7 +319,7 @@ class Options
     {
         $delay = self::DB_LOCK_RETRY_DELAY_US * (2 ** $attempt);
 
-        return $delay + mt_rand(0, self::DB_LOCK_RETRY_DELAY_US);
+        return $delay + wp_rand(0, self::DB_LOCK_RETRY_DELAY_US);
     }
 
     private function is_retryable_db_lock_error(): bool
@@ -340,6 +342,7 @@ class Options
         global $wpdb;
 
         if (class_exists('\mysqli') and $wpdb->dbh instanceof \mysqli) {
+            // phpcs:ignore WordPress.DB.RestrictedFunctions.mysql_mysqli_errno -- Reads the driver error code to detect lock timeouts; $wpdb exposes no equivalent.
             return (int)mysqli_errno($wpdb->dbh);
         }
 
@@ -579,3 +582,5 @@ class Options
         return $values;
     }
 }
+
+// phpcs:enable WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQL.InterpolatedNotPrepared

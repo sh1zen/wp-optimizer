@@ -36,7 +36,7 @@ class Rewriter
 
         $this->raw_url = $url;
 
-        $parsed = parse_url($this->raw_url);
+        $parsed = wp_parse_url($this->raw_url);
 
         $this->host = $parsed['host'] ?? $_SERVER['HTTP_HOST'];
 
@@ -57,7 +57,7 @@ class Rewriter
 
     private function filter_prefix($base_url, $req_uri): string
     {
-        $prefix = parse_url($base_url, PHP_URL_PATH);
+        $prefix = wp_parse_url($base_url, PHP_URL_PATH);
         return trim(str_starts_with($req_uri, $prefix) ? substr($req_uri, strlen($prefix)) : $req_uri, '/');
     }
 

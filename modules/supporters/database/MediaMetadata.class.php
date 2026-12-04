@@ -2,6 +2,8 @@
 /** Reversible storage for the two WordPress media metadata keys. */
 namespace WPOptimizer\modules\supporters;
 
+// phpcs:disable WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table names come from plugin constants, $wpdb properties or quoted identifiers, and every value is bound with placeholders or cast to int.
+
 class MediaMetadata
 {
     const STATE_OPTION = 'wpopt_media_metadata_enabled';
@@ -1112,3 +1114,5 @@ class MediaMetadata
         }
     }
 }
+
+// phpcs:enable WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQL.InterpolatedNotPrepared

@@ -40,10 +40,12 @@ final class MediaDirectoryWalk
             return false;
         }
         foreach (new \FilesystemIterator($work, \FilesystemIterator::SKIP_DOTS) as $file) {
+            // phpcs:ignore WordPress.WP.AlternativeFunctions.unlink_unlink -- Return value is needed; wp_delete_file() returns nothing.
             if (preg_match('/^[a-f0-9]{64}\.(?:php|tmp)$/D', $file->getFilename()) && !@unlink($file->getPathname())) {
                 return false;
             }
         }
+        // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_rmdir -- Removes a plugin-owned cache/lock directory; WP_Filesystem credentials do not apply.
         return @rmdir($work);
     }
 
@@ -53,6 +55,7 @@ final class MediaDirectoryWalk
         $next = is_array($checkpoint) ? $checkpoint['next'] : $checkpoint;
         $offsets = is_array($checkpoint) && $checkpoint['root'] === $this->root ? $checkpoint['offsets'] : [];
         if (is_link(dirname($this->work)) || is_link($this->work)
+            // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_mkdir -- Creates a plugin-owned cache/lock directory with explicit permissions.
             || (!is_dir($this->work) && !@mkdir($this->work, 0750, true) && !is_dir($this->work))) {
             throw new \RuntimeException('Could not open the media scan workspace.');
         }
@@ -87,6 +90,7 @@ final class MediaDirectoryWalk
             unset($offsets[$parent], $entries);
         }
 
+        // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fopen -- Streams a temporary/lock file; WP_Filesystem has no stream or flock API.
         $stream = @fopen($manifest, 'rb');
         if (!$stream) {
             throw new \RuntimeException('Could not read a media directory checkpoint.');
@@ -127,47 +131,55 @@ final class MediaDirectoryWalk
             }
         }
         finally {
+            // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose -- Closes a stream opened with fopen(); WP_Filesystem has no stream API.
             fclose($stream);
         }
         // The next checkpoint can only refer to directories still in the walk.
-        @unlink($manifest);
+        wp_delete_file($manifest);
     }
 
     /** Publish a complete list before a checkpoint can reference any offsets in it. */
     private function write_entries(string $file, string $manifest, array $entries): void
     {
         $temporary = $file . '.tmp';
+        // phpcs:ignore WordPress.WP.AlternativeFunctions.unlink_unlink -- Return value is needed; wp_delete_file() returns nothing.
         if ((file_exists($temporary) || is_link($temporary)) && !@unlink($temporary)) {
             throw new \RuntimeException('Could not remove an interrupted media directory listing.');
         }
+        // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fopen -- Streams a temporary/lock file; WP_Filesystem has no stream or flock API.
         $stream = @fopen($temporary, 'xb');
         if (!$stream) {
             throw new \RuntimeException('Could not stage a media directory listing.');
         }
 
         try {
+            // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fwrite -- Writes to a stream opened with fopen(); WP_Filesystem has no stream API.
             if (fwrite($stream, self::HEADER) !== strlen(self::HEADER)) {
                 throw new \RuntimeException('Could not write the media directory listing.');
             }
             foreach ($entries as $entry) {
                 if ($entry !== '.' && $entry !== '..') {
                     $line = base64_encode($entry) . "\n";
+                    // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fwrite -- Writes to a stream opened with fopen(); WP_Filesystem has no stream API.
                     if (fwrite($stream, $line) !== strlen($line)) {
                         throw new \RuntimeException('Could not write a media directory entry.');
                     }
                 }
             }
+            // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose -- Closes a stream opened with fopen(); WP_Filesystem has no stream API.
             $closed = fclose($stream);
+            // phpcs:ignore WordPress.WP.AlternativeFunctions.rename_rename -- Direct access is intentional for this plugin-owned path.
             if (!$closed || !@rename($temporary, $manifest)) {
                 throw new \RuntimeException('Could not publish the media directory listing.');
             }
         }
         finally {
             if (is_resource($stream)) {
+                // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose -- Closes a stream opened with fopen(); WP_Filesystem has no stream API.
                 fclose($stream);
             }
             if (is_file($temporary)) {
-                @unlink($temporary);
+                wp_delete_file($temporary);
             }
         }
     }

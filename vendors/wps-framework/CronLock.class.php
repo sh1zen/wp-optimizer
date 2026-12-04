@@ -9,11 +9,13 @@ final class CronLock
     {
         $path = self::path($job);
         $directory = dirname($path);
+        // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_mkdir -- Creates a plugin-owned cache/lock directory with explicit permissions.
         if (!is_dir($directory) && !@mkdir($directory, 0750, true) && !is_dir($directory)) {
             wps_log("Could not create the cron lock directory: $directory", 'cron', 'error');
             return false;
         }
 
+        // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fopen -- Streams a temporary/lock file; WP_Filesystem has no stream or flock API.
         $lock = @fopen($path, 'c+b');
         if ($lock === false) {
             wps_log("Could not open the $job cron lock: $path", 'cron', 'error');
@@ -37,12 +39,14 @@ final class CronLock
         }
         finally {
             // Keep the file so every worker continues to lock the same inode.
+            // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose -- Closes a stream opened with fopen(); WP_Filesystem has no stream API.
             fclose($lock);
         }
     }
 
     public static function is_held(string $job): bool
     {
+        // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fopen -- Streams a temporary/lock file; WP_Filesystem has no stream or flock API.
         $lock = @fopen(self::path($job), 'rb');
         if ($lock === false) {
             return false;
@@ -52,6 +56,7 @@ final class CronLock
             return !flock($lock, LOCK_SH | LOCK_NB, $busy) && (bool)$busy;
         }
         finally {
+            // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose -- Closes a stream opened with fopen(); WP_Filesystem has no stream API.
             fclose($lock);
         }
     }

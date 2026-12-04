@@ -226,6 +226,7 @@ class Mod_WP_Info extends Module
             phpinfo(INFO_MODULES);
             $phpinfo = ob_get_contents();
             ob_end_clean();
+            // phpcs:ignore WordPress.WP.AlternativeFunctions.strip_tags_strip_tags -- Intentional: mirrors core string sanitising / phpinfo text extraction.
             $phpinfo = strip_tags($phpinfo);
             $phpinfo = stristr($phpinfo, "gd version");
             $phpinfo = stristr($phpinfo, "version");

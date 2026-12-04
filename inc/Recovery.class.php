@@ -428,7 +428,7 @@ class Recovery
         if (defined('ABSPATH')) {
             $bootstrap = trailingslashit(ABSPATH) . 'wpopt-static-direct.php';
             if (is_file($bootstrap)) {
-                @unlink($bootstrap);
+                wp_delete_file($bootstrap);
             }
         }
 
@@ -453,13 +453,15 @@ class Recovery
 
         foreach ($iterator as $item) {
             if ($item->isDir()) {
+                // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_rmdir -- Removes a plugin-owned cache/lock directory; WP_Filesystem credentials do not apply.
                 @rmdir($item->getPathname());
             }
             else {
-                @unlink($item->getPathname());
+                wp_delete_file($item->getPathname());
             }
         }
 
+        // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_rmdir -- Removes a plugin-owned cache/lock directory; WP_Filesystem credentials do not apply.
         @rmdir($path);
     }
 
@@ -491,7 +493,7 @@ class Recovery
         $contents = (string)@file_get_contents($path);
 
         if (strpos($contents, 'WP-Optimizer') !== false || strpos($contents, 'WPOPT_SUPPORTERS') !== false) {
-            @unlink($path);
+            wp_delete_file($path);
         }
     }
 

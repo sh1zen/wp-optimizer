@@ -9,6 +9,8 @@
  * Version: 2.9.7
  * Requires at least: 5.0.0
  * Requires PHP: 7.4
+ * License: GPLv2 or later
+ * License URI: https://www.gnu.org/licenses/gpl-2.0.html
  */
 
 const WPOPT_VERSION = '2.9.7';

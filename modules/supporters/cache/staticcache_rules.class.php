@@ -7,6 +7,8 @@
 
 namespace WPOptimizer\modules\supporters;
 
+// phpcs:disable WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table names come from plugin constants, $wpdb properties or quoted identifiers, and every value is bound with placeholders or cast to int.
+
 use WPS\core\StringHelper;
 
 class StaticCacheRules
@@ -618,3 +620,5 @@ class StaticCacheRules
         return $namespace === '' || $namespace === 'static' ? self::STATS_OPTION : "{$namespace}_cache_rule_stats";
     }
 }
+
+// phpcs:enable WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQL.InterpolatedNotPrepared

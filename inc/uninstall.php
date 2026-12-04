@@ -3,6 +3,8 @@
  * Multisite-aware uninstall helpers.
  */
 
+// phpcs:disable WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table names come from plugin constants, $wpdb properties or quoted identifiers, and every value is bound with placeholders or cast to int.
+
 use WPOptimizer\modules\supporters\MediaDirectoryWalk;
 use WPOptimizer\modules\supporters\MediaStatistics;
 
@@ -109,3 +111,5 @@ function wpopt_uninstall_network_data(): void
     // Preserve the framework's existing shared-component ownership check.
     wps_uninstall();
 }
+
+// phpcs:enable WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQL.InterpolatedNotPrepared

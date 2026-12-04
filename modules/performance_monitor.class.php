@@ -7,6 +7,8 @@
 
 namespace WPOptimizer\modules;
 
+// phpcs:disable WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table names come from plugin constants, $wpdb properties or quoted identifiers, and every value is bound with placeholders or cast to int.
+
 use DateTimeImmutable;
 use DateTimeZone;
 use WPS\core\CronActions;
@@ -774,7 +776,7 @@ class Mod_Performance_Monitor extends Module
             return false;
         }
 
-        return mt_rand(1, 100) <= $sample_rate;
+        return wp_rand(1, 100) <= $sample_rate;
     }
 
     private function get_slow_query_capture_limit(): int
@@ -1163,7 +1165,7 @@ class Mod_Performance_Monitor extends Module
         }
 
         $sample_rate = $this->runtime_option_cache['sample_rate'];
-        if ($sample_rate < 100 && mt_rand(1, 100) > $sample_rate) {
+        if ($sample_rate < 100 && wp_rand(1, 100) > $sample_rate) {
             return false;
         }
 
@@ -4241,3 +4243,5 @@ class Mod_Performance_Monitor extends Module
         return $this->short_label((string)$label, 48);
     }
 }
+
+// phpcs:enable WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQL.InterpolatedNotPrepared

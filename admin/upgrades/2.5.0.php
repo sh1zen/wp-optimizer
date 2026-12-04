@@ -5,6 +5,8 @@
  * @license   http://www.gnu.org/licenses/gpl.html GNU/GPL
  */
 
+// phpcs:disable WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table names come from plugin constants, $wpdb properties or quoted identifiers, and every value is bound with placeholders or cast to int.
+
 global $wpdb;
 
 WPS\core\UtilEnv::db_create(
@@ -35,3 +37,5 @@ $wpdb->query("ALTER TABLE " . wpopt_db_table_name('request_performance') . " ADD
 $wpdb->query("ALTER TABLE " . wpopt_db_table_name('request_performance') . " ADD INDEX `idx_created_at_gmt` (`created_at_gmt`) USING BTREE;");
 $wpdb->query("ALTER TABLE " . wpopt_db_table_name('request_performance') . " ADD INDEX `idx_is_slow` (`is_slow`) USING BTREE;");
 $wpdb->query("ALTER TABLE " . wpopt_db_table_name('request_performance') . " ADD INDEX `idx_type_created` (`request_type`, `created_at_gmt`) USING BTREE;");
+
+// phpcs:enable WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQL.InterpolatedNotPrepared

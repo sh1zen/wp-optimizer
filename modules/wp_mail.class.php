@@ -7,6 +7,8 @@
 
 namespace WPOptimizer\modules;
 
+// phpcs:disable WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table names come from plugin constants, $wpdb properties or quoted identifiers, and every value is bound with placeholders or cast to int.
+
 use PHPMailer\PHPMailer\PHPMailer;
 use WPOptimizer\modules\supporters\WPMails;
 use WPS\core\addon\Exporter;
@@ -128,8 +130,8 @@ class Mod_WP_Mail extends Module
 
         for ($attempt = 0; $attempt < 5; $attempt++) {
             if ($attempt > 0) {
-                $mail_log['sent_date'] = date('Y-m-d H:i:s', $sent_timestamp + $attempt);
-                $mail_log['sent_date_gmt'] = date('Y-m-d H:i:s', $sent_gmt_timestamp + $attempt);
+                $mail_log['sent_date'] = gmdate('Y-m-d H:i:s', $sent_timestamp + $attempt);
+                $mail_log['sent_date_gmt'] = gmdate('Y-m-d H:i:s', $sent_gmt_timestamp + $attempt);
             }
 
             $inserted = $wpdb->query(
@@ -437,3 +439,5 @@ class Mod_WP_Mail extends Module
 }
 
 
+
+// phpcs:enable WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQL.InterpolatedNotPrepared

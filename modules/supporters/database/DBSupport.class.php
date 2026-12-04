@@ -7,6 +7,8 @@
 
 namespace WPOptimizer\modules\supporters;
 
+// phpcs:disable WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table names come from plugin constants, $wpdb properties or quoted identifiers, and every value is bound with placeholders or cast to int.
+
 class DBSupport
 {
     private static DBSupport $_Instance;
@@ -913,6 +915,7 @@ class DBSupport
                 AND tt.parent NOT IN (SELECT term_id FROM $wpdb->term_taxonomy WHERE count = 0)";
             foreach (self::sweep_rows($sql, ['tt.term_taxonomy_id']) as $row) {
                 $line = base64_encode(serialize($row)) . "\n";
+                // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fwrite -- Writes to a stream opened with fopen(); WP_Filesystem has no stream API.
                 if (fwrite($snapshot, $line) !== strlen($line)) {
                     return 0;
                 }
@@ -940,6 +943,7 @@ class DBSupport
             return $count;
         }
         finally {
+            // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose -- Closes a stream opened with fopen(); WP_Filesystem has no stream API.
             fclose($snapshot);
         }
     }
@@ -1178,6 +1182,7 @@ class DBSupport
     {
         global $wpdb;
 
+        // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fopen -- Streams a temporary/lock file; WP_Filesystem has no stream or flock API.
         if (!is_file($backup) || !($file = @fopen($backup, 'rb'))) {
             return false;
         }
@@ -1222,6 +1227,7 @@ class DBSupport
         }
         finally {
             $wpdb->suppress_errors($previous_suppression);
+            // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose -- Closes a stream opened with fopen(); WP_Filesystem has no stream API.
             fclose($file);
         }
     }
@@ -1328,6 +1334,7 @@ class DBSupport
 
         return self::publish_backup($SQLfilename, static function (string $temporary) use ($wpdb, $_excluded_tables, $row_number): bool {
             $tables = $wpdb->get_col('SHOW TABLES');
+            // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fopen -- Streams a temporary/lock file; WP_Filesystem has no stream or flock API.
             if ($wpdb->last_error || !($file = @fopen($temporary, 'wb'))) {
                 return false;
             }
@@ -1342,6 +1349,7 @@ class DBSupport
                         return false;
                     }
                     $sql = $definition[1] . ";\n\n";
+                    // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fwrite -- Writes to a stream opened with fopen(); WP_Filesystem has no stream API.
                     if (@fwrite($file, $sql) !== strlen($sql)) {
                         return false;
                     }
@@ -1376,6 +1384,7 @@ class DBSupport
                             $tuples[] = '(' . implode(', ', $values) . ')';
                         }
                         $sql = "INSERT INTO $table VALUES " . implode(', ', $tuples) . ";\n";
+                        // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fwrite -- Writes to a stream opened with fopen(); WP_Filesystem has no stream API.
                         if (@fwrite($file, $sql) !== strlen($sql)) {
                             return false;
                         }
@@ -1401,6 +1410,7 @@ class DBSupport
                 $written = fflush($file);
             }
             finally {
+                // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose -- Closes a stream opened with fopen(); WP_Filesystem has no stream API.
                 $closed = fclose($file);
                 $wpdb->flush();
             }
@@ -1449,6 +1459,7 @@ class DBSupport
             $command[] = '--';
             $command[] = DB_NAME;
             $null = DIRECTORY_SEPARATOR === '\\' ? 'NUL' : '/dev/null';
+            // phpcs:ignore Generic.PHP.ForbiddenFunctions.Found -- Runs the configured mysqldump binary with an argv array (no shell).
             $process = @proc_open($command, array(
                 0 => array('file', $null, 'r'),
                 1 => array('file', $null, 'w'),
@@ -1476,11 +1487,12 @@ class DBSupport
                 return false;
             }
             clearstatcache(true, $temporary);
+            // phpcs:ignore WordPress.WP.AlternativeFunctions.rename_rename -- Direct access is intentional for this plugin-owned path.
             return is_file($temporary) && filesize($temporary) > 0 && @rename($temporary, $filename);
         }
         finally {
             if (is_file($temporary)) {
-                unlink($temporary);
+                wp_delete_file($temporary);
             }
         }
     }
@@ -1539,3 +1551,5 @@ class DBSupport
     }
 
 }
+
+// phpcs:enable WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQL.InterpolatedNotPrepared

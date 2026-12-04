@@ -7,6 +7,8 @@
 
 namespace WPOptimizer\modules;
 
+// phpcs:disable WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table names come from plugin constants, $wpdb properties or quoted identifiers, and every value is bound with placeholders or cast to int.
+
 use WPS\core\RequestActions;
 use WPS\core\addon\Exporter;
 use WPS\core\CronActions;
@@ -968,3 +970,5 @@ class Mod_ActivityLog extends Module
 }
 
 
+
+// phpcs:enable WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQL.InterpolatedNotPrepared

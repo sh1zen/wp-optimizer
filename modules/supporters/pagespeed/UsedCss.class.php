@@ -171,6 +171,7 @@ final class UsedCss
                 if ($result['removed'] === 0) { continue; }
                 $dest = $dir . '/' . $key . '-' . substr(hash('sha256', $url), 0, 16) . '.css';
                 $tmp = $dest . '.tmp';
+                // phpcs:ignore WordPress.WP.AlternativeFunctions.rename_rename -- Direct access is intentional for this plugin-owned path.
                 if (file_put_contents($tmp, $result['css'], LOCK_EX) !== strlen($result['css']) || !rename($tmp, $dest)) {
                     throw new \RuntimeException('Cannot publish generated stylesheet');
                 }
@@ -213,11 +214,13 @@ final class UsedCss
                 if ($day !== '' && $visited++ === 100) { $retry = true; break; }
                 if ($old->isLink() || !$old->isFile() || !preg_match('/^[a-f0-9]{64}-[a-f0-9]{16}\.css(?:\.tmp)?$/D', $old->getFilename())) { continue; }
                 if (($day === '' && $old->getMTime() >= $cutoff)
+                    // phpcs:ignore WordPress.WP.AlternativeFunctions.unlink_unlink -- Return value is needed; wp_delete_file() returns nothing.
                     || (!@unlink($old->getPathname()) && is_file($old->getPathname()))) {
                     $retry = true;
                 }
             }
             unset($entries);
+            // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_rmdir -- Removes a plugin-owned cache/lock directory; WP_Filesystem credentials do not apply.
             if ($day !== '' && !$retry) { @rmdir($dir); }
         }
         if ($retry) {

@@ -105,12 +105,15 @@ class StaticCacheDirectAccess
 
         return array(
             'supported'         => self::is_supported(),
+            // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_is_writable -- Capability probe on a local path; WP_Filesystem would add credential prompts.
             'root_writable'     => is_writable(ABSPATH),
+            // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_is_writable -- Capability probe on a local path; WP_Filesystem would add credential prompts.
             'storage_writable'  => is_dir(self::base_dir()) ? is_writable(self::base_dir()) : is_writable(dirname(self::base_dir())),
             'config_enabled'    => !empty($config['enabled']),
             'config_path'       => self::config_path(),
             'bootstrap_exists'  => is_file(self::bootstrap_path()),
             'bootstrap_path'    => self::bootstrap_path(),
+            // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_is_writable -- Capability probe on a local path; WP_Filesystem would add credential prompts.
             'index_dir_writable' => is_dir(self::index_dir()) ? is_writable(self::index_dir()) : is_writable(dirname(self::index_dir())),
         );
     }
@@ -236,7 +239,7 @@ class StaticCacheDirectAccess
             return '';
         }
 
-        $site_path = parse_url(home_url('/'), PHP_URL_PATH) ?: '/';
+        $site_path = wp_parse_url(home_url('/'), PHP_URL_PATH) ?: '/';
 
         return '/' . trim(trailingslashit($site_path) . $target, '/');
     }
@@ -269,9 +272,12 @@ class StaticCacheDirectAccess
     public static function is_supported(): bool
     {
         $storage_is_writable = is_dir(self::base_dir())
+            // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_is_writable -- Capability probe on a local path; WP_Filesystem would add credential prompts.
             ? is_writable(self::base_dir())
+            // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_is_writable -- Capability probe on a local path; WP_Filesystem would add credential prompts.
             : is_writable(WP_CONTENT_DIR);
 
+        // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_is_writable -- Capability probe on a local path; WP_Filesystem would add credential prompts.
         return is_writable(ABSPATH) && $storage_is_writable;
     }
 
@@ -329,7 +335,7 @@ class StaticCacheDirectAccess
     {
         $legacy_config = trailingslashit(self::base_dir()) . self::CONFIG_FILE;
         if (is_file($legacy_config)) {
-            @unlink($legacy_config);
+            wp_delete_file($legacy_config);
         }
 
         $legacy_index = trailingslashit(self::base_dir()) . self::INDEX_DIR;
@@ -433,7 +439,7 @@ class StaticCacheDirectAccess
         $path = self::bootstrap_path();
 
         if (is_file($path)) {
-            @unlink($path);
+            wp_delete_file($path);
         }
     }
 
@@ -460,13 +466,15 @@ class StaticCacheDirectAccess
 
         foreach ($iterator as $item) {
             if ($item->isDir()) {
+                // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_rmdir -- Removes a plugin-owned cache/lock directory; WP_Filesystem credentials do not apply.
                 @rmdir($item->getPathname());
             }
             else {
-                @unlink($item->getPathname());
+                wp_delete_file($item->getPathname());
             }
         }
 
+        // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_rmdir -- Removes a plugin-owned cache/lock directory; WP_Filesystem credentials do not apply.
         @rmdir($path);
     }
 
@@ -535,8 +543,8 @@ class StaticCacheDirectAccess
             $site_url = self::site_url(null, $blog_id);
         }
 
-        $host = strtolower(rtrim((string)(parse_url($site_url, PHP_URL_HOST) ?: ''), '.'));
-        $path = '/' . trim((string)(parse_url($site_url, PHP_URL_PATH) ?: '/'), '/');
+        $host = strtolower(rtrim((string)(wp_parse_url($site_url, PHP_URL_HOST) ?: ''), '.'));
+        $path = '/' . trim((string)(wp_parse_url($site_url, PHP_URL_PATH) ?: '/'), '/');
         if ($path !== '/') {
             $path = rtrim($path, '/');
         }

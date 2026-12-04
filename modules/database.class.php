@@ -262,7 +262,7 @@ class Mod_Database extends Module
                     'number' => esc_html(number_format_i18n($count)),
                     'checksum' => '<code>' . esc_html(md5($database_file)) . '</code>',
                     'file' => esc_html($display_name),
-                    'created' => esc_html(get_date_from_gmt(date('Y-m-d H:i:s', filemtime($database_file)))),
+                    'created' => esc_html(get_date_from_gmt(gmdate('Y-m-d H:i:s', filemtime($database_file)))),
                     'size' => esc_html(size_format($file_size)),
                     'actions' => $this->render_database_backup_file_actions(basename($database_file), $file_mods_disabled),
                 );
@@ -660,6 +660,7 @@ class Mod_Database extends Module
 
                 if (is_file($file_path)) {
 
+                    // phpcs:ignore WordPress.WP.AlternativeFunctions.unlink_unlink -- Return value is needed; wp_delete_file() returns nothing.
                     if (unlink($file_path)) {
                         $response = $this->new_response(sprintf(__('Database backup \'%s\' deleted successfully.', 'wp-optimizer'), $database_file), 'success');
                     }

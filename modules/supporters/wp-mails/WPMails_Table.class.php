@@ -284,7 +284,7 @@ class WPMails extends \WPS\core\List_Table
 
     public function get_items($use_limit = false)
     {
-        parse_str(parse_url($_REQUEST['_wp_http_referer'] ?? '', PHP_URL_QUERY) ?: '', $referrer_request);
+        parse_str(wp_parse_url($_REQUEST['_wp_http_referer'] ?? '', PHP_URL_QUERY) ?: '', $referrer_request);
         $request = array_merge($referrer_request, $_REQUEST);
 
         $query = $this->parse_query($request)->output(ARRAY_A);

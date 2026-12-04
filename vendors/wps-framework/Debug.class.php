@@ -47,7 +47,7 @@ class Debug
         }
 
         $record = array(
-            'timestamp' => function_exists('wps_time') ? wps_time('c') : date('c'),
+            'timestamp' => function_exists('wps_time') ? wps_time('c') : gmdate('c'),
             'level'     => $level,
             'context'   => $context,
             'message'   => self::normalize_message($message),
@@ -146,6 +146,7 @@ class Debug
         }
 
         $chunk_size = min($size, 524288);
+        // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fopen -- Streams a temporary/lock file; WP_Filesystem has no stream or flock API.
         $handle = fopen($path, 'rb');
         if (!$handle) {
             return array();
@@ -156,6 +157,7 @@ class Debug
         }
 
         $raw = stream_get_contents($handle);
+        // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose -- Closes a stream opened with fopen(); WP_Filesystem has no stream API.
         fclose($handle);
 
         if (!is_string($raw) || $raw === '') {
@@ -267,6 +269,7 @@ class Debug
     private static function ensure_directory(string $path, bool $private = false): bool
     {
         if (is_dir($path)) {
+            // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_is_writable -- Capability probe on a local path; WP_Filesystem would add credential prompts.
             return is_writable($path);
         }
 
