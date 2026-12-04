@@ -58,11 +58,11 @@ function wpopt_cache_auto_purge_is_suspended(string $layer = ''): bool
         ? array_map('sanitize_key', $GLOBALS['wpopt_cache_auto_purge_suspended_layers'])
         : array();
 
-    if ($layer !== '' && !in_array(sanitize_key($layer), $suspended_layers, true)) {
+    if ('' !== $layer && !in_array(sanitize_key($layer), $suspended_layers, true)) {
         return false;
     }
 
-    if ($layer !== '') {
+    if ('' !== $layer) {
         if (!isset($GLOBALS['wpopt_cache_auto_purge_dirty_layers']) || !is_array($GLOBALS['wpopt_cache_auto_purge_dirty_layers'])) {
             $GLOBALS['wpopt_cache_auto_purge_dirty_layers'] = array();
         }
@@ -94,7 +94,7 @@ function wpopt_cache_runtime_is_suspended(string $layer = ''): bool
         ? array_map('sanitize_key', $GLOBALS['wpopt_cache_runtime_suspended_layers'])
         : array();
 
-    return $layer === '' || in_array(sanitize_key($layer), $suspended_layers, true);
+    return '' === $layer || in_array(sanitize_key($layer), $suspended_layers, true);
 }
 
 /**

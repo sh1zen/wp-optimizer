@@ -91,7 +91,7 @@ class Mod_WP_Customizer extends Module
      */
     public function restricted_access($context = ''): bool
     {
-        if ($context === 'settings') {
+        if ('settings' === $context) {
             return !current_user_can('manage_options');
         }
 

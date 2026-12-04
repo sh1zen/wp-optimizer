@@ -477,7 +477,7 @@ class Mod_WP_Mail extends Module
                     $y = $padding_top + $plot_height - (($plot_height * ((int)$point['total'] / $max_value)));
                     ?>
                     <circle cx="<?php echo round($x, 2); ?>" cy="<?php echo round($y, 2); ?>" r="3.5" fill="#0f766e"></circle>
-                    <?php if ($index % max(1, (int)floor(count($series) / 8)) === 0 || $index === count($series) - 1): ?>
+                    <?php if (0 === $index % max(1, (int)floor(count($series) / 8)) || count($series) - 1 === $index): ?>
                         <text x="<?php echo round($x, 2); ?>" y="<?php echo $padding_top + $plot_height + 18; ?>" text-anchor="middle" fill="#64748b" font-size="10"><?php echo esc_html($point['label']); ?></text>
                     <?php endif; ?>
                 <?php endforeach; ?>

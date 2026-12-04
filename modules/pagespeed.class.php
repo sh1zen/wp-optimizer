@@ -138,7 +138,7 @@ class Mod_Pagespeed extends Module
      */
     public function optimize_html($buffer)
     {
-        if (Compatibility::should_bypass_optimization() || !is_string($buffer) || $buffer === '' || !UtilEnv::is_safe_buffering()) {
+        if (Compatibility::should_bypass_optimization() || !is_string($buffer) || '' === $buffer || !UtilEnv::is_safe_buffering()) {
             return $buffer;
         }
 
@@ -523,7 +523,7 @@ REGEX;
                     $insert .= ' height="' . absint($dimensions['height']) . '"';
                 }
 
-                if ($insert === '') {
+                if ('' === $insert) {
                     return $tag;
                 }
 
@@ -569,7 +569,7 @@ REGEX;
 
         $src_basename = $this->extract_image_src_basename($tag);
 
-        if ($src_basename !== '' && !empty($metadata['sizes']) && is_array($metadata['sizes'])) {
+        if ('' !== $src_basename && !empty($metadata['sizes']) && is_array($metadata['sizes'])) {
             foreach ($metadata['sizes'] as $size) {
                 if (!empty($size['file']) && basename((string)$size['file']) === $src_basename && !empty($size['width']) && !empty($size['height'])) {
                     return array(
@@ -604,7 +604,7 @@ REGEX;
 
         $path = wp_parse_url(html_entity_decode($matches[1]), PHP_URL_PATH);
 
-        if (!is_string($path) || $path === '') {
+        if (!is_string($path) || '' === $path) {
             return '';
         }
 
@@ -620,7 +620,7 @@ REGEX;
      */
     private function inject_before_head_close(string $buffer, string $markup): string
     {
-        if ($markup === '') {
+        if ('' === $markup) {
             return $buffer;
         }
 

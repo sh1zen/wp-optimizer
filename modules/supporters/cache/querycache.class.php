@@ -254,7 +254,7 @@ class QueryCache extends Cache_Dispatcher
      */
     private function cache_delete(string $key): void
     {
-        if ($key === '') {
+        if ('' === $key) {
             return;
         }
 
@@ -335,13 +335,13 @@ class QueryCache extends Cache_Dispatcher
         $post_types = $this->get_query_post_types($query_vars);
 
         foreach ($post_types as $post_type) {
-            if ($post_type === 'post') {
+            if ('post' === $post_type) {
                 $types[] = 'post';
             }
-            elseif ($post_type === 'page') {
+            elseif ('page' === $post_type) {
                 $types[] = 'page';
             }
-            elseif ($post_type === 'attachment') {
+            elseif ('attachment' === $post_type) {
                 $types[] = 'attachment';
             }
             else {
@@ -394,7 +394,7 @@ class QueryCache extends Cache_Dispatcher
     {
         $post_type = $query_vars['post_type'] ?? '';
 
-        if ($post_type === '' || $post_type === null) {
+        if ('' === $post_type || null === $post_type) {
             if (!empty($query_vars['page_id']) || !empty($query_vars['pagename'])) {
                 return array('page');
             }
@@ -406,7 +406,7 @@ class QueryCache extends Cache_Dispatcher
             return array('post');
         }
 
-        if ($post_type === 'any') {
+        if ('any' === $post_type) {
             return array('post', 'page', 'attachment', 'custom_post_type');
         }
 
@@ -552,7 +552,7 @@ class QueryCache extends Cache_Dispatcher
             return $posts;
         }
 
-        if (!$this->is_cacheable || $posts !== null || empty($wp_query->request)) {
+        if (!$this->is_cacheable || null !== $posts || empty($wp_query->request)) {
             return $posts;
         }
 

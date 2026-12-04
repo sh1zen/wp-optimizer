@@ -102,7 +102,7 @@ class Mod_Minify extends Module
         $file = $this->asset_path($urls, $type);
         if (is_file($file)) {
             $url = UtilEnv::path_to_url($file, true);
-            return $url !== '' ? $url : false;
+            return '' !== $url ? $url : false;
         }
 
         $bundle = count($urls) > 1;
@@ -133,7 +133,7 @@ class Mod_Minify extends Module
     private function asset_path(array $urls, string $type): string
     {
         $key = count($urls) > 1 ? 'bundle|' . serialize($urls) : $urls[0];
-        return WPOPT_STORAGE . 'minify/' . $type . '/' . md5(($type === 'css' ? 'css-v2|' : '') . $key) . '.' . $type;
+        return WPOPT_STORAGE . 'minify/' . $type . '/' . md5(('css' === $type ? 'css-v2|' : '') . $key) . '.' . $type;
     }
 
     /**
@@ -158,7 +158,7 @@ class Mod_Minify extends Module
     private function local_source(string $url, string $type): string
     {
         $file = FrontendAssets::local($url);
-        return $file !== '' && strtolower(pathinfo($file, PATHINFO_EXTENSION)) === $type
+        return '' !== $file && strtolower(pathinfo($file, PATHINFO_EXTENSION)) === $type
             && is_readable($file) ? $file : '';
     }
 
@@ -207,7 +207,7 @@ class Mod_Minify extends Module
                 throw new \RuntimeException('Generated asset directory unavailable');
             }
             $lock = fopen($file . '.lock', 'c');
-            if ($lock === false) { throw new \RuntimeException('Cannot open asset generation lock'); }
+            if (false === $lock) { throw new \RuntimeException('Cannot open asset generation lock'); }
             if (!flock($lock, LOCK_EX | LOCK_NB)) { return; }
             // Another worker may have published while this request resolved the source.
             clearstatcache(true, $file);
@@ -215,19 +215,19 @@ class Mod_Minify extends Module
             $parts = array();
             foreach ($urls as $url) {
                 $source = $this->local_source($url, $type);
-                if ($source === '') {
+                if ('' === $source) {
                     throw new \RuntimeException('Minification requires a readable local ' . $type . ' file');
                 }
                 $content = file_get_contents($source);
-                if ($content === false) { throw new \RuntimeException('Cannot read minification source'); }
+                if (false === $content) { throw new \RuntimeException('Cannot read minification source'); }
                 if ($bundle && $this->requires_separate_asset($content, $type)) {
                     set_transient($this->asset_skip_key($file), true, HOUR_IN_SECONDS);
                     return;
                 }
-                $parts[] = $type === 'js' ? Minify_JS::minify($content)
+                $parts[] = 'js' === $type ? Minify_JS::minify($content)
                     : Minify_CSS::minify($content, array('source_url' => $url));
             }
-            $data = implode($type === 'js' ? "\n;\n" : "\n", $parts);
+            $data = implode('js' === $type ? "\n;\n" : "\n", $parts);
             $temporary = $file . '.tmp';
             if (file_put_contents($temporary, $data, LOCK_EX) !== strlen($data) || !rename($temporary, $file)) {
                 throw new \RuntimeException('Cannot publish minified asset');
@@ -237,7 +237,7 @@ class Mod_Minify extends Module
             set_transient($this->asset_skip_key($file), true, HOUR_IN_SECONDS);
             $this->report_asset_failure($urls, $type, $error->getMessage());
         } finally {
-            if ($temporary !== '' && is_file($temporary)) { unlink($temporary); }
+            if ('' !== $temporary && is_file($temporary)) { unlink($temporary); }
             if (is_resource($lock)) {
                 flock($lock, LOCK_UN);
                 fclose($lock);
@@ -255,7 +255,7 @@ class Mod_Minify extends Module
      */
     private function requires_separate_asset(string $content, string $type): bool
     {
-        if ($type === 'css') {
+        if ('css' === $type) {
             return substr($content, 0, 3) === "\xEF\xBB\xBF" || preg_match('~@(?:import|namespace|charset)\b~i', $content);
         }
         return preg_match('~["\']use strict["\']|\b(?:currentScript|sourceURL|sourceMappingURL)\b|\bimport\s*\(|\bdocument\s*\.\s*(?:scripts|write(?:ln)?)\b|^#!~', $content) === 1;
@@ -335,7 +335,7 @@ class Mod_Minify extends Module
      */
     public function restricted_access($context = ''): bool
     {
-        if ($context === 'settings') {
+        if ('settings' === $context) {
             return !current_user_can('manage_options');
         }
 

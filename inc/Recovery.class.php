@@ -187,11 +187,11 @@ class Recovery
 
         $page = isset($_GET['page']) ? sanitize_key(wp_unslash($_GET['page'])) : '';
 
-        if ($page !== 'wp-optimizer' && $page !== 'wpopt-settings') {
+        if ('wp-optimizer' !== $page && 'wpopt-settings' !== $page) {
             return;
         }
 
-        if ($status === 'disabled') {
+        if ('disabled' === $status) {
             $state['status'] = 'reset_pending';
             $state['message'] = __('This page was opened from a previous recovery state. Choose Try Recover or Reset to continue.', 'wp-optimizer');
             $state['probe_failed'] = true;
@@ -216,7 +216,7 @@ class Recovery
             esc_html((string)($error['message'] ?? '')),
             esc_html((string)($error['file'] ?? '')),
             esc_html((string)($error['line'] ?? '')),
-            $status === 'factory_reset_done'
+            'factory_reset_done' === $status
                 ? esc_html__('WP Optimizer was reset to factory settings. Cache drop-ins and local server rules were removed, and scheduled optimizer tasks were disabled. Review the error before re-enabling modules.', 'wp-optimizer')
                 : esc_html__('Try Recover restores configuration backups one by one until a request completes without this fatal error. Reset restores WP Optimizer to factory settings and disables cache drop-ins, local server rules and scheduled optimizer tasks.', 'wp-optimizer'),
             $actions_available ? self::render_manual_recovery_forms($state) : ''
@@ -244,7 +244,7 @@ class Recovery
         $error = (array)($state['last_error'] ?? array());
         $tried = (array)($state['tried'] ?? array());
 
-        if ($action === self::RECOVER_ACTION) {
+        if (self::RECOVER_ACTION === $action) {
             if (!self::try_next_configuration_backup($error, $tried)) {
                 self::set_state(array(
                     'status'     => 'reset_pending',
@@ -705,7 +705,7 @@ class Recovery
     {
         $decoded = base64_decode((string)($backup['settings'] ?? ''), true);
 
-        if (!is_string($decoded) || $decoded === '') {
+        if (!is_string($decoded) || '' === $decoded) {
             return null;
         }
 
@@ -736,7 +736,7 @@ class Recovery
         $file = self::normalize_path((string)($error['file'] ?? ''));
         $plugin_path = self::normalize_path(WPOPT_ABSPATH);
 
-        if ($file !== '' && strpos($file, $plugin_path) === 0) {
+        if ('' !== $file && 0 === strpos($file, $plugin_path)) {
             return true;
         }
 

@@ -158,10 +158,10 @@ class Mod_Cloudflare extends Module
             $message = __('Cloudflare action was correctly executed.', 'wp-optimizer');
             $error = __('Cloudflare action failed. Check the API token, Zone ID and account permissions.', 'wp-optimizer');
 
-            if ($action === 'test_connection') {
+            if ('test_connection' === $action) {
                 $response = $this->test_connection();
             }
-            elseif ($action === 'purge_now') {
+            elseif ('purge_now' === $action) {
                 $response = $this->purge_cache();
                 $message = __('Cloudflare purge queued for WordPress Cron.', 'wp-optimizer');
                 $error = __('Could not queue the Cloudflare purge. Check the integration settings and WordPress Cron.', 'wp-optimizer');
@@ -307,7 +307,7 @@ class Mod_Cloudflare extends Module
         $response = $this->send_purge_request($settings, $this->build_purge_body($settings['purge_strategy']));
 
         $success = $this->response_is_success($response);
-        if (!$success && $settings['purge_strategy'] === 'tags') {
+        if (!$success && 'tags' === $settings['purge_strategy']) {
             $success = $this->response_is_success($this->send_purge_request($settings, $this->build_purge_body('everything')));
         }
         if (!$success) { do_action('wpopt_cloudflare_purge_failed', 'request'); }
@@ -364,18 +364,18 @@ class Mod_Cloudflare extends Module
      */
     private function build_purge_body(string $strategy): array
     {
-        if ($strategy === 'tags') {
+        if ('tags' === $strategy) {
             $host = wp_parse_url(home_url(), PHP_URL_HOST);
 
-            if (is_string($host) && $host !== '') {
+            if (is_string($host) && '' !== $host) {
                 return array('tags' => array($host));
             }
         }
 
-        if ($strategy === 'host') {
+        if ('host' === $strategy) {
             $host = wp_parse_url(home_url(), PHP_URL_HOST);
 
-            if (is_string($host) && $host !== '') {
+            if (is_string($host) && '' !== $host) {
                 return array('hosts' => array($host));
             }
         }
@@ -423,7 +423,7 @@ class Mod_Cloudflare extends Module
      */
     private function has_credentials(array $settings): bool
     {
-        return $settings['api_token'] !== '' && $settings['zone_id'] !== '';
+        return '' !== $settings['api_token'] && '' !== $settings['zone_id'];
     }
 
     /**

@@ -62,7 +62,7 @@ function wpopt_optimize_media_path($path, array $settings = []): bool
     if (!is_string($path) || strpos($path, "\0") !== false || !is_array($settings)) {
         return false;
     }
-    if ($checkpoint !== null && (!is_array($checkpoint) || !is_string($checkpoint['root'] ?? null)
+    if (null !== $checkpoint && (!is_array($checkpoint) || !is_string($checkpoint['root'] ?? null)
         || !is_string($checkpoint['next'] ?? null) || !is_array($checkpoint['offsets'] ?? null))) {
         return false;
     }
@@ -87,7 +87,7 @@ function wpopt_optimize_media_path($path, array $settings = []): bool
             wps_log('Could not resume media folder optimization: ' . $error->getMessage(), 'cron', 'error');
             return false;
         }
-        if ($status === \WPOptimizer\modules\supporters\IPC_TIME_LIMIT) {
+        if (\WPOptimizer\modules\supporters\IPC_TIME_LIMIT === $status) {
             return CronActions::schedule_function($hook, $hook, time() + 30, [$path, $settings, $checkpoint]);
         }
 
@@ -95,7 +95,7 @@ function wpopt_optimize_media_path($path, array $settings = []): bool
         if ($options->get('status', 'optimization', 'media', '', false) === 'running') {
             $options->upsert('status', 'optimization', 'paused', 'media');
         }
-        return $status === \WPOptimizer\modules\supporters\IPC_SUCCESS;
+        return \WPOptimizer\modules\supporters\IPC_SUCCESS === $status;
     });
 
     // A library batch may own the lock when WordPress consumes a folder continuation.
@@ -246,17 +246,17 @@ function wpopt_record_cache_metric(string $layer, string $outcome, int $count = 
         );
     }
 
-    $layer = $layer === 'query' ? 'query' : 'db';
-    $outcome = $outcome === 'miss' ? 'miss' : 'hit';
+    $layer = 'query' === $layer ? 'query' : 'db';
+    $outcome = 'miss' === $outcome ? 'miss' : 'hit';
 
-    $GLOBALS['wpopt_request_cache_metrics'][$outcome === 'hit' ? 'cache_hits' : 'cache_misses'] += $count;
+    $GLOBALS['wpopt_request_cache_metrics']['hit' === $outcome ? 'cache_hits' : 'cache_misses'] += $count;
 
-    if ($layer === 'query') {
-        $GLOBALS['wpopt_request_cache_metrics'][$outcome === 'hit' ? 'query_cache_hits' : 'query_cache_misses'] += $count;
+    if ('query' === $layer) {
+        $GLOBALS['wpopt_request_cache_metrics']['hit' === $outcome ? 'query_cache_hits' : 'query_cache_misses'] += $count;
         return;
     }
 
-    $GLOBALS['wpopt_request_cache_metrics'][$outcome === 'hit' ? 'db_cache_hits' : 'db_cache_misses'] += $count;
+    $GLOBALS['wpopt_request_cache_metrics']['hit' === $outcome ? 'db_cache_hits' : 'db_cache_misses'] += $count;
 }
 
 /**

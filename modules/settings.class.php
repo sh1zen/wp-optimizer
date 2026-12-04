@@ -128,7 +128,7 @@ class Mod_Settings extends Module
                     if (is_array($uploaded_file) && (int)($uploaded_file['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_OK) {
                         $tmp_name = (string)($uploaded_file['tmp_name'] ?? '');
 
-                        if ($tmp_name !== '' && is_uploaded_file($tmp_name)) {
+                        if ('' !== $tmp_name && is_uploaded_file($tmp_name)) {
                             $response = wps('wpopt')->moduleHandler->reset_modules(null, false);
                             $response = wps('wpopt')->settings->import((string)file_get_contents($tmp_name)) && $response;
                         }
@@ -233,7 +233,7 @@ class Mod_Settings extends Module
             return $value;
         }
 
-        if ($option !== 'wpopt' || maybe_serialize($value) === maybe_serialize($old_value)) {
+        if ('wpopt' !== $option || maybe_serialize($value) === maybe_serialize($old_value)) {
             return $value;
         }
 
@@ -350,7 +350,7 @@ class Mod_Settings extends Module
      */
     private function get_backup_settings(string $backup_id): ?array
     {
-        if ($backup_id === '') {
+        if ('' === $backup_id) {
             return null;
         }
 
@@ -361,7 +361,7 @@ class Mod_Settings extends Module
 
             $decoded_settings = base64_decode((string)$backup['settings'], true);
 
-            if (!is_string($decoded_settings) || $decoded_settings === '') {
+            if (!is_string($decoded_settings) || '' === $decoded_settings) {
                 return null;
             }
 
@@ -381,7 +381,7 @@ class Mod_Settings extends Module
      */
     private function delete_configuration_backup(string $backup_id): bool
     {
-        if ($backup_id === '') {
+        if ('' === $backup_id) {
             return false;
         }
 

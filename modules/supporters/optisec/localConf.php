@@ -352,7 +352,7 @@ class WP_Htaccess
             $rules .= "RewriteRule ^(.*)$ {$scheme}://%1%{REQUEST_URI} [R=301,QSA,NC,L]\n";
         }
 
-        if ($rules !== '') {
+        if ('' !== $rules) {
             $rules = "RewriteEngine On\n" . $rules;
         }
 
@@ -402,7 +402,7 @@ class WP_Htaccess
     private static function generate_rules_static_direct_access($settings): string
     {
         $rewrite_target = StaticCacheDirectAccess::get_rewrite_target();
-        if ($rewrite_target === '') {
+        if ('' === $rewrite_target) {
             return '# WP Optimizer static direct access is unavailable because the direct cache script is outside ABSPATH.';
         }
 
@@ -423,7 +423,7 @@ class WP_Htaccess
         $rules->add('RewriteCond %{REQUEST_URI} !/(' . self::static_direct_excluded_paths_pattern() . ')(/|$) [NC]', 4);
         $rules->add('RewriteCond %{QUERY_STRING} !(^|&)(s|' . self::static_direct_automatic_query_keys_pattern() . ')(=|&|$) [NC]', 4);
 
-        if ($cookie_condition !== '') {
+        if ('' !== $cookie_condition) {
             $rules->add('RewriteCond %{HTTP_COOKIE} !(' . $cookie_condition . ') [NC]', 4);
         }
 
@@ -442,7 +442,7 @@ class WP_Htaccess
     private static function generate_nginx_rules_static_direct_access($settings): string
     {
         $script_uri_path = StaticCacheDirectAccess::get_script_uri_path();
-        if ($script_uri_path === '') {
+        if ('' === $script_uri_path) {
             return '# WP Optimizer static direct access is unavailable because the direct cache script is outside ABSPATH.';
         }
 
@@ -460,7 +460,7 @@ class WP_Htaccess
         $rules .= "if (\$args ~* \"(^|&)(s|" . self::static_direct_automatic_query_keys_pattern() . ")(=|&|$)\") { set \$wpopt_static_direct 0; }\n";
 
         $cookie_condition = StaticCacheDirectAccess::apache_cookie_rewrite_condition($static_settings);
-        if ($cookie_condition !== '') {
+        if ('' !== $cookie_condition) {
             $rules .= "if (\$http_cookie ~* \"(" . str_replace('"', '\"', $cookie_condition) . ")\") { set \$wpopt_static_direct 0; }\n";
         }
 
@@ -735,13 +735,13 @@ class WP_Htaccess
             }
         }
 
-        if ($return === 'keys')
+        if ('keys' === $return)
             return array_keys($matched_types);
 
-        if ($return === 'values')
+        if ('values' === $return)
             return array_values($matched_types);
 
-        if ($return === 'flat_values')
+        if ('flat_values' === $return)
             return call_user_func_array('array_merge', array_values($matched_types));
 
         return $matched_types;

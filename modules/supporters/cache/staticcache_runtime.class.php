@@ -216,7 +216,7 @@ class StaticCache extends Cache_Dispatcher
         $this->bypass_reason = '';
 
         $automatic_bypass_reason = $this->request_policy()->automatic_bypass_reason();
-        if ($automatic_bypass_reason !== '') {
+        if ('' !== $automatic_bypass_reason) {
             $this->mark_not_cacheable($automatic_bypass_reason);
             return;
         }
@@ -253,7 +253,7 @@ class StaticCache extends Cache_Dispatcher
         $this->bypass_reason = '';
 
         $automatic_bypass_reason = $this->request_policy()->automatic_bypass_reason();
-        if ($automatic_bypass_reason !== '') {
+        if ('' !== $automatic_bypass_reason) {
             $this->mark_not_cacheable($automatic_bypass_reason);
             return;
         }
@@ -294,10 +294,10 @@ class StaticCache extends Cache_Dispatcher
         elseif ($this->request_policy()->user_agent_is_excluded()) {
             $this->mark_not_cacheable('user_agent');
         }
-        elseif ($user_scope === 'logged_in' && !$is_logged_in) {
+        elseif ('logged_in' === $user_scope && !$is_logged_in) {
             $this->mark_not_cacheable('requires_logged_in');
         }
-        elseif ($user_scope === 'not_logged_in' && $is_logged_in) {
+        elseif ('not_logged_in' === $user_scope && $is_logged_in) {
             $this->mark_not_cacheable('requires_logged_out');
         }
         elseif (defined('DONOTCACHEPAGE') || (defined("WPOPT_DISABLE_CACHE") and WPOPT_DISABLE_CACHE)) {
@@ -409,7 +409,7 @@ class StaticCache extends Cache_Dispatcher
     {
         $query_string = CacheRequestPolicy::normalized_query_string(self::QUERY_ARG_EXCLUSIONS);
 
-        return $query_string === '' ? '' : '|admin-query:' . $query_string;
+        return '' === $query_string ? '' : '|admin-query:' . $query_string;
     }
 
     /**
@@ -515,7 +515,7 @@ class StaticCache extends Cache_Dispatcher
         if ($this->response_status_is_cacheable()) {
             $payload = $this->create_cache_payload($buffer);
 
-            if ($payload['body'] !== '' || $this->payload_has_location_header($payload)) {
+            if ('' !== $payload['body'] || $this->payload_has_location_header($payload)) {
                 if (self::snapshots()->set($payload, $this->cache_key, self::get_cache_group(), $this->lifetime, true)) {
                     $this->snapshot_expires_at = time() + $this->lifetime;
                     $this->send_debug_header('STORE');
@@ -581,7 +581,7 @@ class StaticCache extends Cache_Dispatcher
             return;
         }
 
-        $value = $reason === '' ? $status : "{$status}; reason={$reason}";
+        $value = '' === $reason ? $status : "{$status}; reason={$reason}";
         header("X-WPOpt-Static-Cache: {$value}", true);
     }
 

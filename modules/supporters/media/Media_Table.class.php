@@ -104,7 +104,7 @@ class Media_Table extends \WPS\core\List_Table
             }
 
             foreach ($_POST['bulk-media'] as $media) {
-                ImagesProcessor::remove(absint($media), $action === 'delete');
+                ImagesProcessor::remove(absint($media), 'delete' === $action);
             }
 
             return true;

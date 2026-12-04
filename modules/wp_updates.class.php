@@ -67,7 +67,7 @@ class Mod_WP_Updates extends Module
      */
     public function restricted_access($context = ''): bool
     {
-        if ($context === 'settings')
+        if ('settings' === $context)
             return !current_user_can('manage_options');
 
         return false;

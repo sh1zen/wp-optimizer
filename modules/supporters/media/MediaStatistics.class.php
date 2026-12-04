@@ -31,13 +31,13 @@ final class MediaStatistics
         $old_deletions = [];
         add_action('delete_attachment', static function ($id, $post = null) use (&$old_deletions): void {
             global $wpdb;
-            if ($post === null) {
+            if (null === $post) {
                 $old_deletions[$wpdb->posts][$id] = true;
             }
         }, 10, 2);
         add_action('deleted_post', static function ($id, $post = null) use (&$old_deletions): void {
             global $wpdb;
-            if (($post && $post->post_type === 'attachment') || isset($old_deletions[$wpdb->posts][$id])) {
+            if (($post && 'attachment' === $post->post_type) || isset($old_deletions[$wpdb->posts][$id])) {
                 unset($old_deletions[$wpdb->posts][$id]);
                 self::invalidate_counts();
             }
@@ -55,7 +55,7 @@ final class MediaStatistics
      */
     public static function post_changed($id, $after, $before): void
     {
-        if (($before->post_type === 'attachment' || $after->post_type === 'attachment')
+        if (('attachment' === $before->post_type || 'attachment' === $after->post_type)
             && ($before->post_type !== $after->post_type || $before->post_mime_type !== $after->post_mime_type)) {
             self::invalidate_counts();
         }

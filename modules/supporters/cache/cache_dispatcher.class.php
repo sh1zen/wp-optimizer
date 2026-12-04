@@ -153,7 +153,7 @@ class Cache_Dispatcher
             $retention = (int)self::parse_lifetime($lifetime);
             wps('wpopt')->storage->delete_old(static::get_cache_group(), $retention, $blog_id);
             $namespace = static::get_index_namespace();
-            if ($namespace !== '') {
+            if ('' !== $namespace) {
                 StaticCacheRules::clear_missing_entries(static::get_cache_group(), $namespace, $retention, (int)$blog_id);
             }
         }
@@ -212,13 +212,13 @@ class Cache_Dispatcher
      */
     protected function request_scoped_cache_key(string $key): string
     {
-        if ($key === '') {
+        if ('' === $key) {
             return '';
         }
 
         $fragment = $this->get_request_cache_fragment();
 
-        return $fragment === '' ? $key : Cache::generate_key($key . '|' . $fragment);
+        return '' === $fragment ? $key : Cache::generate_key($key . '|' . $fragment);
     }
 
     /**
@@ -234,7 +234,7 @@ class Cache_Dispatcher
 
         $query_string = CacheRequestPolicy::normalized_query_string();
 
-        return $query_string === '' ? '' : 'query:' . $query_string;
+        return '' === $query_string ? '' : 'query:' . $query_string;
     }
 
     /**

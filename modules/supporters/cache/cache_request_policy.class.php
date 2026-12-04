@@ -102,7 +102,7 @@ class CacheRequestPolicy
         }
 
         $user_agent = (string)($_SERVER['HTTP_USER_AGENT'] ?? '');
-        if ($user_agent === '') {
+        if ('' === $user_agent) {
             return false;
         }
 
@@ -140,7 +140,7 @@ class CacheRequestPolicy
             $site_path = parse_url(home_url('/'), PHP_URL_PATH);
             $site_path = '/' . trim((string)$site_path, '/');
 
-            if ($site_path !== '/' && (stripos($path, $site_path . '/') === 0 || strcasecmp($path, $site_path) === 0)) {
+            if ('/' !== $site_path && (0 === stripos($path, $site_path . '/') || 0 === strcasecmp($path, $site_path))) {
                 $path = substr($path, strlen($site_path));
             }
         }
@@ -185,7 +185,7 @@ class CacheRequestPolicy
     public static function pattern_matches_text(string $pattern, string $value): bool
     {
         $pattern = trim($pattern);
-        if ($pattern === '') {
+        if ('' === $pattern) {
             return false;
         }
 
@@ -213,7 +213,7 @@ class CacheRequestPolicy
         if (!empty($this->options['plain_text_patterns_only'])) {
             $pattern = trim($pattern);
 
-            return $pattern !== '' && stripos($value, $pattern) !== false;
+            return '' !== $pattern && false !== stripos($value, $pattern);
         }
 
         return self::pattern_matches_text($pattern, $value);

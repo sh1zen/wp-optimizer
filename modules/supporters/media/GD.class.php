@@ -190,7 +190,7 @@ class GD
     {
         $type = $this->conversion_type ? $this->conversion_type : $this->type;
 
-        if (defined('IMAGETYPE_AVIF') && $type === constant('IMAGETYPE_AVIF')) {
+        if (defined('IMAGETYPE_AVIF') && constant('IMAGETYPE_AVIF') === $type) {
             return 'image/avif';
         }
 
@@ -250,7 +250,7 @@ class GD
     public function setImageFormat($format): bool
     {
         $this->conversion_type = $this->extension_to_imageType($format);
-        return $this->conversion_type !== IMAGETYPE_UNKNOWN;
+        return IMAGETYPE_UNKNOWN !== $this->conversion_type;
     }
 
     /**
@@ -336,7 +336,7 @@ class GD
     {
         $type = $this->conversion_type ? $this->conversion_type : $this->type;
 
-        if (defined('IMAGETYPE_AVIF') && $type === constant('IMAGETYPE_AVIF')) {
+        if (defined('IMAGETYPE_AVIF') && constant('IMAGETYPE_AVIF') === $type) {
             $return = function_exists('imageavif') && imageavif($this->image, $image_path, $this->quality);
         }
         else {
@@ -371,7 +371,7 @@ class GD
             }
         }
 
-        if ($return and $type === IMAGETYPE_JPEG and !empty($this->info)) {
+        if ($return and IMAGETYPE_JPEG === $type and !empty($this->info)) {
 
             $content = file_get_contents($image_path);
 

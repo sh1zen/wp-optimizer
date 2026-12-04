@@ -364,13 +364,13 @@ class WP_Htaccess
             }
         }
 
-        if ($return === 'keys')
+        if ('keys' === $return)
             return array_keys($matched_types);
 
-        if ($return === 'values')
+        if ('values' === $return)
             return array_values($matched_types);
 
-        if ($return === 'flat_values')
+        if ('flat_values' === $return)
             return call_user_func_array('array_merge', array_values($matched_types));
 
         return $matched_types;

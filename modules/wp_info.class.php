@@ -102,7 +102,7 @@ class Mod_WP_Info extends Module
      */
     private function format_info_value($value): string
     {
-        if (is_scalar($value) || $value === null) {
+        if (is_scalar($value) || null === $value) {
             $value = (string)$value;
             $escaped_value = esc_html($value);
 

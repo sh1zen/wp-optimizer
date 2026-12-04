@@ -190,14 +190,14 @@ class PluginInit
         $module_handler = wps('wpopt')->moduleHandler;
         $page_test_mode = self::$page_test_mode = self::get_page_test_request_mode();
 
-        if ($page_test_mode !== '') {
+        if ('' !== $page_test_mode) {
             self::register_page_test_runtime_headers($page_test_mode);
 
-            if ($page_test_mode === 'warmup') {
+            if ('warmup' === $page_test_mode) {
                 self::register_page_test_warmup_diagnostics(self::get_page_test_run_id());
             }
 
-            if ($page_test_mode === 'disabled') {
+            if ('disabled' === $page_test_mode) {
                 add_action('send_headers', static function (): void {
                     header('X-WP-Optimizer-Test: disabled-modules');
                 }, 0);
@@ -357,7 +357,7 @@ class PluginInit
     {
         $url = trim($url);
 
-        if ($url === '') {
+        if ('' === $url) {
             return '';
         }
 
@@ -392,8 +392,8 @@ class PluginInit
         }
 
         $port = isset($parts['port']) ? ':' . absint($parts['port']) : '';
-        $path = isset($parts['path']) && $parts['path'] !== '' ? $parts['path'] : '/';
-        $query = isset($parts['query']) && $parts['query'] !== '' ? '?' . $parts['query'] : '';
+        $path = isset($parts['path']) && '' !== $parts['path'] ? $parts['path'] : '/';
+        $query = isset($parts['query']) && '' !== $parts['query'] ? '?' . $parts['query'] : '';
 
         return esc_url_raw($scheme . '://' . $parts['host'] . $port . $path . $query);
     }
@@ -419,7 +419,7 @@ class PluginInit
         $expires = isset($_GET['wpopt_page_test_expires']) ? absint($_GET['wpopt_page_test_expires']) : 0;
         $signature = isset($_GET['wpopt_page_test_signature']) ? sanitize_text_field(wp_unslash($_GET['wpopt_page_test_signature'])) : '';
 
-        if ($expires < time() || $signature === '') {
+        if ($expires < time() || '' === $signature) {
             return '';
         }
 
@@ -432,7 +432,7 @@ class PluginInit
     /** Allow frontend engines to recognize the signed optimized phases. */
     public static function is_optimized_page_test(): bool
     {
-        return self::$page_test_mode === 'warmup' || self::$page_test_mode === 'active';
+        return 'warmup' === self::$page_test_mode || 'active' === self::$page_test_mode;
     }
 
     /**
@@ -500,7 +500,7 @@ class PluginInit
      */
     private static function register_page_test_warmup_diagnostics(string $run_id): void
     {
-        if ($run_id === '') {
+        if ('' === $run_id) {
             return;
         }
 
@@ -887,7 +887,7 @@ class PluginInit
             return '/';
         }
 
-        $path = isset($parts['path']) && $parts['path'] !== '' ? $parts['path'] : '/';
+        $path = isset($parts['path']) && '' !== $parts['path'] ? $parts['path'] : '/';
         $query_args = array();
 
         if (!empty($parts['query'])) {
@@ -1103,7 +1103,7 @@ class PluginInit
 
         try {
             foreach ($this->network_site_ids() as $site_id) {
-                $switched = $site_id !== (int)get_current_blog_id();
+                $switched = (int)get_current_blog_id() !== $site_id;
 
                 if ($switched) {
                     switch_to_blog($site_id);
@@ -1207,7 +1207,7 @@ class PluginInit
 
         $details = '';
 
-        if ($reason_key === 'other' && isset($_POST['details'])) {
+        if ('other' === $reason_key && isset($_POST['details'])) {
             $details = wp_html_excerpt(sanitize_textarea_field(wp_unslash($_POST['details'])), 1000, '');
         }
 

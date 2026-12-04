@@ -46,7 +46,7 @@ class DBSupport
         $cache_key = self::count_cache_key('total', $name);
         $cached = get_transient($cache_key);
 
-        if ($cached !== false) {
+        if (false !== $cached) {
             return (int)$cached;
         }
 
@@ -107,7 +107,7 @@ class DBSupport
         $cache_key = self::count_cache_key('sweep', $name);
         $cached = get_transient($cache_key);
 
-        if ($cached !== false) {
+        if (false !== $cached) {
             return (int)$cached;
         }
 
@@ -756,7 +756,7 @@ class DBSupport
         unset($post_types['link']);
         $taxonomies = array();
         foreach (get_taxonomies(array(), 'objects') as $taxonomy) {
-            if ($scheduled && $taxonomy->name !== 'category') {
+            if ($scheduled && 'category' !== $taxonomy->name) {
                 continue;
             }
             if ($taxonomy->object_type && !array_diff($taxonomy->object_type, $post_types)) {
@@ -840,7 +840,7 @@ class DBSupport
         if ($wpdb->last_error) {
             return false;
         }
-        if ($upper === null) {
+        if (null === $upper) {
             return true;
         }
 
@@ -848,7 +848,7 @@ class DBSupport
         $last = null;
         $limit = self::SWEEP_BATCH_SIZE;
         do {
-            $after = $last === null ? '' : " AND $id > $last";
+            $after = null === $last ? '' : " AND $id > $last";
             $ids = $wpdb->get_col("SELECT $id FROM $table WHERE $id <= $upper$after ORDER BY $id LIMIT $limit");
             if ($wpdb->last_error) {
                 return false;
@@ -879,7 +879,7 @@ class DBSupport
         $count = 0;
         foreach (self::sweep_id_windows($table, $id) as [$first, $last]) {
             $deleted = $wpdb->query("DELETE FROM $table WHERE $id BETWEEN $first AND $last AND ($condition)");
-            if ($deleted === false) {
+            if (false === $deleted) {
                 break;
             }
             $count += $deleted;
@@ -929,22 +929,22 @@ class DBSupport
                 }
                 $ids[] = $target;
                 $keepers[] = "WHEN $target THEN $keeper";
-                $groups += !$scheduled && $row['another'] === null ? 1 : 0;
+                $groups += !$scheduled && null === $row['another'] ? 1 : 0;
             }
             $ids = implode(', ', $ids);
             $keepers = implode(' ', $keepers);
             $deleted = $wpdb->query("DELETE m FROM $table m JOIN $table n ON n.$id = CASE m.$id $keepers END
                 AND $match WHERE m.$id IN ($ids)");
-            if ($deleted === false) {
+            if (false === $deleted) {
                 return $count;
             }
-            $exact = $exact && $deleted === count($rows);
+            $exact = $exact && count($rows) === $deleted;
             $count += $scheduled ? $deleted : $groups;
         }
         if (!$scheduled && $exact && $windows->getReturn()) {
-            $after = $last === null ? '' : "WHERE $id > $last";
+            $after = null === $last ? '' : "WHERE $id > $last";
             $new_row = $wpdb->get_var("SELECT $id FROM $table $after ORDER BY $id LIMIT 1");
-            if ($new_row === null && !$wpdb->last_error) {
+            if (null === $new_row && !$wpdb->last_error) {
                 $remaining = 0;
             }
         }
@@ -1067,7 +1067,7 @@ class DBSupport
         $limit = self::SWEEP_BATCH_SIZE;
         do {
             $after = '';
-            if ($last !== null) {
+            if (null !== $last) {
                 $first = $keys[0];
                 $value = $wpdb->prepare('%s', $last[substr(strrchr('.' . $first, '.'), 1)]);
                 $after = " AND $first > $value";
@@ -1449,13 +1449,13 @@ class DBSupport
         $native_dump = $native_footer = false;
         while (($line = fgets($file)) !== false) {
             $trimmed = trim($line);
-            if ($statement === '') {
+            if ('' === $statement) {
                 if (substr($trimmed, 0, 2) === '--') {
                     $native_dump = $native_dump || preg_match('/^-- (?:MySQL|MariaDB) dump\b/', $trimmed);
                     $native_footer = $native_footer || preg_match('/^-- Dump completed(?: on .+)?$/D', $trimmed);
                     continue;
                 }
-                if ($trimmed === '' || $trimmed[0] === '#') {
+                if ('' === $trimmed || '#' === $trimmed[0]) {
                     continue;
                 }
                 if (preg_match('/^DELIMITER\s+(\S+)$/iD', $trimmed, $match)) {
@@ -1467,7 +1467,7 @@ class DBSupport
             $length = strlen($delimiter);
             if (substr($trimmed, -$length) === $delimiter) {
                 $sql = trim($statement . substr($trimmed, 0, -$length));
-                if ($sql !== '') {
+                if ('' !== $sql) {
                     set_time_limit(30);
                     yield $sql;
                 }
@@ -1477,7 +1477,7 @@ class DBSupport
                 $statement .= $line;
             }
         }
-        return feof($file) && trim($statement) === '' && $delimiter === ';' && (!$native_dump || $native_footer);
+        return feof($file) && '' === trim($statement) && ';' === $delimiter && (!$native_dump || $native_footer);
     }
 
     /**
@@ -1487,7 +1487,7 @@ class DBSupport
      */
     private static function dump_table_name(string $identifier): string
     {
-        return $identifier[0] === '`' ? str_replace('``', '`', substr($identifier, 1, -1)) : $identifier;
+        return '`' === $identifier[0] ? str_replace('``', '`', substr($identifier, 1, -1)) : $identifier;
     }
 
     /**
@@ -1509,10 +1509,10 @@ class DBSupport
     {
         $keys = array();
         foreach ($indexes as $index) {
-            if ((int)$index['Non_unique'] === 0) {
+            if (0 === (int)$index['Non_unique']) {
                 $keys[$index['Key_name']][(int)$index['Seq_in_index']] =
-                    !empty($index['Column_name']) && empty($index['Null']) && $index['Sub_part'] === null
-                    && $index['Index_type'] === 'BTREE' && ($index['Visible'] ?? 'YES') === 'YES'
+                    !empty($index['Column_name']) && empty($index['Null']) && null === $index['Sub_part']
+                    && 'BTREE' === $index['Index_type'] && 'YES' === ($index['Visible'] ?? 'YES')
                     && ($index['Ignored'] ?? 'NO') === 'NO' ? $index['Column_name'] : null;
             }
         }
@@ -1597,7 +1597,7 @@ class DBSupport
                     $order = $columns ? ' ORDER BY ' . implode(', ', array_map([self::class, 'quote_table_name'], $columns)) : '';
                     $last = null;
                     for ($offset = 0; ; $offset += $row_number) {
-                        $where = $last === null ? '' : self::dump_cursor_condition($columns, $last);
+                        $where = null === $last ? '' : self::dump_cursor_condition($columns, $last);
                         // Tables without a usable unique index still need positional pagination.
                         $limit = $columns ? "LIMIT $row_number" : "LIMIT $row_number OFFSET $offset";
                         $rows = $wpdb->get_results("SELECT * FROM $table$where$order $limit", ARRAY_A);
@@ -1612,7 +1612,7 @@ class DBSupport
                         foreach ($rows as $row) {
                             $values = array();
                             foreach ($row as $value) {
-                                $values[] = $value === null ? 'NULL' : "'" . $wpdb->remove_placeholder_escape($wpdb->_real_escape($value)) . "'";
+                                $values[] = null === $value ? 'NULL' : "'" . $wpdb->remove_placeholder_escape($wpdb->_real_escape($value)) . "'";
                             }
                             $tuples[] = '(' . implode(', ', $values) . ')';
                         }
@@ -1664,11 +1664,11 @@ class DBSupport
         global $wpdb;
 
         $executable = self::get_mysqlDump_cmd_path($mysqldump_locations);
-        if ($executable === false) {
+        if (false === $executable) {
             return false;
         }
         $connection = $wpdb->parse_db_host(DB_HOST);
-        if ($connection === false) {
+        if (false === $connection) {
             return false;
         }
 
@@ -1678,17 +1678,17 @@ class DBSupport
         if (DB_PASSWORD !== '') {
             $command[] = '--password=' . DB_PASSWORD;
         }
-        if ($port !== null) {
+        if (null !== $port) {
             $command[] = '--port=' . $port;
-            if ($socket === null) {
+            if (null === $socket) {
                 $command[] = '--protocol=TCP';
             }
         }
-        if ($socket !== null) {
+        if (null !== $socket) {
             $command[] = '--socket=' . $socket;
         }
         foreach ((array)$_excluded_tables as $table) {
-            if (is_string($table) && $table !== '') {
+            if (is_string($table) && '' !== $table) {
                 $command[] = '--ignore-table=' . DB_NAME . '.' . $table;
             }
         }
@@ -1718,11 +1718,11 @@ class DBSupport
     private static function publish_backup(string $filename, callable $write): bool
     {
         $directory = realpath(dirname($filename));
-        if ($directory === false || !is_dir($directory)) {
+        if (false === $directory || !is_dir($directory)) {
             return false;
         }
         $temporary = @tempnam($directory, '.wpopt-db-');
-        if ($temporary === false) {
+        if (false === $temporary) {
             return false;
         }
 
@@ -1752,18 +1752,18 @@ class DBSupport
         }
 
         $mysqldump_path = (string)$mysqldump_path;
-        if ($mysqldump_path !== '') {
+        if ('' !== $mysqldump_path) {
             $path = realpath($mysqldump_path);
-            return $path !== false && is_file($path) && is_executable($path) ? $path : false;
+            return false !== $path && is_file($path) && is_executable($path) ? $path : false;
         }
 
         $suffix = DIRECTORY_SEPARATOR === '\\' ? '.exe' : '';
         foreach (explode(PATH_SEPARATOR, (string)getenv('PATH')) as $directory) {
-            if ($directory === '') {
+            if ('' === $directory) {
                 continue;
             }
             $path = realpath(trim($directory, '"') . DIRECTORY_SEPARATOR . 'mysqldump' . $suffix);
-            if ($path !== false && is_file($path) && is_executable($path)) {
+            if (false !== $path && is_file($path) && is_executable($path)) {
                 return $path;
             }
         }
@@ -1789,7 +1789,7 @@ class DBSupport
 
         foreach ($mysqldump_locations as $location) {
             $path = realpath($location . $suffix);
-            if ($path !== false && is_file($path) && is_executable($path)) {
+            if (false !== $path && is_file($path) && is_executable($path)) {
                 return $path;
             }
         }

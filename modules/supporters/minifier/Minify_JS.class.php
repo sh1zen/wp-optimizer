@@ -128,7 +128,7 @@ class Minify_JS extends Minify
                 ($i >= 97 && $i <= 122) ||  // a-z.
                 ($i >= 65 && $i <= 90) ||   // A-Z.
                 ($i >= 48 && $i <= 57) ||   // 0-9
-                $i === 95 || $i === 36 || $i === 92 || // _ $ \
+                95 === $i || 36 === $i || 92 === $i || // _ $ \
                 $i > 126
             );
         }
@@ -169,7 +169,7 @@ class Minify_JS extends Minify
         $content = $this->content;
 
         // Remove UTF-8 BOM.
-        if (isset($content[0]) && $content[0] === "\xef" && isset($content[1], $content[2])) {
+        if (isset($content[0]) && "\xef" === $content[0] && isset($content[1], $content[2])) {
             $content = substr($content, 3);
         }
 
@@ -192,34 +192,34 @@ class Minify_JS extends Minify
 
         $this->actionDeleteAB();
 
-        while ($this->a !== null) {
+        while (null !== $this->a) {
             $a = $this->a;
             $b = $this->b;
 
-            if ($a === ' ') {
-                if (($this->lastOut === '+' || $this->lastOut === '-') && $b === $this->lastOut) {
+            if (' ' === $a) {
+                if (('+' === $this->lastOut || '-' === $this->lastOut) && $b === $this->lastOut) {
                     $this->actionKeepA();
                 }
-                elseif ($b !== null && isset(self::$alphaNum[ord($b)]) && self::$alphaNum[ord($b)]) {
+                elseif (null !== $b && isset(self::$alphaNum[ord($b)]) && self::$alphaNum[ord($b)]) {
                     $this->actionKeepA();
                 }
                 else {
                     $this->actionDeleteA();
                 }
             }
-            elseif ($a === "\n") {
-                if ($b === ' ') {
+            elseif ("\n" === $a) {
+                if (' ' === $b) {
                     $this->actionDeleteAB();
                 }
-                elseif ($b === null || (!isset(self::$nlContext[$b]) && ($b === null || !isset(self::$alphaNum[ord($b)]) || !self::$alphaNum[ord($b)]))) {
+                elseif (null === $b || (!isset(self::$nlContext[$b]) && (null === $b || !isset(self::$alphaNum[ord($b)]) || !self::$alphaNum[ord($b)]))) {
                     $this->actionDeleteA();
                 }
                 else {
                     $this->actionKeepA();
                 }
             }
-            elseif ($a === null || !isset(self::$alphaNum[ord($a)]) || !self::$alphaNum[ord($a)]) {
-                if ($b === ' ' || ($b === "\n" && !isset(self::$spContext[$a]))) {
+            elseif (null === $a || !isset(self::$alphaNum[ord($a)]) || !self::$alphaNum[ord($a)]) {
+                if (' ' === $b || ("\n" === $b && !isset(self::$spContext[$a]))) {
                     $this->actionDeleteAB();
                 }
                 else {
@@ -231,7 +231,7 @@ class Minify_JS extends Minify
             }
         }
 
-        if ($mbEnc !== null) {
+        if (null !== $mbEnc) {
             mb_internal_encoding($mbEnc);
         }
 
@@ -243,25 +243,25 @@ class Minify_JS extends Minify
      */
     protected function actionKeepA(): void
     {
-        if ($this->a !== null) {
+        if (null !== $this->a) {
             $this->out .= $this->a;
             $this->lastOut = $this->a;
         }
 
-        if ($this->kept !== '') {
+        if ('' !== $this->kept) {
             $this->out = rtrim($this->out, "\n") . $this->kept;
             $this->kept = '';
         }
 
         $this->a = $this->b;
 
-        if ($this->a === "'" || $this->a === '"' || $this->a === '`') {
+        if ("'" === $this->a || '"' === $this->a || '`' === $this->a) {
             $this->processString();
         }
 
         $this->b = $this->next();
 
-        if ($this->b === '/' && $this->isRegexp()) {
+        if ('/' === $this->b && $this->isRegexp()) {
             $this->processRegexp();
         }
     }
@@ -273,13 +273,13 @@ class Minify_JS extends Minify
     {
         $this->a = $this->b;
 
-        if ($this->a === "'" || $this->a === '"' || $this->a === '`') {
+        if ("'" === $this->a || '"' === $this->a || '`' === $this->a) {
             $this->processString();
         }
 
         $this->b = $this->next();
 
-        if ($this->b === '/' && $this->isRegexp()) {
+        if ('/' === $this->b && $this->isRegexp()) {
             $this->processRegexp();
         }
     }
@@ -290,7 +290,7 @@ class Minify_JS extends Minify
     protected function actionDeleteAB(): void
     {
         // Check for "+ +" or "- -" case.
-        if ($this->b === ' ' && ($this->a === '+' || $this->a === '-')) {
+        if (' ' === $this->b && ('+' === $this->a || '-' === $this->a)) {
             if (isset($this->content[$this->idx]) && $this->content[$this->idx] === $this->a) {
                 $this->actionKeepA();
                 return;
@@ -299,7 +299,7 @@ class Minify_JS extends Minify
 
         $this->b = $this->next();
 
-        if ($this->b === '/' && $this->isRegexp()) {
+        if ('/' === $this->b && $this->isRegexp()) {
             $this->processRegexp();
         }
     }
@@ -322,15 +322,15 @@ class Minify_JS extends Minify
             $this->lastOut = $this->a;
 
             // Inline get() for performance.
-            if ($this->look !== null) {
+            if (null !== $this->look) {
                 $c = $this->look;
                 $this->look = null;
             }
             elseif ($idx < $len) {
                 $c = $content[$idx++];
                 $ord = ord($c);
-                if ($ord < 32 && $c !== "\n") {
-                    $c = ($c === "\r") ? "\n" : ' ';
+                if ($ord < 32 && "\n" !== $c) {
+                    $c = ("\r" === $c) ? "\n" : ' ';
                 }
             }
             else {
@@ -343,23 +343,23 @@ class Minify_JS extends Minify
                 return;
             }
 
-            if ($delim !== '`' && ($c === null || ord($c) <= 10)) {
+            if ('`' !== $delim && (null === $c || ord($c) <= 10)) {
                 throw new \Exception("JSMin: Unterminated string at byte " . ($idx - 1));
             }
 
-            if ($c === '\\') {
+            if ('\\' === $c) {
                 $out .= $c;
                 $this->lastOut = $c;
 
                 // Get escaped char.
-                if ($this->look !== null) {
+                if (null !== $this->look) {
                     $this->a = $this->look;
                     $this->look = null;
                 }
                 elseif ($idx < $len) {
                     $c = $content[$idx++];
                     $ord = ord($c);
-                    $this->a = ($ord < 32 && $c !== "\n") ? (($c === "\r") ? "\n" : ' ') : $c;
+                    $this->a = ($ord < 32 && "\n" !== $c) ? (("\r" === $c) ? "\n" : ' ') : $c;
                 }
                 else {
                     $this->a = null;
@@ -383,15 +383,15 @@ class Minify_JS extends Minify
 
         while (true) {
             // Inline get().
-            if ($this->look !== null) {
+            if (null !== $this->look) {
                 $c = $this->look;
                 $this->look = null;
             }
             elseif ($idx < $len) {
                 $c = $content[$idx++];
                 $ord = ord($c);
-                if ($ord < 32 && $c !== "\n") {
-                    $c = ($c === "\r") ? "\n" : ' ';
+                if ($ord < 32 && "\n" !== $c) {
+                    $c = ("\r" === $c) ? "\n" : ' ';
                 }
             }
             else {
@@ -400,20 +400,20 @@ class Minify_JS extends Minify
 
             $this->a = $c;
 
-            if ($c === '[') {
+            if ('[' === $c) {
                 // Character class.
                 while (true) {
                     $out .= $this->a;
 
-                    if ($this->look !== null) {
+                    if (null !== $this->look) {
                         $c = $this->look;
                         $this->look = null;
                     }
                     elseif ($idx < $len) {
                         $c = $content[$idx++];
                         $ord = ord($c);
-                        if ($ord < 32 && $c !== "\n") {
-                            $c = ($c === "\r") ? "\n" : ' ';
+                        if ($ord < 32 && "\n" !== $c) {
+                            $c = ("\r" === $c) ? "\n" : ' ';
                         }
                     }
                     else {
@@ -422,20 +422,20 @@ class Minify_JS extends Minify
 
                     $this->a = $c;
 
-                    if ($c === ']') break;
-                    if ($c === null || ord($c) <= 10) {
+                    if (']' === $c) break;
+                    if (null === $c || ord($c) <= 10) {
                         throw new \Exception("JSMin: Unterminated RegExp class at byte $idx");
                     }
-                    if ($c === '\\') {
+                    if ('\\' === $c) {
                         $out .= $c;
-                        if ($this->look !== null) {
+                        if (null !== $this->look) {
                             $this->a = $this->look;
                             $this->look = null;
                         }
                         elseif ($idx < $len) {
                             $c = $content[$idx++];
                             $ord = ord($c);
-                            $this->a = ($ord < 32 && $c !== "\n") ? (($c === "\r") ? "\n" : ' ') : $c;
+                            $this->a = ($ord < 32 && "\n" !== $c) ? (("\r" === $c) ? "\n" : ' ') : $c;
                         }
                         else {
                             $this->a = null;
@@ -444,26 +444,26 @@ class Minify_JS extends Minify
                 }
             }
 
-            if ($c === '/') {
+            if ('/' === $c) {
                 $this->b = $this->next();
                 return;
             }
 
-            if ($c === null || ord($c) <= 10) {
+            if (null === $c || ord($c) <= 10) {
                 throw new \Exception("JSMin: Unterminated RegExp at byte $idx");
             }
 
-            if ($c === '\\') {
+            if ('\\' === $c) {
                 $out .= $c;
-                if ($this->look !== null) {
+                if (null !== $this->look) {
                     $c = $this->look;
                     $this->look = null;
                 }
                 elseif ($idx < $len) {
                     $c = $content[$idx++];
                     $ord = ord($c);
-                    if ($ord < 32 && $c !== "\n") {
-                        $c = ($c === "\r") ? "\n" : ' ';
+                    if ($ord < 32 && "\n" !== $c) {
+                        $c = ("\r" === $c) ? "\n" : ' ';
                     }
                 }
                 else {
@@ -482,7 +482,7 @@ class Minify_JS extends Minify
      */
     protected function get(): ?string
     {
-        if ($this->look !== null) {
+        if (null !== $this->look) {
             $c = $this->look;
             $this->look = null;
             return $c;
@@ -495,11 +495,11 @@ class Minify_JS extends Minify
         $c = $this->content[$this->idx++];
         $ord = ord($c);
 
-        if ($ord >= 32 || $c === "\n") {
+        if ($ord >= 32 || "\n" === $c) {
             return $c;
         }
 
-        return ($c === "\r") ? "\n" : ' ';
+        return ("\r" === $c) ? "\n" : ' ';
     }
 
     /**
@@ -509,7 +509,7 @@ class Minify_JS extends Minify
     {
         $c = $this->get();
 
-        if ($c !== '/') {
+        if ('/' !== $c) {
             return $c;
         }
 
@@ -521,13 +521,13 @@ class Minify_JS extends Minify
             return $c;
         }
 
-        if ($peek === '/') {
+        if ('/' === $peek) {
             $this->idx++;
             $this->consumeSingleComment();
             return "\n";
         }
 
-        if ($peek === '*') {
+        if ('*' === $peek) {
             $this->idx++;
             $this->consumeMultiComment();
             return ' ';
@@ -548,10 +548,10 @@ class Minify_JS extends Minify
 
         while ($idx < $len) {
             $c = $content[$idx++];
-            if ($c === "\n" || $c === "\r") {
+            if ("\n" === $c || "\r" === $c) {
                 // Check for IE conditional.
                 $comment = substr($content, $start, $idx - $start - 1);
-                if (isset($comment[0]) && $comment[0] === '@' && preg_match('/^@(?:cc_on|if|elif|else|end)\b/', $comment)) {
+                if (isset($comment[0]) && '@' === $comment[0] && preg_match('/^@(?:cc_on|if|elif|else|end)\b/', $comment)) {
                     $this->kept .= "//{$comment}\n";
                 }
                 return;
@@ -574,15 +574,15 @@ class Minify_JS extends Minify
         while ($idx < $len) {
             $c = $content[$idx++];
 
-            if ($c === '*' && $idx < $len && $content[$idx] === '/') {
+            if ('*' === $c && $idx < $len && '/' === $content[$idx]) {
                 $idx++;
                 $comment = substr($content, $start, $idx - $start - 2);
 
                 if (isset($comment[0])) {
-                    if ($comment[0] === '!') {
-                        $this->kept .= ($this->kept === '' ? "\n" : '') . "/*{$comment}*/\n";
+                    if ('!' === $comment[0]) {
+                        $this->kept .= ('' === $this->kept ? "\n" : '') . "/*{$comment}*/\n";
                     }
-                    elseif ($comment[0] === '@' && preg_match('/^@(?:cc_on|if|elif|else|end)\b/', $comment)) {
+                    elseif ('@' === $comment[0] && preg_match('/^@(?:cc_on|if|elif|else|end)\b/', $comment)) {
                         $this->kept .= "/*{$comment}*/";
                     }
                 }
@@ -600,11 +600,11 @@ class Minify_JS extends Minify
     {
         $a = $this->a;
 
-        if ($a !== null && isset(self::$regexpPre[$a])) {
+        if (null !== $a && isset(self::$regexpPre[$a])) {
             return true;
         }
 
-        if ($a === ' ' || $a === "\n") {
+        if (' ' === $a || "\n" === $a) {
             if (strlen($this->out) < 2) {
                 return true;
             }
@@ -615,14 +615,14 @@ class Minify_JS extends Minify
         $outLen = strlen($out);
 
         // Quick check: must end with a keyword char.
-        if ($outLen === 0) {
+        if (0 === $outLen) {
             return false;
         }
 
         $lastChar = $out[$outLen - 1];
 
         // Keywords end with: e(case,else,typeof), n(in,return).
-        if ($lastChar !== 'e' && $lastChar !== 'n') {
+        if ('e' !== $lastChar && 'n' !== $lastChar) {
             return false;
         }
 
@@ -634,13 +634,13 @@ class Minify_JS extends Minify
                 $pos = $outLen - $kwLen;
                 if (substr($out, $pos, $kwLen) === $kw) {
                     // Check char before keyword.
-                    if ($pos === 0) {
-                        if ($a === ' ' || $a === "\n") $this->a = '';
+                    if (0 === $pos) {
+                        if (' ' === $a || "\n" === $a) $this->a = '';
                         return true;
                     }
                     $before = $out[$pos - 1];
                     if (!isset(self::$alphaNum[ord($before)]) || !self::$alphaNum[ord($before)]) {
-                        if ($a === ' ' || $a === "\n") $this->a = '';
+                        if (' ' === $a || "\n" === $a) $this->a = '';
                         return true;
                     }
                 }
