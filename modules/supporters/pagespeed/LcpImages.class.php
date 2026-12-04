@@ -116,6 +116,7 @@ final class LcpImages
             $config = array('endpoint' => admin_url('admin-ajax.php'), 'key' => $key, 'expires' => $expires,
                 'token' => hash_hmac('sha256', $key . ':' . $expires, wp_salt('auth')), 'exclusions' => $exclusions);
             $hints .= '<script id="wps-lcp-config" type="application/json">' . wp_json_encode($config, JSON_HEX_TAG | JSON_HEX_AMP) . '</script>';
+            // phpcs:ignore WordPress.WP.EnqueuedResources.NonEnqueuedScript -- Early head hint for a measurement script; it must be emitted with the preload tags.
             $hints .= '<script defer src="' . esc_url(FrontendAssets::runtime('lcp-images.js')) . '"></script>';
         }
         if ($learn) { FrontendAssets::diagnostic('lcp', array('preloads' => $known, 'manifest_images' => count($images), 'revision' => $key)); }

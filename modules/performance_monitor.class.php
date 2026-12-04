@@ -3645,6 +3645,7 @@ class Mod_Performance_Monitor extends Module
                 }
                 $profile = array('component' => $component, 'reference' => $reference);
             }
+        // phpcs:ignore Generic.CodeAnalysis.EmptyStatement.DetectedCatch -- Intentionally ignored: not every callback is reflectable.
         } catch (\ReflectionException $exception) {
             // WordPress can contain callbacks that are not reflectable.
         }

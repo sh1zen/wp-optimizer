@@ -469,6 +469,7 @@ class StaticCache extends Cache_Dispatcher
         }
         else {
             // Other SAPIs can flush the body but cannot guarantee detachment.
+            // phpcs:ignore Generic.CodeAnalysis.EmptyStatement.DetectedWhile -- The loop condition does the work: it flushes every open buffer.
             while (ob_get_level() > 0 && ob_end_flush()) {
             }
             flush();

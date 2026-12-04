@@ -53,6 +53,7 @@ if (defined('ABSPATH') && !function_exists('wp_cache_init')) {
         if (wpopt_should_use_persistent_object_cache() && class_exists('\WPS\core\Cache')) {
             try {
                 // WordPress's zero expiry means durable data with no expiration deadline.
+                // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- An object-cache.php drop-in is required to define $wp_object_cache.
                 $wp_object_cache = new \WPS\core\Cache('wpopt', true, true, true, true);
                 return;
             } catch (\Throwable $e) {
@@ -66,6 +67,7 @@ if (defined('ABSPATH') && !function_exists('wp_cache_init')) {
             require_once ABSPATH . WPINC . '/class-wp-object-cache.php';
         }
 
+        // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- An object-cache.php drop-in is required to define $wp_object_cache.
         $wp_object_cache = new WP_Object_Cache();
     }
 

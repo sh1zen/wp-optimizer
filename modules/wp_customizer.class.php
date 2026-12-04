@@ -42,10 +42,12 @@ class Mod_WP_Customizer extends Module
      */
     public function customize_after_init(): void
     {
+        // phpcs:ignore WordPress.WP.Capabilities.RoleFound -- Intentional role check for the admin bar toggle.
         if ($this->option('admin-bar.hide-non-admin') and !current_user_can('administrator')) {
             add_filter('show_admin_bar', '__return_false');
         }
 
+        // phpcs:ignore WordPress.WP.Capabilities.RoleFound -- Intentional role check for the admin panel block.
         if ($this->option('admin-panel.block-non-admin') and !current_user_can('administrator') and !wp_doing_ajax()) {
 
             add_action('admin_init', function () {
