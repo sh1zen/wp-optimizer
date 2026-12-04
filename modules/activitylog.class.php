@@ -157,7 +157,7 @@ class Mod_ActivityLog extends Module
             </block>
             <div class="wps wpopt-log-actions-panel" style="display:block;width:100%;box-sizing:border-box;margin-top:18px;padding:16px 18px;border:1px solid #dbe7f4;border-radius:10px;background:#ffffff;">
                 <div class="wps-inline wpopt-log-actions-row" style="display:flex;flex-wrap:wrap;align-items:center;gap:10px 12px;margin:0;">
-                    <strong>Actions:</strong>
+                    <strong><?php esc_html_e('Actions:', 'wp-optimizer'); ?></strong>
                     <a href="<?php RequestActions::get_url($this->action_hook, 'reset', false, true); ?>"
                        class="wps wps-button wpopt-btn is-danger">
                         <?php _e('Reset Log', 'wp-optimizer') ?>
@@ -888,7 +888,7 @@ class Mod_ActivityLog extends Module
         <div class="wpopt-activity-daily-head">
             <div class="wpopt-activity-daily-title">
                 <h2><?php _e('Activity volume by day', 'wp-optimizer'); ?></h2>
-                <p><?php echo esc_html(sprintf(_n('Trend for the last %s day.', 'Trend for the last %s days.', count($daily_rows), 'wp-optimizer'), number_format_i18n(count($daily_rows)))); ?></p>
+                <p><?php echo esc_html(sprintf(/* translators: %s: Number of days */ _n('Trend for the last %s day.', 'Trend for the last %s days.', count($daily_rows), 'wp-optimizer'), number_format_i18n(count($daily_rows)))); ?></p>
                 <div class="wpopt-activity-legend">
                     <span class="wpopt-activity-legend-item">
                         <i class="wpopt-activity-legend-swatch"></i>
@@ -900,7 +900,7 @@ class Mod_ActivityLog extends Module
                 <div class="wpopt-activity-stat-card is-primary">
                     <span><?php _e('Last period', 'wp-optimizer'); ?></span>
                     <strong><?php echo number_format_i18n($total); ?></strong>
-                    <small><?php echo esc_html(sprintf(_n('(Last %s day)', '(Last %s days)', count($daily_rows), 'wp-optimizer'), number_format_i18n(count($daily_rows)))); ?></small>
+                    <small><?php echo esc_html(sprintf(/* translators: %s: Number of days */ _n('(Last %s day)', '(Last %s days)', count($daily_rows), 'wp-optimizer'), number_format_i18n(count($daily_rows)))); ?></small>
                 </div>
                 <div class="wpopt-activity-stat-card is-average">
                     <span><?php _e('Avg/day', 'wp-optimizer'); ?></span>

@@ -268,6 +268,7 @@ class WPMails extends \WPS\core\List_Table
 
                 $timestamp = strtotime($item->$column_name);
 
+                /* translators: %s: Human-readable time difference, for example 5 minutes */
                 $return = sprintf('<strong>' . __('%s ago', 'wp-optimizer') . '</strong>', human_time_diff($timestamp, wps_time()));
 
                 $return .= '<br/><a href="' . esc_url($this->get_filtered_link('filter_date', (string)$item->$column_name)) . '">' . esc_html(wps_time(get_option('date_format'), 0, false, $timestamp)) . '</a>';

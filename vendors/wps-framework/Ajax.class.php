@@ -55,8 +55,8 @@ class Ajax
             }
 
             self::response([
-                'body'  => "It seems that you are not allowed to do this request.",
-                'title' => 'Request error'
+                'body'  => __('It seems that you are not allowed to do this request.', 'wp-optimizer'),
+                'title' => __('Request error', 'wp-optimizer')
             ], 'error');
         }
 
@@ -73,8 +73,8 @@ class Ajax
 
             if ($object->restricted_access('ajax')) {
                 self::response([
-                    'body'  => 'It seems that you are not allowed to do this request.',
-                    'title' => 'Request error'
+                    'body'  => __('It seems that you are not allowed to do this request.', 'wp-optimizer'),
+                    'title' => __('Request error', 'wp-optimizer')
                 ], 'error');
             }
 
@@ -86,8 +86,8 @@ class Ajax
             }
 
             self::response([
-                'body'  => 'Wrong ajax request.',
-                'title' => 'Request error'
+                'body'  => __('Wrong ajax request.', 'wp-optimizer'),
+                'title' => __('Request error', 'wp-optimizer')
             ], 'error');
         }
     }

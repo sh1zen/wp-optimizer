@@ -152,7 +152,9 @@ class Mod_Settings extends Module
         if (($args['action'] ?? '') === 'reset_module') {
             $this->handle_module_reset_ajax($args, array('tracking'), array(
                 'invalid' => __('Invalid module reset request.', 'wp-optimizer'),
+                /* translators: %s: Module name */
                 'failed'  => __('Factory reset failed for %s.', 'wp-optimizer'),
+                /* translators: %s: Module name */
                 'success' => __('%s has been reset to factory settings.', 'wp-optimizer'),
             ));
             return;
@@ -447,6 +449,7 @@ class Mod_Settings extends Module
 
             $rows[] = array(
                 'date' => '<strong>' . esc_html(wp_date(get_option('date_format') . ' ' . get_option('time_format'), $created_at)) . '</strong><code>' . esc_html((string)$backup['id']) . '</code>',
+                /* translators: %s: Human-readable time difference, for example 5 minutes */
                 'age' => esc_html(sprintf(__('%s ago', 'wp-optimizer'), human_time_diff($created_at, time()))),
                 'actions' => ob_get_clean(),
             );

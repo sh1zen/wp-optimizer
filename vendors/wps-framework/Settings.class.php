@@ -160,7 +160,7 @@ class Settings
         <section class="<?php echo esc_attr(implode(' ', $classes)); ?>">
             <block class="wps">
                 <section class='wps-header'>
-                    <h1><?php esc_html_e('Core Settings', $this->get_text_domain()); ?></h1>
+                    <h1><?php esc_html_e('Core Settings', 'wp-optimizer'); ?></h1>
                     <p><?php echo esc_html($this->get_core_settings_header_description()); ?></p>
                 </section>
                 <?php
@@ -229,8 +229,8 @@ class Settings
     public function build_admin_app_nav_update(array $module_settings = array(), array $labels = array(), array $tool_icons = array()): array
     {
         $labels = array_merge(array(
-            'settings' => __('Settings', $this->get_text_domain()),
-            'tools'    => __('Tools', $this->get_text_domain()),
+            'settings' => __('Settings', 'wp-optimizer'),
+            'tools'    => __('Tools', 'wp-optimizer'),
         ), $labels);
 
         $sections = array();
@@ -372,8 +372,8 @@ class Settings
         if (empty($pages)) {
             ?>
             <section class="wps-app-panel wps-core-settings-page <?php echo esc_attr("{$this->context}-core-settings-page"); ?>">
-                <h1><?php esc_html_e('Settings', $this->get_text_domain()); ?></h1>
-                <p><?php esc_html_e('No settings are registered for this plugin.', $this->get_text_domain()); ?></p>
+                <h1><?php esc_html_e('Settings', 'wp-optimizer'); ?></h1>
+                <p><?php esc_html_e('No settings are registered for this plugin.', 'wp-optimizer'); ?></p>
             </section>
             <?php
             return;
@@ -402,37 +402,26 @@ class Settings
         <?php
     }
 
-    private function get_text_domain(): string
-    {
-        $text_domains = array(
-            'wpopt' => 'wpopt',
-            'wpfs'  => 'wpfs',
-            'wpmc'  => 'members-control',
-        );
-
-        return $text_domains[$this->context] ?? $this->context;
-    }
-
     private function get_core_settings_header_description(): string
     {
         $descriptions = array(
-            'wpopt' => __('Manage global modules, cron, telemetry, import and export tools.', 'wpopt'),
-            'wpfs'  => __('Configure Flexy SEO modules and metadata tools.', 'wpfs'),
-            'wpmc'  => __('Configure Members Control modules and membership workflows.', 'members-control'),
+            'wpopt' => __('Manage global modules, cron, telemetry, import and export tools.', 'wp-optimizer'),
+            'wpfs'  => __('Configure Flexy SEO modules and metadata tools.', 'wp-optimizer'),
+            'wpmc'  => __('Configure Members Control modules and membership workflows.', 'wp-optimizer'),
         );
 
-        return $descriptions[$this->context] ?? __('Configure plugin settings and shared tools.', $this->get_text_domain());
+        return $descriptions[$this->context] ?? __('Configure plugin settings and shared tools.', 'wp-optimizer');
     }
 
     private function get_modules_settings_header_description(): string
     {
         $descriptions = array(
-            'wpopt' => __('Configure and manage settings for WP Optimizer modules.', 'wpopt'),
-            'wpfs'  => __('Configure Flexy SEO module preferences.', 'wpfs'),
-            'wpmc'  => __('Configure Members Control module preferences.', 'members-control'),
+            'wpopt' => __('Configure and manage settings for WP Optimizer modules.', 'wp-optimizer'),
+            'wpfs'  => __('Configure Flexy SEO module preferences.', 'wp-optimizer'),
+            'wpmc'  => __('Configure Members Control module preferences.', 'wp-optimizer'),
         );
 
-        return $descriptions[$this->context] ?? __('Configure and manage module settings.', $this->get_text_domain());
+        return $descriptions[$this->context] ?? __('Configure and manage module settings.', 'wp-optimizer');
     }
 
     private function get_settings_icon(string $module_slug): string
@@ -464,18 +453,19 @@ class Settings
     private function get_settings_description(string $module_slug, string $module_name): string
     {
         if ($module_slug === 'cron') {
-            return __('Configure the automatic optimization tasks that keep your site fast, clean and running smoothly.', 'wpopt');
+            return __('Configure the automatic optimization tasks that keep your site fast, clean and running smoothly.', 'wp-optimizer');
         }
 
         if ($module_slug === 'modules_handler') {
-            return __('Choose which tools are available in the optimizer workspace.', 'wpopt');
+            return __('Choose which tools are available in the optimizer workspace.', 'wp-optimizer');
         }
 
         if ($module_slug === 'tracking') {
-            return __('Control diagnostics and anonymous usage tracking for maintenance and troubleshooting.', 'wpopt');
+            return __('Control diagnostics and anonymous usage tracking for maintenance and troubleshooting.', 'wp-optimizer');
         }
 
-        return sprintf(__('Manage %s preferences for this plugin.', 'wpopt'), $module_name);
+        /* translators: %s: Module name */
+        return sprintf(__('Manage %s preferences for this plugin.', 'wp-optimizer'), $module_name);
     }
 
     private function get_settings_status(string $module_slug): string
@@ -495,8 +485,9 @@ class Settings
         return sprintf(
             '<div class="wps-panel-status %s"><strong><span></span>%s</strong><small>%s</small>%s</div>',
             $active ? 'is-active' : 'is-inactive',
-            $active ? esc_html__('Active', 'wpopt') : esc_html__('Inactive', 'wpopt'),
-            esc_html(sprintf(__('Next run: today at %s', 'wpopt'), $execution_time)),
+            $active ? esc_html__('Active', 'wp-optimizer') : esc_html__('Inactive', 'wp-optimizer'),
+            /* translators: %s: Time of the next scheduled run */
+            esc_html(sprintf(__('Next run: today at %s', 'wp-optimizer'), $execution_time)),
             Graphic::icon('calendar', 'wps-panel-status-icon')
         );
     }

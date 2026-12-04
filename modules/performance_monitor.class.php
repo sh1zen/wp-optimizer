@@ -1045,7 +1045,7 @@ class Mod_Performance_Monitor extends Module
         ?>
         <div class="wpopt-perf-shell">
             <div class="wpopt-perf-toolbar">
-                <p class="wpopt-muted"><?php echo esc_html(sprintf(__('Slow SQL samples captured in %s. Showing up to the %d slowest captured queries in the selected window.', 'wp-optimizer'), strtolower($window['label']), $display_limit)); ?></p>
+                <p class="wpopt-muted"><?php echo esc_html(sprintf(/* translators: %1$s: Selected time window, %2$d: Maximum number of queries shown */ __('Slow SQL samples captured in %1$s. Showing up to the %2$d slowest captured queries in the selected window.', 'wp-optimizer'), strtolower($window['label']), $display_limit)); ?></p>
             </div>
 
             <block class="wps wpopt-perf-table">
@@ -1104,7 +1104,7 @@ class Mod_Performance_Monitor extends Module
         ?>
         <div class="wpopt-perf-shell">
             <div class="wpopt-perf-toolbar">
-                <p class="wpopt-muted"><?php echo esc_html(sprintf(__('Average plugin and theme footprint per sampled request across %s. Sort the list alphabetically, by observed time or by memory footprint.', 'wp-optimizer'), strtolower($window['label']))); ?></p>
+                <p class="wpopt-muted"><?php echo esc_html(sprintf(/* translators: %s: Selected time window */ __('Average plugin and theme footprint per sampled request across %s. Sort the list alphabetically, by observed time or by memory footprint.', 'wp-optimizer'), strtolower($window['label']))); ?></p>
             </div>
 
             <?php if (empty($rows)): ?>
@@ -3386,8 +3386,8 @@ class Mod_Performance_Monitor extends Module
                 <rect x="<?php echo round($x, 2); ?>" y="<?php echo round($y, 2); ?>" width="<?php echo round($bar_width, 2); ?>" height="<?php echo round($bar_height, 2); ?>" rx="10" fill="<?php echo esc_attr($color); ?>" opacity="0.92"></rect>
                 <text x="<?php echo round($x + ($bar_width / 2), 2); ?>" y="<?php echo max(12, round($y - 6, 2)); ?>" text-anchor="middle" fill="#0f172a" font-size="11"><?php echo esc_html($this->format_ms($value)); ?></text>
                 <text x="<?php echo round($x + ($bar_width / 2), 2); ?>" y="<?php echo $padding_top + $plot_height + 18; ?>" text-anchor="middle" fill="#334155" font-size="11"><?php echo esc_html($this->short_label($this->humanize_type($row['request_type']), 10)); ?></text>
-                <text x="<?php echo round($x + ($bar_width / 2), 2); ?>" y="<?php echo $padding_top + $plot_height + 34; ?>" text-anchor="middle" fill="#64748b" font-size="10"><?php echo esc_html(sprintf(_n('%s hit', '%s hits', (int)$row['hits'], 'wp-optimizer'), number_format_i18n((int)$row['hits']))); ?></text>
-                <text x="<?php echo round($x + ($bar_width / 2), 2); ?>" y="<?php echo $padding_top + $plot_height + 48; ?>" text-anchor="middle" fill="#64748b" font-size="10"><?php echo esc_html(sprintf(_n('%s slow', '%s slow', (int)$row['slow_hits'], 'wp-optimizer'), number_format_i18n((int)$row['slow_hits']))); ?></text>
+                <text x="<?php echo round($x + ($bar_width / 2), 2); ?>" y="<?php echo $padding_top + $plot_height + 34; ?>" text-anchor="middle" fill="#64748b" font-size="10"><?php echo esc_html(sprintf(/* translators: %s: Number of hits */ _n('%s hit', '%s hits', (int)$row['hits'], 'wp-optimizer'), number_format_i18n((int)$row['hits']))); ?></text>
+                <text x="<?php echo round($x + ($bar_width / 2), 2); ?>" y="<?php echo $padding_top + $plot_height + 48; ?>" text-anchor="middle" fill="#64748b" font-size="10"><?php echo esc_html(sprintf(/* translators: %s: Number of slow requests */ _n('%s slow', '%s slow', (int)$row['slow_hits'], 'wp-optimizer'), number_format_i18n((int)$row['slow_hits']))); ?></text>
             <?php endforeach; ?>
         </svg>
         <?php
@@ -3512,10 +3512,12 @@ class Mod_Performance_Monitor extends Module
                     $meta = array();
 
                     if ($started_at !== '') {
+                        /* translators: %s: Date and time monitoring started */
                         $meta[] = sprintf(__('Since %s', 'wp-optimizer'), $started_at);
                     }
 
                     if ($updated_at !== '') {
+                        /* translators: %s: Date and time of the last update */
                         $meta[] = sprintf(__('Last update %s', 'wp-optimizer'), $updated_at);
                     }
 
@@ -3590,16 +3592,16 @@ class Mod_Performance_Monitor extends Module
                 $miss_width = max(0, $active_width - $hit_width);
                 ?>
                 <text x="12" y="<?php echo round($track_y + 5, 2); ?>" fill="#0f172a" font-size="13" font-weight="700"><?php echo esc_html((string)$row['label']); ?></text>
-                <text x="12" y="<?php echo round($track_y + 22, 2); ?>" fill="#64748b" font-size="11"><?php echo esc_html(sprintf(__('%1$s ops | %2$s hit ratio', 'wp-optimizer'), number_format_i18n($total), $this->format_percent($ratio))); ?></text>
+                <text x="12" y="<?php echo round($track_y + 22, 2); ?>" fill="#64748b" font-size="11"><?php echo esc_html(sprintf(/* translators: %1$s: Total number of operations, %2$s: Hit ratio as a percentage */ __('%1$s ops | %2$s hit ratio', 'wp-optimizer'), number_format_i18n($total), $this->format_percent($ratio))); ?></text>
                 <rect x="<?php echo $padding_left; ?>" y="<?php echo round($track_y, 2); ?>" width="<?php echo round($track_width, 2); ?>" height="<?php echo $bar_height; ?>" rx="9" fill="#e2e8f0"/>
                 <?php if ($hit_width > 0): ?>
                     <rect x="<?php echo $padding_left; ?>" y="<?php echo round($track_y, 2); ?>" width="<?php echo round($hit_width, 2); ?>" height="<?php echo $bar_height; ?>" rx="9" fill="#0f766e">
-                        <title><?php echo esc_html(sprintf(__('Hits: %s', 'wp-optimizer'), number_format_i18n($hit))); ?></title>
+                        <title><?php echo esc_html(sprintf(/* translators: %s: Number of cache hits */ __('Hits: %s', 'wp-optimizer'), number_format_i18n($hit))); ?></title>
                     </rect>
                 <?php endif; ?>
                 <?php if ($miss_width > 0): ?>
                     <rect x="<?php echo round($padding_left + $hit_width, 2); ?>" y="<?php echo round($track_y, 2); ?>" width="<?php echo round($miss_width, 2); ?>" height="<?php echo $bar_height; ?>" rx="9" fill="#ea580c">
-                        <title><?php echo esc_html(sprintf(__('Misses: %s', 'wp-optimizer'), number_format_i18n($miss))); ?></title>
+                        <title><?php echo esc_html(sprintf(/* translators: %s: Number of cache misses */ __('Misses: %s', 'wp-optimizer'), number_format_i18n($miss))); ?></title>
                     </rect>
                 <?php endif; ?>
                 <?php if ($total > 0): ?>
@@ -4062,7 +4064,7 @@ class Mod_Performance_Monitor extends Module
                     <div class="wpopt-perf-type-top">
                         <div>
                             <strong><?php echo esc_html($this->humanize_type($type)); ?></strong>
-                            <span><?php echo esc_html(sprintf(_n('%s hit', '%s hits', (int)$row['hits'], 'wp-optimizer'), number_format_i18n((int)$row['hits']))); ?></span>
+                            <span><?php echo esc_html(sprintf(/* translators: %s: Number of hits */ _n('%s hit', '%s hits', (int)$row['hits'], 'wp-optimizer'), number_format_i18n((int)$row['hits']))); ?></span>
                         </div>
                         <span class="wpopt-perf-type-accent" data-wpopt-style-color="<?php echo esc_attr($color); ?>"><?php echo esc_html('Avg ' . $this->format_ms($row['avg_ms'])); ?></span>
                     </div>

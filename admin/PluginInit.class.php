@@ -550,6 +550,7 @@ class PluginInit
             $suggestions[] = array(
                 'type'  => 'query',
                 'title' => __('Review slow database queries', 'wp-optimizer'),
+                /* translators: %s: Number of slow query samples */
                 'text'  => sprintf(__('The warmup request recorded %s slow query samples. Check the callers and add indexes, caching, or reduce repeated lookups where possible.', 'wp-optimizer'), number_format_i18n(count($slow_queries))),
             );
         }
@@ -566,6 +567,7 @@ class PluginInit
             $suggestions[] = array(
                 'type'  => 'queries',
                 'title' => __('High query count', 'wp-optimizer'),
+                /* translators: %s: Number of queries */
                 'text'  => sprintf(__('The warmup request executed %s queries. Review autoloaded options, widgets, page builders and template loops.', 'wp-optimizer'), number_format_i18n($total_queries)),
             );
         }

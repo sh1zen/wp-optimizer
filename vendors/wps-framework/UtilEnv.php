@@ -252,10 +252,10 @@ class UtilEnv
         $duration = array();
 
         $units = array(
-            YEAR_IN_SECONDS  => [__('Year'), __('Years')],
-            MONTH_IN_SECONDS => [__('Month'), __('Months')],
-            DAY_IN_SECONDS   => [__('Day'), __('Days')],
-            HOUR_IN_SECONDS  => [__('Hour'), __('Hours')],
+            YEAR_IN_SECONDS  => [__('Year', 'wp-optimizer'), __('Years', 'wp-optimizer')],
+            MONTH_IN_SECONDS => [__('Month', 'wp-optimizer'), __('Months', 'wp-optimizer')],
+            DAY_IN_SECONDS   => [__('Day', 'wp-optimizer'), __('Days', 'wp-optimizer')],
+            HOUR_IN_SECONDS  => [__('Hour', 'wp-optimizer'), __('Hours', 'wp-optimizer')],
         );
 
         foreach ($units as $value => $unit) {

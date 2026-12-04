@@ -292,18 +292,19 @@ class Module
     public function ajax_handler($args = array()): void
     {
         Ajax::response([
-                'body'  => sprintf('Wrong ajax request for %s', $this->slug),
-                'title' => 'Request error'
+                /* translators: %s: Module slug */
+                'body'  => sprintf(__('Wrong ajax request for %s', 'wp-optimizer'), $this->slug),
+                'title' => __('Request error', 'wp-optimizer')
         ], 'error');
     }
 
     protected function handle_settings_autosave_ajax(string $serialized_form, array $messages = array(), array $nav_labels = array(), array $tool_icons = array()): void
     {
         $messages = array_merge(array(
-            'invalid_payload' => __('Cannot detect which module must be saved.', $this->context),
-            'invalid_module'  => __('Invalid module settings payload.', $this->context),
-            'save_failed'     => __('Autosave failed while updating settings.', $this->context),
-            'saved'           => __('Settings autosaved.', $this->context),
+            'invalid_payload' => __('Cannot detect which module must be saved.', 'wp-optimizer'),
+            'invalid_module'  => __('Invalid module settings payload.', 'wp-optimizer'),
+            'save_failed'     => __('Autosave failed while updating settings.', 'wp-optimizer'),
+            'saved'           => __('Settings autosaved.', 'wp-optimizer'),
         ), $messages);
 
         parse_str($serialized_form, $form_data);
@@ -376,9 +377,11 @@ class Module
     protected function handle_module_reset_ajax(array $args, array $excluded_modules = array(), array $messages = array()): void
     {
         $messages = array_merge(array(
-            'invalid' => __('Invalid module reset request.', $this->context),
-            'failed'  => __('Factory reset failed for %s.', $this->context),
-            'success' => __('%s has been reset to factory settings.', $this->context),
+            'invalid' => __('Invalid module reset request.', 'wp-optimizer'),
+            /* translators: %s: Module name */
+            'failed'  => __('Factory reset failed for %s.', 'wp-optimizer'),
+            /* translators: %s: Module name */
+            'success' => __('%s has been reset to factory settings.', 'wp-optimizer'),
         ), $messages);
 
         $options = is_array($args['options'] ?? null) ? $args['options'] : array();
@@ -662,7 +665,8 @@ class Module
 
     protected function module_reset_button(string $slug, string $name, string $label = ''): string
     {
-        $label = $label ?: sprintf(__('Reset %s to factory settings', $this->context), $name);
+        /* translators: %s: Module name */
+        $label = $label ?: sprintf(__('Reset %s to factory settings', 'wp-optimizer'), $name);
 
         return sprintf(
             '<button type="button" class="wps-module-reset-button" data-wps-module-reset="%1$s" data-module-name="%2$s" aria-label="%3$s" title="%3$s"><span class="dashicons dashicons-image-rotate" aria-hidden="true"></span><span class="screen-reader-text">%3$s</span></button>',

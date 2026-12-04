@@ -394,13 +394,13 @@ class Mod_Media extends Module
             <h3><?php echo __('Before start optimizing makes sure you did:', 'wp-optimizer') ?></h3>
             <ul class="wps-list">
                 <li>
-                    <strong><?php echo sprintf(__('Read related <a href="%s">FAQ</a>.', 'wp-optimizer'), admin_url('admin.php?page=wpopt-faqs')) ?></strong>
+                    <strong><?php echo sprintf(/* translators: %s: URL of the FAQ page */ __('Read related <a href="%s">FAQ</a>.', 'wp-optimizer'), admin_url('admin.php?page=wpopt-faqs')) ?></strong>
                 </li>
                 <li>
-                    <strong><?php echo sprintf(__('Set up your optimization parameters <a href="%s">here</a>.', 'wp-optimizer'), wps_module_setting_url('wpopt', 'media')); ?></strong>
+                    <strong><?php echo sprintf(/* translators: %s: URL of the media settings page */ __('Set up your optimization parameters <a href="%s">here</a>.', 'wp-optimizer'), wps_module_setting_url('wpopt', 'media')); ?></strong>
                 </li>
             </ul>
-            <strong><?php echo sprintf(__('Note that optimization will run in background and time required depends on number of media you have. <a href="%s">Cron</a> must be active.', 'wp-optimizer'), wps_admin_route_url('wpopt', 'setting-cron')); ?></strong>
+            <strong><?php echo sprintf(/* translators: %s: URL of the plugin admin page */ __('Note that optimization will run in background and time required depends on number of media you have. <a href="%s">Cron</a> must be active.', 'wp-optimizer'), wps_admin_route_url('wpopt', 'setting-cron')); ?></strong>
         </notice>
         <block class="wps-options">
             <?php if (!extension_loaded('imagick')): ?>
@@ -411,9 +411,11 @@ class Mod_Media extends Module
                         <span class="wps-option-description">
                             <?php
                             if (!$hasImageEngine) {
-                                echo sprintf(__('Install <a href="%s">Imagick</a> or <a href="%s">GD</a> to run image optimization on this server.', 'wp-optimizer'), 'https://www.php.net/manual/en/book.imagick.php', 'https://www.php.net/manual/en/book.image.php');
+                                /* translators: %1$s: URL of the Imagick manual, %2$s: URL of the GD manual */
+                                echo sprintf(__('Install <a href="%1$s">Imagick</a> or <a href="%2$s">GD</a> to run image optimization on this server.', 'wp-optimizer'), 'https://www.php.net/manual/en/book.imagick.php', 'https://www.php.net/manual/en/book.image.php');
                             }
                             else {
+                                /* translators: %s: URL of the Imagick manual */
                                 echo sprintf(__('GD is available, but <a href="%s">Imagick</a> is recommended for broader image format support and better optimization results.', 'wp-optimizer'), 'https://www.php.net/manual/en/book.imagick.php');
                             }
                             ?>
@@ -432,6 +434,7 @@ class Mod_Media extends Module
                     <span class="wps-option-description">
                         <?php
                         if ($scheduled) {
+                            /* translators: %s: Date and time of the scheduled run */
                             echo sprintf(__('Optimization is scheduled for %s.', 'wp-optimizer'), wps_time('mysql', 0, true, $scheduled));
                         }
                         else {
@@ -573,7 +576,7 @@ class Mod_Media extends Module
                         <div class="wpopt-media-progress-ring is-complete" style="--wpopt-media-progress: <?php echo esc_attr($processed_progress); ?>%;">
                             <span><?php echo esc_html($format_percent($processed_progress)); ?></span>
                         </div>
-                        <p><?php echo $processed_progress >= 100 ? esc_html__('Your entire media library has been processed.', 'wp-optimizer') : esc_html(sprintf(__('%s of your media library has been processed.', 'wp-optimizer'), $format_percent($processed_progress))); ?></p>
+                        <p><?php echo $processed_progress >= 100 ? esc_html__('Your entire media library has been processed.', 'wp-optimizer') : esc_html(sprintf(/* translators: %s: Percentage of the media library that has been processed */ __('%s of your media library has been processed.', 'wp-optimizer'), $format_percent($processed_progress))); ?></p>
                     </div>
                 </article>
 
