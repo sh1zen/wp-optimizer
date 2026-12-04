@@ -706,9 +706,9 @@
 
                 wps.ajaxHandler({
                     mod: 'cache',
-                    mod_action: action,
-                    mod_nonce: wps.locale.get('wpopt_ajax_nonce', ''),
-                    mod_form: formData || '',
+                    modaction: action,
+                    modnonce: wps.locale.get('wpopt_ajax_nonce', ''),
+                    modform: formData || '',
                     callback: function (data, state) {
                         const success = state === 'success';
                         const text = data && data.text ? data.text : wps.locale.get(success ? 'success' : 'error', 'Request processed.');

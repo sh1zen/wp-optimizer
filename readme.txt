@@ -327,8 +327,15 @@ Recommended update with compatibility improvements, Multisite enhancements, perf
 
 = 2.9.7 =
 
+* Require a valid nonce for shared WPS AJAX requests.
+* Validate database sort fields and cache each sort order separately.
+* Validate permissions, nonce and selected IDs before processing bulk media actions.
+* Sanitize activity and mail export formats and preserve the return URL after saving settings.
+
+= 2.9.6 =
+
 * Added support for WordPress 7.2.
-* Added support to disable AI features if not usefull for you.
+* Added support to disable AI features if not usefully for you.
 * Improved caching performances and invalidation.
 * Improved core plugin performances.
 * Fixed schedule bug.

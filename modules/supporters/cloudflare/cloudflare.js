@@ -49,9 +49,9 @@
             wps.ajaxHandler({
                 use_loading: $form,
                 mod: 'cloudflare',
-                mod_action: $button.data('action'),
-                mod_nonce: $button.data('nonce'),
-                mod_form: $form.serialize(),
+                modaction: $button.data('action'),
+                modnonce: $button.data('nonce'),
+                modform: $form.serialize(),
                 callback: function (data, state) {
                     wps.showToast(state === 'success' ? 'success' : 'error', data && data.text ? data.text : wps.locale.get(state, 'Request processed.'));
                     syncEnabledState($form);

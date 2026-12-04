@@ -91,6 +91,7 @@ class Mod_WP_Mail extends Module
                     require_once WPOPT_SUPPORTERS . 'wp-mails/WPMails_Table.class.php';
 
                     $format = $_REQUEST['export-format'] ?? 'csv';
+                    $format = is_string($format) ? sanitize_key(wp_unslash($format)) : 'csv';
 
                     $table = new WPMails(['action_hook' => $this->action_hook, 'settings' => $this->option()]);
 

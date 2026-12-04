@@ -104,6 +104,7 @@ class Mod_ActivityLog extends Module
                     require_once WPOPT_SUPPORTERS . '/activity-log/ActivityLog_Table.class.php';
 
                     $format = $_REQUEST['export-format'] ?? 'csv';
+                    $format = is_string($format) ? sanitize_key(wp_unslash($format)) : 'csv';
 
                     $table = new ActivityLog(['action_hook' => $this->action_hook, 'settings' => $this->option()]);
 
