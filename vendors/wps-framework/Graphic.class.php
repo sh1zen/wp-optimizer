@@ -272,13 +272,13 @@ class Graphic
                         // Keep zero when buildField strips empty properties.
                         $input_props[$attribute] = $number === '0' ? '0.0' : $number;
                     }
-                    $decrease = esc_attr(__('Decrease value', 'wps'));
+                    $decrease = esc_attr(__('Decrease value', 'wp-optimizer'));
                     $o_inner .= "<div class='wps-range-field'><button class='wps-range-step' type='button' data-wps-range-step='-1' aria-label='{$decrease}'>−</button>";
                 }
                 $o_inner .= self::buildField('input', $input_props);
 
                 if ($args['type'] === 'range') {
-                    $increase = esc_attr(__('Increase value', 'wps'));
+                    $increase = esc_attr(__('Increase value', 'wp-optimizer'));
                     $o_inner .= "<button class='wps-range-step' type='button' data-wps-range-step='1' aria-label='{$increase}'>+</button>";
                     if ($show_range_value) {
                         $range_value = esc_html((string)$args['value']);
@@ -387,7 +387,7 @@ class Graphic
                         'value'        => (string)$args['value']
                     ]) . " $dataValues/>";
 
-                $o_inner .= "<div class='wps-uploader__init' data-type='image'>Upload Image</div>";
+                $o_inner .= "<div class='wps-uploader__init' data-type='image'>" . esc_html__('Upload Image', 'wp-optimizer') . "</div>";
 
                 $o_inner .= "</div>";
 
@@ -440,7 +440,7 @@ class Graphic
 
                 $conf_value = is_array($args['value']) ? $args['value'] : array('href' => (string)$args['value']);
                 $conf_href = (string)($conf_value['href'] ?? '#');
-                $conf_text = (string)($conf_value['text'] ?? __('Configure'));
+                $conf_text = (string)($conf_value['text'] ?? __('Configure', 'wp-optimizer'));
 
                 $args['classes'][] = 'button';
                 $args['classes'][] = 'button-secondary';
@@ -902,7 +902,7 @@ class Graphic
                         <?php if ($version !== '') : ?><small><?php echo $version; ?></small><?php endif; ?>
                     </span>
                     <button class="wps-app-menu-close" type="button" aria-expanded="true">
-                        <span class="screen-reader-text"><?php esc_html_e('Close menu', 'wps'); ?></span>
+                        <span class="screen-reader-text"><?php esc_html_e('Close menu', 'wp-optimizer'); ?></span>
                         <span aria-hidden="true"></span>
                         <span aria-hidden="true"></span>
                     </button>
@@ -945,7 +945,7 @@ class Graphic
                         <span class="wps-app-status <?php echo esc_attr(sanitize_html_class((string)$args['status_type'])); ?>"><?php echo esc_html((string)$args['status']); ?></span>
                     <?php endif; ?>
                     <button class="wps-app-menu-toggle" type="button" aria-expanded="false">
-                        <span class="screen-reader-text"><?php esc_html_e('Open menu', 'wps'); ?></span>
+                        <span class="screen-reader-text"><?php esc_html_e('Open menu', 'wp-optimizer'); ?></span>
                         <span aria-hidden="true"></span>
                         <span aria-hidden="true"></span>
                         <span aria-hidden="true"></span>

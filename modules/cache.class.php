@@ -365,6 +365,7 @@ class Mod_Cache extends Module
 
     private function report_dropin_install_failure(string $name): void
     {
+        /* translators: %s: Name of the cache drop-in */
         $message = sprintf(__('Could not install the %s cache drop-in. Check for an existing drop-in and verify that the content directory is writable.', 'wp-optimizer'), $name);
         $this->add_notices('error', $message);
         error_log($message);
@@ -1475,6 +1476,7 @@ class Mod_Cache extends Module
         }
         elseif (!$server_rule_exists) {
             $message = sprintf(
+                /* translators: %s: Name of the server rules file */
                 __('Runtime ready, but the server rule is missing in %s.', 'wp-optimizer'),
                 $rules_path !== '' ? basename($rules_path) : WP_Htaccess::get_rules_file_name()
             );
@@ -2577,11 +2579,11 @@ class Mod_Cache extends Module
 
             <block class="wps-gridRow wpopt-static-rules wpopt-static-conf-section wpopt-static-toggle-section">
                 <div class="wpopt-static-rules-head">
-                    <h3><?php echo esc_html(sprintf(__('%s options', 'wp-optimizer'), $layer_label)); ?></h3>
+                    <h3><?php echo esc_html(sprintf(/* translators: %s: Cache layer name */ __('%s options', 'wp-optimizer'), $layer_label)); ?></h3>
                 </div>
                 <?php if (!$layer_active) : ?>
                     <div class="wpopt-static-config-warning">
-                        <strong><?php echo esc_html(sprintf(__('%s is disabled.', 'wp-optimizer'), $layer_label)); ?></strong>
+                        <strong><?php echo esc_html(sprintf(/* translators: %s: Cache layer name */ __('%s is disabled.', 'wp-optimizer'), $layer_label)); ?></strong>
                         <span><?php esc_html_e('These options are saved, but no entries are stored until this cache engine is enabled from the main Cache settings.', 'wp-optimizer'); ?></span>
                     </div>
                 <?php endif; ?>
@@ -2780,7 +2782,7 @@ class Mod_Cache extends Module
         <block class="wps-gridRow wpopt-static-rules wpopt-static-conf-section" data-wpopt-static-rules-section>
             <div class="wpopt-static-rules-head">
                 <div>
-                    <h3><?php echo esc_html(sprintf(__('%s regex rules', 'wp-optimizer'), $layer_label)); ?></h3>
+                    <h3><?php echo esc_html(sprintf(/* translators: %s: Cache layer name */ __('%s regex rules', 'wp-optimizer'), $layer_label)); ?></h3>
                     <p class="wpopt-muted"><?php esc_html_e('Create targeted rules for this cache engine and monitor their disk usage and cache activity.', 'wp-optimizer'); ?></p>
                 </div>
                 <span class="wpopt-static-rules-mode"><?php esc_html_e('Regex mode', 'wp-optimizer'); ?></span>

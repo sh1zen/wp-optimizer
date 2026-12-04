@@ -28,7 +28,8 @@ class Report
             return $report_data;
         }
 
-        $report = sprintf(__("Report %s : [ %s s : %s ]\n\n", 'wp-optimizer'), wp_date('Y-m-d H:i:s'), round(wps_core()->meter->get_time('start', 'now'), 3), wps_core()->meter->get_memory());
+        /* translators: %1$s: Date and time of the report, %2$s: Elapsed time in seconds, %3$s: Peak memory usage */
+        $report = sprintf(__("Report %1\$s : [ %2\$s s : %3\$s ]\n\n", 'wp-optimizer'), wp_date('Y-m-d H:i:s'), round(wps_core()->meter->get_time('start', 'now'), 3), wps_core()->meter->get_memory());
 
         foreach ($report_data as $scope => $table_report) {
 
@@ -37,7 +38,8 @@ class Report
             $errors_count = isset($table_report['errors']) ? count($table_report['errors']) : 0;
             $success_count = isset($table_report['success']) ? count($table_report['success']) : 0;
 
-            $report .= sprintf(__(' %s [ successes %s / errors %s]', 'wp-optimizer'), $scope, $success_count, $errors_count) . PHP_EOL;
+            /* translators: %1$s: Scope name, %2$s: Number of successes, %3$s: Number of errors */
+            $report .= sprintf(__(' %1$s [ successes %2$s / errors %3$s]', 'wp-optimizer'), $scope, $success_count, $errors_count) . PHP_EOL;
 
             $report .= ' ------------------------------------------- ' . PHP_EOL;
 

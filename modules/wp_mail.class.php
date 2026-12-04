@@ -247,7 +247,7 @@ class Mod_WP_Mail extends Module
             </block>
             <div class="wps wpopt-log-actions-panel" style="display:block;width:100%;box-sizing:border-box;margin-top:18px;padding:16px 18px;border:1px solid #dbe7f4;border-radius:10px;background:#ffffff;">
                 <div class="wps-inline wpopt-log-actions-row" style="display:flex;flex-wrap:wrap;align-items:center;gap:10px 12px;margin:0;">
-                    <strong>Actions:</strong>
+                    <strong><?php esc_html_e('Actions:', 'wp-optimizer'); ?></strong>
                     <a href="<?php RequestActions::get_url($this->action_hook, 'reset', false, true); ?>"
                        class="wps wps-button wpopt-btn is-danger">
                         <?php _e('Reset Log', 'wp-optimizer') ?>
@@ -375,7 +375,7 @@ class Mod_WP_Mail extends Module
                 </div>
                 <div class="wpopt-mails-chart-copy">
                     <b><?php _e('Daily email volume', 'wp-optimizer'); ?></b><br>
-                    <?php echo esc_html(sprintf(_n('Mail trend for the last %s day.', 'Mail trend for the last %s days.', count($series), 'wp-optimizer'), number_format_i18n(count($series)))); ?>
+                    <?php echo esc_html(sprintf(/* translators: %s: Number of days */ _n('Mail trend for the last %s day.', 'Mail trend for the last %s days.', count($series), 'wp-optimizer'), number_format_i18n(count($series)))); ?>
                 </div>
             </div>
             <svg viewBox="0 0 <?php echo $width; ?> <?php echo $height; ?>" width="100%" height="260" role="img" aria-label="<?php esc_attr_e('Mails sent per day', 'wp-optimizer'); ?>">

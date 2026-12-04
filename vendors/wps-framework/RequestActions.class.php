@@ -41,8 +41,8 @@ class RequestActions
             }
 
             Ajax::response([
-                'body'  => "It seems that you are not allowed to do this request.",
-                'title' => "Request error"
+                'body'  => __('It seems that you are not allowed to do this request.', 'wp-optimizer'),
+                'title' => __('Request error', 'wp-optimizer')
             ], 'error');
         }
 
@@ -57,8 +57,8 @@ class RequestActions
         }
 
         Ajax::response([
-            'body'  => $response ?: "It seems that you are not allowed to do this request.",
-            'title' => $response ? "Request response" : 'Request error'
+            'body'  => $response ?: __('It seems that you are not allowed to do this request.', 'wp-optimizer'),
+            'title' => $response ? __('Request response', 'wp-optimizer') : __('Request error', 'wp-optimizer')
         ], $response ? 'success' : 'error');
     }
 

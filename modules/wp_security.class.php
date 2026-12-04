@@ -216,6 +216,7 @@ class Mod_WP_Security extends Module
         $header = '';
 
         if (WP_Htaccess::is_nginx()) {
+            /* translators: %s: Path of the Nginx rules file */
             $header .= "<p><b>" . esc_html__('Nginx server rules', 'wp-optimizer') . "</b><br>" . sprintf(esc_html__("WP-Optimizer writes Nginx rules to %s. Include this file inside your Nginx server block, then reload Nginx after changes. Optional module directives such as Brotli and PageSpeed are written as comments to avoid reload errors when the module is not installed.", 'wp-optimizer'), '<code>' . esc_html(WP_Htaccess::get_rules_path()) . '</code>') . "</p>";
         }
         elseif (WP_Htaccess::is_openlitespeed()) {
@@ -234,6 +235,7 @@ class Mod_WP_Security extends Module
 
                 $virtual_page = esc_textarea($htaccess->get_rules());
 
+                /* translators: %s: Name of the rules file */
                 return $header . "<p><b>" . sprintf(esc_html__("Your %s file is not modifiable, to make desired enhancements copy and paste those lines to the server configuration file.", 'wp-optimizer'), esc_html(WP_Htaccess::get_rules_file_name())) . "</b><br><br><textarea style='width: 100%; height: 200px'>$virtual_page</textarea></p>";
             }
         }

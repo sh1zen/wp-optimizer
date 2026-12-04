@@ -85,7 +85,7 @@ class List_Table extends \WP_List_Table
             <?php if (!$rows) : ?>
                 <?php if ($show_empty) : ?>
                     <tr class="no-items">
-                        <td colspan="<?php echo esc_attr((string)count($columns)); ?>"><?php echo esc_html((string)($args['empty'] ?? __('No items found.', 'wps'))); ?></td>
+                        <td colspan="<?php echo esc_attr((string)count($columns)); ?>"><?php echo esc_html((string)($args['empty'] ?? __('No items found.', 'wp-optimizer'))); ?></td>
                     </tr>
                 <?php endif; ?>
             <?php else : ?>
@@ -344,6 +344,7 @@ class List_Table extends \WP_List_Table
 
     protected function get_wps_search_label(): string
     {
+        // phpcs:ignore WordPress.WP.I18n.MissingArgDomain -- Core string, translated by WordPress.
         return __('Search');
     }
 
@@ -388,17 +389,19 @@ class List_Table extends \WP_List_Table
         $last_url = $current < $total_pages ? $page_url($total_pages) : null;
         ?>
         <div class="tablenav-pages <?php echo esc_attr((string)$which); ?>">
-            <span class="displaying-num"><?php echo esc_html(sprintf(_n('%s item', '%s items', $total_items), number_format_i18n($total_items))); ?></span>
+            <?php // phpcs:disable WordPress.WP.I18n.MissingArgDomain -- Core list-table strings, translated by WordPress. ?>
+            <span class="displaying-num"><?php echo esc_html(sprintf(/* translators: %s: Number of items */ _n('%s item', '%s items', $total_items), number_format_i18n($total_items))); ?></span>
             <span class="pagination-links">
                 <?php echo $nav_button('first-page', __('First page'), '<<', $first_url); ?>
                 <?php echo $nav_button('prev-page', __('Previous page'), '<', $prev_url); ?>
-                <span class="paging-input wps-pagination-status" aria-label="<?php echo esc_attr(sprintf(__('Page %1$s of %2$s'), number_format_i18n($current), number_format_i18n($total_pages))); ?>">
+                <span class="paging-input wps-pagination-status" aria-label="<?php echo esc_attr(sprintf(/* translators: %1$s: Current page number, %2$s: Total number of pages */ __('Page %1$s of %2$s', 'wp-optimizer'), number_format_i18n($current), number_format_i18n($total_pages))); ?>">
                     <span class="current-page" aria-current="page"><?php echo esc_html(number_format_i18n($current)); ?></span>
                     <span class="wps-page-separator" aria-hidden="true">...</span>
                     <span class="wps-total-pages"><?php echo esc_html(number_format_i18n($total_pages)); ?></span>
                 </span>
                 <?php echo $nav_button('next-page', __('Next page'), '>', $next_url); ?>
                 <?php echo $nav_button('last-page', __('Last page'), '>>', $last_url); ?>
+                <?php // phpcs:enable WordPress.WP.I18n.MissingArgDomain ?>
             </span>
         </div>
         <?php

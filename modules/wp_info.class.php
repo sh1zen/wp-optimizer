@@ -126,7 +126,8 @@ class Mod_WP_Info extends Module
                 __("OS", 'wp-optimizer')                   => PHP_OS,
                 __("Server", 'wp-optimizer')               => $_SERVER["SERVER_SOFTWARE"],
                 __('Server Document Root', 'wp-optimizer') => $_SERVER['DOCUMENT_ROOT'],
-                __('Server Date/Time', 'wp-optimizer')     => mysql2date(sprintf(__('%s @ %s', 'wp-optimizer'), get_option('date_format'), get_option('time_format')), current_time('mysql')),
+                /* translators: %1$s: Date format, %2$s: Time format */
+                __('Server Date/Time', 'wp-optimizer')     => mysql2date(sprintf(__('%1$s @ %2$s', 'wp-optimizer'), get_option('date_format'), get_option('time_format')), current_time('mysql')),
                 __('Server Load', 'wp-optimizer')          => $this->server_load(),
                 __('Web Server Info', 'wp-optimizer')      => $_SERVER['SERVER_SOFTWARE'],
                 __('User Agent', 'wp-optimizer')           => $_SERVER['HTTP_USER_AGENT'],
@@ -166,8 +167,10 @@ class Mod_WP_Info extends Module
                 __('WordPress Version', 'wp-optimizer')      => get_bloginfo('version'),
                 __('Permalink Structure', 'wp-optimizer')    => get_option('permalink_structure'),
                 __('WP_DEBUG', 'wp-optimizer')               => defined('WP_DEBUG') ? (WP_DEBUG ? __('Enabled', 'wp-optimizer') : __('Disabled', 'wp-optimizer')) : __('Not set', 'wp-optimizer'),
+                /* translators: %s: Value of the display_errors PHP setting */
                 __('DISPLAY ERRORS', 'wp-optimizer')         => ini_get('display_errors') ? sprintf(__('On ( %s )', 'wp-optimizer'), ini_get('display_errors')) : __('N/A', 'wp-optimizer'),
-                __('WP Table Prefix', 'wp-optimizer')        => sprintf(__('Length: %s Status: %s', 'wp-optimizer'), strlen($wpdb->prefix), (strlen($wpdb->prefix) > 16 ? __('ERROR: Too Long', 'wp-optimizer') : __('Acceptable', 'wp-optimizer'))),
+                /* translators: %1$s: Length of the table prefix, %2$s: Status */
+                __('WP Table Prefix', 'wp-optimizer')        => sprintf(__('Length: %1$s Status: %2$s', 'wp-optimizer'), strlen($wpdb->prefix), (strlen($wpdb->prefix) > 16 ? __('ERROR: Too Long', 'wp-optimizer') : __('Acceptable', 'wp-optimizer'))),
                 __('WP DB Charset/Collate', 'wp-optimizer')  => $wpdb->get_charset_collate(),
                 __('WordPress Memory Limit', 'wp-optimizer') => size_format((int)WP_MEMORY_LIMIT * 1048576),
                 __('WordPress Upload Size', 'wp-optimizer')  => size_format(wp_max_upload_size()),

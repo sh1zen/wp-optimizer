@@ -159,6 +159,7 @@ class Mod_WP_Customizer extends Module
                     $script_asset = UtilEnv::resolve_asset(__DIR__, 'supporters/filter-categories.js', wps_core()->online);
                     wp_enqueue_script('wpopt-admin-script', $script_asset['url'], array('jquery'), $script_asset['version'] ?: WPOPT_VERSION, true);
                     wp_localize_script('wpopt-admin-script', 'fc_plugin', array(
+                        /* translators: %s: Placeholder that JavaScript replaces with the category name */
                         'placeholder' => esc_html__('Filter %s', 'wp-optimizer'),
                         'screenName'  => $screen_base
                     ));

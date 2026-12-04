@@ -1587,7 +1587,7 @@ class Mod_Cron extends Module
         <div class="wpopt-cron-health">
             <span class="wpopt-cron-badge <?php echo $summary['due'] ? 'is-warn' : 'is-ok'; ?>"><?php echo $summary['due'] ? esc_html__('Some events are overdue', 'wp-optimizer') : esc_html__('No overdue events', 'wp-optimizer'); ?></span>
             <span class="wpopt-cron-badge <?php echo $summary['missing_callbacks'] ? 'is-bad' : 'is-ok'; ?>"><?php echo $summary['missing_callbacks'] ? esc_html__('Callbacks need attention', 'wp-optimizer') : esc_html__('Callbacks loaded', 'wp-optimizer'); ?></span>
-            <span class="wpopt-cron-badge"><?php echo $next_event ? esc_html(sprintf(__('Next: %s', 'wp-optimizer'), $this->format_datetime($next_event['timestamp']))) : esc_html__('No upcoming event', 'wp-optimizer'); ?></span>
+            <span class="wpopt-cron-badge"><?php echo $next_event ? esc_html(sprintf(/* translators: %s: Date and time of the next scheduled event */ __('Next: %s', 'wp-optimizer'), $this->format_datetime($next_event['timestamp']))) : esc_html__('No upcoming event', 'wp-optimizer'); ?></span>
         </div>
         <?php
         return ob_get_clean();
@@ -1978,9 +1978,11 @@ class Mod_Cron extends Module
         $now = time();
 
         if ($timestamp <= $now) {
+            /* translators: %s: Human-readable time difference, for example 5 minutes */
             return sprintf(__('%s overdue', 'wp-optimizer'), human_time_diff($timestamp, $now));
         }
 
+        /* translators: %s: Human-readable time difference, for example 5 minutes */
         return sprintf(__('in %s', 'wp-optimizer'), human_time_diff($now, $timestamp));
     }
 
@@ -2008,20 +2010,24 @@ class Mod_Cron extends Module
         }
 
         if ($seconds < MINUTE_IN_SECONDS) {
+            /* translators: %s: Number of seconds */
             return $this->formatted_intervals[$seconds] = sprintf(_n('%s second', '%s seconds', $seconds, 'wp-optimizer'), number_format_i18n($seconds));
         }
 
         if ($seconds < HOUR_IN_SECONDS) {
             $minutes = (int)round($seconds / MINUTE_IN_SECONDS);
+            /* translators: %s: Number of minutes */
             return $this->formatted_intervals[$seconds] = sprintf(_n('%s minute', '%s minutes', $minutes, 'wp-optimizer'), number_format_i18n($minutes));
         }
 
         if ($seconds < DAY_IN_SECONDS) {
             $hours = round($seconds / HOUR_IN_SECONDS, 1);
+            /* translators: %s: Number of hours */
             return $this->formatted_intervals[$seconds] = sprintf(_n('%s hour', '%s hours', (int)ceil($hours), 'wp-optimizer'), number_format_i18n($hours, 1));
         }
 
         $days = round($seconds / DAY_IN_SECONDS, 1);
+        /* translators: %s: Number of days */
         return $this->formatted_intervals[$seconds] = sprintf(_n('%s day', '%s days', (int)ceil($days), 'wp-optimizer'), number_format_i18n($days, 1));
     }
 

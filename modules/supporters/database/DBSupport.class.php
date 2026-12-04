@@ -398,6 +398,7 @@ class DBSupport
 
         self::clear_option_cache($option_name);
 
+        /* translators: %s: Option name */
         return self::option_action_result(true, sprintf(__('Autoload disabled for "%s".', 'wp-optimizer'), $option_name));
     }
 
@@ -434,6 +435,7 @@ class DBSupport
 
         self::clear_option_cache($option_name);
 
+        /* translators: %s: Option name */
         return self::option_action_result(true, sprintf(__('Autoload enabled for "%s".', 'wp-optimizer'), $option_name));
     }
 
@@ -470,6 +472,7 @@ class DBSupport
 
         self::clear_option_cache($option_name);
 
+        /* translators: %s: Option name */
         return self::option_action_result(true, sprintf(__('Option "%s" deleted.', 'wp-optimizer'), $option_name));
     }
 

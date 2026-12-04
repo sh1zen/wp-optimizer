@@ -108,7 +108,7 @@
                         return;
                     }
 
-                    $lazy.addClass('is-error').html('<strong>' + wps.locale.get('error', 'Error') + '</strong><p>' + (res && res.text ? res.text : 'Unable to load this section.') + '</p>');
+                    $lazy.addClass('is-error').html('<strong>' + wps.locale.get('error', 'Error') + '</strong><p>' + (res && res.text ? res.text : wps.locale.get('load_section_failed', 'Unable to load this section.')) + '</p>');
                 }
             });
         };
@@ -176,7 +176,7 @@
                         return;
                     }
 
-                    show_database_toast(res && res.text ? res : {text: 'Unable to load this section.'}, 'error');
+                    show_database_toast(res && res.text ? res : {text: wps.locale.get('load_section_failed', 'Unable to load this section.')}, 'error');
                 }
             });
         };
@@ -434,7 +434,7 @@
 
             database_ajax_request($this, $row, function (res, success) {
                 if (!success || !res || !res.list) {
-                    show_database_toast(res || {text: 'Unable to load option preview.'}, 'error');
+                    show_database_toast(res || {text: wps.locale.get('load_option_preview_failed', 'Unable to load option preview.')}, 'error');
                     return;
                 }
 
@@ -468,7 +468,7 @@
                     if (typeof rollback_fn === 'function') {
                         rollback_fn();
                     }
-                    show_database_toast(res || {text: 'Invalid request.'}, 'error');
+                    show_database_toast(res || {text: wps.locale.get('invalid_request', 'Invalid request.')}, 'error');
                     return;
                 }
 
@@ -543,7 +543,7 @@
 
             if (action === 'backup') {
                 $this.addClass('wpopt-db-backup-is-running');
-                $submitter.prop('disabled', true).val('Backup in progress...').text('Backup in progress...');
+                $submitter.prop('disabled', true).val(wps.locale.get('backup_in_progress', 'Backup in progress...')).text(wps.locale.get('backup_in_progress', 'Backup in progress...'));
                 $('.wpopt-db-backup-progress', $this).remove();
                 $this.append(
                     '<div class="wpopt-db-backup-progress" role="status" aria-live="polite">' +

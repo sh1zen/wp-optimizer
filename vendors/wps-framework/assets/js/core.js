@@ -1287,7 +1287,7 @@
             const btn = $(this);
             if (!media_uploader) {
                 media_uploader = wp.media({
-                    title: 'Upload media',
+                    title: wps.locale.get('upload_media', 'Upload media'),
                     library: {type: btn.data('type') || 'image'},
                     multiple: false
                 }).on('select', function () {
@@ -1366,7 +1366,7 @@
                     modnonce: $this.data('nonce'),
                     modargs: wps.parse_args($this.data('args') || {}, e_args),
                     callback(res) {
-                        res = res || {title: 'Error', body: 'Parsing response error.'};
+                        res = res || {title: wps.locale.get('error', 'Error'), body: wps.locale.get('parsing_response_error', 'Parsing response error.')};
                         wps.ui.popup.render({
                             title: res.title || 'Notice',
                             body: typeof res === 'string' ? res : (res.body || 'Something went wrong.'),

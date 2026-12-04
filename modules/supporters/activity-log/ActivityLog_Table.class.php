@@ -168,7 +168,30 @@ class ActivityLog extends \WPS\core\List_Table
 
     public function get_action_label($action): string
     {
-        return ucwords(str_replace('-', ' ', __($action, 'wp-optimizer')));
+        // Literal strings so that every label can be extracted for translation.
+        $labels = array(
+            'delete'                 => __('Delete', 'wp-optimizer'),
+            'edit'                   => __('Edit', 'wp-optimizer'),
+            'failed-login'           => __('Failed Login', 'wp-optimizer'),
+            'insert'                 => __('Insert', 'wp-optimizer'),
+            'installed'              => __('Installed', 'wp-optimizer'),
+            'logged-in'              => __('Logged In', 'wp-optimizer'),
+            'registered'             => __('Registered', 'wp-optimizer'),
+            'update'                 => __('Update', 'wp-optimizer'),
+            'updated-profile'        => __('Updated Profile', 'wp-optimizer'),
+            'upgraded'               => __('Upgraded', 'wp-optimizer'),
+            'maybe-command-injection' => __('Maybe Command Injection', 'wp-optimizer'),
+            'maybe info gathering'   => __('Maybe Info Gathering', 'wp-optimizer'),
+            'maybe-path-traversal'   => __('Maybe Path Traversal', 'wp-optimizer'),
+            'maybe-probe'            => __('Maybe Probe', 'wp-optimizer'),
+            'maybe-sql-injection'    => __('Maybe Sql Injection', 'wp-optimizer'),
+            'maybe-xss'              => __('Maybe Xss', 'wp-optimizer'),
+            'custom-regex'           => __('Custom Regex', 'wp-optimizer'),
+        );
+
+        $action = (string)$action;
+
+        return $labels[$action] ?? ucwords(str_replace('-', ' ', $action));
     }
 
     private function get_filtered_link($name = '', $value = ''): string
@@ -312,6 +335,7 @@ class ActivityLog extends \WPS\core\List_Table
                 break;
 
             case 'time':
+                /* translators: %s: Human-readable time difference, for example 5 minutes */
                 $return = sprintf('<strong>' . __('%s ago', 'wp-optimizer') . '</strong>', human_time_diff($item->time, time()));
 
                 $return .= '<br/><a href="' . esc_url($this->get_filtered_link('filter_date', wp_date('d/m/Y', $item->time))) . '">' . esc_html(date_i18n(get_option('date_format'), $item->time)) . '</a>';

@@ -110,6 +110,7 @@ class PagesHandler
         $days_active = max(30, (int)floor((time() - $activated_at) / DAY_IN_SECONDS));
         $usage_period_label = $days_active < 60
             ? __('Your first month with WP Optimizer', 'wp-optimizer')
+            /* translators: %s: Number of days */
             : sprintf(__('Your WP Optimizer report after %s days', 'wp-optimizer'), number_format_i18n($days_active));
         $module_handler = wps('wpopt')->moduleHandler;
         $excluded_modules = array('cron', 'cloudflare', 'modules_handler', 'settings', 'tracking');
@@ -206,6 +207,7 @@ class PagesHandler
             $add_card($dynamic_cards, array(
                 'label' => __('Requests monitored', 'wp-optimizer'),
                 'value' => number_format_i18n($performance_summary['total_requests']),
+                /* translators: %1$s: Average response time in milliseconds, %2$s: Number of slow requests */
                 'note'  => sprintf(__('Average response: %1$s ms, slow requests: %2$s.', 'wp-optimizer'), number_format_i18n($performance_summary['avg_ms'], 0), number_format_i18n($performance_summary['slow_hits'])),
             ));
         }
@@ -214,6 +216,7 @@ class PagesHandler
             $add_card($dynamic_cards, array(
                 'label' => __('Cache hits', 'wp-optimizer'),
                 'value' => number_format_i18n($cache_hits),
+                /* translators: %1$s: Cache hit ratio, %2$s: Number of tracked cache operations */
                 'note'  => sprintf(__('Hit ratio: %1$s, tracked operations: %2$s.', 'wp-optimizer'), $format_percent((float)$cache_hit_ratio), number_format_i18n($cache_operations)),
             ));
         }
@@ -222,6 +225,7 @@ class PagesHandler
             $add_card($dynamic_cards, array(
                 'label' => __('Static cache', 'wp-optimizer'),
                 'value' => number_format_i18n($static_cache_stats['hits']),
+                /* translators: %1$s: Number of cache entries, %2$s: Number of writes, %3$s: Storage size */
                 'note'  => sprintf(__('Entries: %1$s, writes: %2$s, storage: %3$s.', 'wp-optimizer'), number_format_i18n($static_cache_stats['entries']), number_format_i18n($static_cache_stats['writes']), size_format($static_cache_stats['bytes'], 2)),
             ));
         }
@@ -230,6 +234,7 @@ class PagesHandler
             $add_card($dynamic_cards, array(
                 'label' => __('Images optimized', 'wp-optimizer'),
                 'value' => number_format_i18n($optimized_images_count),
+                /* translators: %1$s: Number of processed images, %2$s: Number of images left */
                 'note'  => sprintf(__('%1$s processed, %2$s images left.', 'wp-optimizer'), $format_percent((float)$processed_percent), number_format_i18n($media_left_count)),
             ));
         }
@@ -238,6 +243,7 @@ class PagesHandler
             $add_card($dynamic_cards, array(
                 'label' => __('Media speedup', 'wp-optimizer'),
                 'value' => $format_percent((float)$saved_space_percent),
+                /* translators: %s: Amount of storage space saved */
                 'note'  => sprintf(__('Estimated space saved: %s.', 'wp-optimizer'), size_format($saved_bytes, 2)),
             ));
         }
@@ -297,6 +303,7 @@ class PagesHandler
         $summary_cards = array_merge(array(
             array(
                 'label' => __('Days active', 'wp-optimizer'),
+                /* translators: %s: Number of days */
                 'value' => sprintf(_n('%s day', '%s days', $days_active, 'wp-optimizer'), number_format_i18n($days_active)),
                 'note'  => __('First month threshold reached.', 'wp-optimizer'),
             ),
@@ -319,6 +326,7 @@ class PagesHandler
         );
 
         if (!empty($active_modules)) {
+            /* translators: %s: Comma-separated list of enabled tools */
             $completed_items[] = sprintf(__('Enabled tools: %s.', 'wp-optimizer'), implode(', ', array_slice($active_modules, 0, 6)));
         }
 
@@ -685,10 +693,10 @@ class PagesHandler
                             <div class="wps-faq-answer wps-collapse">
                                 <p><?php echo __('Start with lower-risk optimizations, then move to the more aggressive ones only after testing.', 'wp-optimizer'); ?></p>
                                 <ul class="wps-list">
-                                    <li><?php echo sprintf(__('Begin with <a href="%s">browser cache and compression settings</a> because they usually improve delivery without changing page logic.', 'wp-optimizer'), wps_module_setting_url('wpopt', 'wp_optimizer')); ?></li>
-                                    <li><?php echo sprintf(__('Configure <a href="%s">media optimization</a> for new uploads before launching large bulk jobs.', 'wp-optimizer'), wps_module_setting_url('wpopt', 'media')); ?></li>
-                                    <li><?php echo sprintf(__('Create a <a href="%s">database backup</a> before cleanup tasks or bigger tuning sessions.', 'wp-optimizer'), wps_module_panel_url('database', 'db-backup')); ?></li>
-                                    <li><?php echo sprintf(__('Add <a href="%s">cache</a> and <a href="%s">minify</a> last, enabling one option at a time and verifying the front end after each step.', 'wp-optimizer'), wps_module_setting_url('wpopt', 'cache'), wps_module_setting_url('wpopt', 'minify')); ?></li>
+                                    <li><?php echo sprintf(/* translators: %s: URL of the module settings page */ __('Begin with <a href="%s">browser cache and compression settings</a> because they usually improve delivery without changing page logic.', 'wp-optimizer'), wps_module_setting_url('wpopt', 'wp_optimizer')); ?></li>
+                                    <li><?php echo sprintf(/* translators: %s: URL of the module settings page */ __('Configure <a href="%s">media optimization</a> for new uploads before launching large bulk jobs.', 'wp-optimizer'), wps_module_setting_url('wpopt', 'media')); ?></li>
+                                    <li><?php echo sprintf(/* translators: %s: URL of the module panel */ __('Create a <a href="%s">database backup</a> before cleanup tasks or bigger tuning sessions.', 'wp-optimizer'), wps_module_panel_url('database', 'db-backup')); ?></li>
+                                    <li><?php echo sprintf(/* translators: %1$s: URL of the cache settings page, %2$s: URL of the minify settings page */ __('Add <a href="%1$s">cache</a> and <a href="%2$s">minify</a> last, enabling one option at a time and verifying the front end after each step.', 'wp-optimizer'), wps_module_setting_url('wpopt', 'cache'), wps_module_setting_url('wpopt', 'minify')); ?></li>
                                 </ul>
                             </div>
                         </div>
@@ -700,8 +708,8 @@ class PagesHandler
                                 <icon class="wps-collapse-icon">+</icon>
                             </div>
                             <div class="wps-faq-answer wps-collapse">
-                                <p><?php echo sprintf(__('Most optimization options are configurable in the <a href="%s">Modules Options panel</a>.', 'wp-optimizer'), wps_module_setting_url('wpopt')); ?></p>
-                                <p><?php echo sprintf(__('Global tasks such as cron, module activation, telemetry, reset, export, and restore are available from the <a href="%s">Settings page</a>.', 'wp-optimizer'), wps_admin_route_url('wpopt', 'setting-settings')); ?></p>
+                                <p><?php echo sprintf(/* translators: %s: URL of the module settings page */ __('Most optimization options are configurable in the <a href="%s">Modules Options panel</a>.', 'wp-optimizer'), wps_module_setting_url('wpopt')); ?></p>
+                                <p><?php echo sprintf(/* translators: %s: URL of the plugin admin page */ __('Global tasks such as cron, module activation, telemetry, reset, export, and restore are available from the <a href="%s">Settings page</a>.', 'wp-optimizer'), wps_admin_route_url('wpopt', 'setting-settings')); ?></p>
                             </div>
                         </div>
                     </div>
@@ -714,8 +722,8 @@ class PagesHandler
                             <div class="wps-faq-answer wps-collapse">
                                 <p><?php echo __('Yes. Aggressive caching and front-end minification can expose conflicts in themes or plugins that rely on specific asset order, inline scripts, or dynamic output.', 'wp-optimizer'); ?></p>
                                 <ul class="wps-list">
-                                    <li><?php echo sprintf(__('Enable <a href="%s">minify</a> gradually: HTML, CSS, and JavaScript do not need to be turned on all at once.', 'wp-optimizer'), wps_module_setting_url('wpopt', 'minify')); ?></li>
-                                    <li><?php echo sprintf(__('After each change, clear or reset <a href="%s">cache</a> and test important pages while logged out as well.', 'wp-optimizer'), wps_module_setting_url('wpopt', 'cache')); ?></li>
+                                    <li><?php echo sprintf(/* translators: %s: URL of the module settings page */ __('Enable <a href="%s">minify</a> gradually: HTML, CSS, and JavaScript do not need to be turned on all at once.', 'wp-optimizer'), wps_module_setting_url('wpopt', 'minify')); ?></li>
+                                    <li><?php echo sprintf(/* translators: %s: URL of the module settings page */ __('After each change, clear or reset <a href="%s">cache</a> and test important pages while logged out as well.', 'wp-optimizer'), wps_module_setting_url('wpopt', 'cache')); ?></li>
                                     <li><?php _e('If something breaks, disable the last option you enabled first. That is usually the fastest way to isolate the conflict.', 'wp-optimizer'); ?></li>
                                 </ul>
                             </div>
@@ -730,11 +738,11 @@ class PagesHandler
                             <div class="wps-faq-answer wps-collapse">
                                 <p><?php echo __('Media optimizer works in three different ways:', 'wp-optimizer'); ?></p>
                                 <ul class="wps-list">
-                                    <li><?php echo sprintf(__("By a scheduled event it's able to collect and optimize any media uploaded daily. <a href='%s'>Here</a> you can configure all schedule related settings.", 'wp-optimizer'), wps_admin_route_url('wpopt', 'setting-cron')); ?></li>
+                                    <li><?php echo sprintf(/* translators: %s: URL of the plugin admin page */ __("By a scheduled event it's able to collect and optimize any media uploaded daily. <a href='%s'>Here</a> you can configure all schedule related settings.", 'wp-optimizer'), wps_admin_route_url('wpopt', 'setting-cron')); ?></li>
                                     <li><?php _e('By a specific path scanner, Media optimizer will run a background activity to optimize all images present in the input path.', 'wp-optimizer'); ?></li>
                                     <li><?php _e('By a whole database scanner, Media optimizer will run a background activity to check all images saved in your WordPress library optimizing each image and every thumbnail associated.', 'wp-optimizer'); ?></li>
                                 </ul>
-                                <p><?php echo sprintf(__('Any image optimization will be run following your settings set <a href="%s">Here</a>.', 'wp-optimizer'), wps_module_setting_url('wpopt', 'media')); ?></p>
+                                <p><?php echo sprintf(/* translators: %s: URL of the module settings page */ __('Any image optimization will be run following your settings set <a href="%s">Here</a>.', 'wp-optimizer'), wps_module_setting_url('wpopt', 'media')); ?></p>
                             </div>
                         </div>
                     </div>
@@ -747,9 +755,9 @@ class PagesHandler
                             <div class="wps-faq-answer wps-collapse">
                                 <p><?php echo __('Bulk image optimization runs in background, so it depends on the plugin scheduler and on image libraries available on the server.', 'wp-optimizer'); ?></p>
                                 <ul class="wps-list">
-                                    <li><?php echo sprintf(__('Verify that <a href="%s">cron is active</a>; background jobs will not progress if scheduled tasks are not running.', 'wp-optimizer'), wps_admin_route_url('wpopt', 'setting-cron')); ?></li>
+                                    <li><?php echo sprintf(/* translators: %s: URL of the plugin admin page */ __('Verify that <a href="%s">cron is active</a>; background jobs will not progress if scheduled tasks are not running.', 'wp-optimizer'), wps_admin_route_url('wpopt', 'setting-cron')); ?></li>
                                     <li><?php _e('Check that Imagick or GD is available in PHP. Imagick gives the best coverage, but GD can still handle basic processing.', 'wp-optimizer'); ?></li>
-                                    <li><?php echo sprintf(__('Review your <a href="%s">media settings</a> before starting a full-library scan so the job uses the correct quality and format options.', 'wp-optimizer'), wps_module_setting_url('wpopt', 'media')); ?></li>
+                                    <li><?php echo sprintf(/* translators: %s: URL of the module settings page */ __('Review your <a href="%s">media settings</a> before starting a full-library scan so the job uses the correct quality and format options.', 'wp-optimizer'), wps_module_setting_url('wpopt', 'media')); ?></li>
                                 </ul>
                             </div>
                         </div>
@@ -763,7 +771,7 @@ class PagesHandler
                             <div class="wps-faq-answer wps-collapse">
                                 <p><?php echo __('Only the object cache feature requires Redis or Memcached. The other optimization modules can still be used without them.', 'wp-optimizer'); ?></p>
                                 <ul class="wps-list">
-                                    <li><?php echo sprintf(__('If your server does not provide Redis or Memcached, leave <a href="%s">object cache</a> disabled.', 'wp-optimizer'), wps_module_setting_url('wpopt', 'cache')); ?></li>
+                                    <li><?php echo sprintf(/* translators: %s: URL of the module settings page */ __('If your server does not provide Redis or Memcached, leave <a href="%s">object cache</a> disabled.', 'wp-optimizer'), wps_module_setting_url('wpopt', 'cache')); ?></li>
                                     <li><?php _e('Static page cache, database/query cache, browser cache, compression, and minify do not depend on an external object cache server.', 'wp-optimizer'); ?></li>
                                 </ul>
                             </div>
@@ -778,8 +786,8 @@ class PagesHandler
                             <div class="wps-faq-answer wps-collapse">
                                 <p><?php echo __('Database cleanup is most useful when you do it conservatively and with a rollback path ready.', 'wp-optimizer'); ?></p>
                                 <ul class="wps-list">
-                                    <li><?php echo sprintf(__('Create a fresh <a href="%s">database backup</a> before deleting revisions, transients, orphaned data, or other leftovers.', 'wp-optimizer'), wps_module_panel_url('database', 'db-backup')); ?></li>
-                                    <li><?php echo sprintf(__('Run cleanup tasks from the <a href="%s">Database module</a> when the site is stable and no import, migration, or major update is running.', 'wp-optimizer'), wps_module_setting_url('wpopt', 'database')); ?></li>
+                                    <li><?php echo sprintf(/* translators: %s: URL of the module panel */ __('Create a fresh <a href="%s">database backup</a> before deleting revisions, transients, orphaned data, or other leftovers.', 'wp-optimizer'), wps_module_panel_url('database', 'db-backup')); ?></li>
+                                    <li><?php echo sprintf(/* translators: %s: URL of the module settings page */ __('Run cleanup tasks from the <a href="%s">Database module</a> when the site is stable and no import, migration, or major update is running.', 'wp-optimizer'), wps_module_setting_url('wpopt', 'database')); ?></li>
                                     <li><?php _e('If the result is not what you expected, restore the backup first instead of guessing which rows changed.', 'wp-optimizer'); ?></li>
                                 </ul>
                             </div>
@@ -792,7 +800,7 @@ class PagesHandler
                                 <icon class="wps-collapse-icon">+</icon>
                             </div>
                             <div class="wps-faq-answer wps-collapse">
-                                <p><?php echo sprintf(__('Yes. The <a href="%s">Settings page</a> lets you export, import, reset, or restore plugin options.', 'wp-optimizer'), wps_admin_route_url('wpopt', 'setting-settings')); ?></p>
+                                <p><?php echo sprintf(/* translators: %s: URL of the plugin admin page */ __('Yes. The <a href="%s">Settings page</a> lets you export, import, reset, or restore plugin options.', 'wp-optimizer'), wps_admin_route_url('wpopt', 'setting-settings')); ?></p>
                                 <p><?php _e('Use an export before testing aggressive cache, minify, or security changes so you can quickly return to a known-good configuration.', 'wp-optimizer'); ?></p>
                             </div>
                         </div>
@@ -805,7 +813,7 @@ class PagesHandler
                             </div>
                             <div class="wps-faq-answer wps-collapse">
                                 <p><?php _e('Yes. The plugin supports multisite and can be network-activated.', 'wp-optimizer'); ?></p>
-                                <p><?php echo sprintf(__('Even on multisite, test optimization changes gradually from the <a href="%s">module settings</a> because each subsite may use different themes, plugins, and traffic patterns.', 'wp-optimizer'), wps_module_setting_url('wpopt')); ?></p>
+                                <p><?php echo sprintf(/* translators: %s: URL of the module settings page */ __('Even on multisite, test optimization changes gradually from the <a href="%s">module settings</a> because each subsite may use different themes, plugins, and traffic patterns.', 'wp-optimizer'), wps_module_setting_url('wpopt')); ?></p>
                             </div>
                         </div>
                     </div>
@@ -860,6 +868,7 @@ class PagesHandler
                 'icon'     => 'sliders',
                 'question' => __('How do I exclude a page from caching?', 'wp-optimizer'),
                 'answers'  => array(
+                    /* translators: %s: URL of the plugin admin page */
                     sprintf(__('Open the <a href="%s">Static Pages Cache configuration</a> and add an exclude rule for the required path or URL pattern. WooCommerce cart, checkout, and account routes are excluded automatically.', 'wp-optimizer'), wps_admin_route_url('wpopt', 'conf-cache-static_pages')),
                 ),
             ),
@@ -867,6 +876,7 @@ class PagesHandler
                 'icon'     => 'tools',
                 'question' => __('Does WP Optimizer minify and combine CSS and JavaScript?', 'wp-optimizer'),
                 'answers'  => array(
+                    /* translators: %s: URL of the module settings page */
                     sprintf(__('Yes. The <a href="%s">Minify module</a> can minify HTML, CSS, and JavaScript and can optionally try to combine CSS or JavaScript files.', 'wp-optimizer'), wps_module_setting_url('wpopt', 'minify')),
                     __('Enable each option separately, clear cache, and verify important pages after every change because themes and plugins may depend on asset order.', 'wp-optimizer'),
                 ),
@@ -891,6 +901,7 @@ class PagesHandler
                 'icon'     => 'external',
                 'question' => __('Can I use WP Optimizer with Cloudflare?', 'wp-optimizer'),
                 'answers'  => array(
+                    /* translators: %s: URL of the module settings page */
                     sprintf(__('Yes. The <a href="%s">Cloudflare module</a> can purge the Cloudflare edge cache when WP Optimizer cache is cleared, using a scoped API token and Zone ID.', 'wp-optimizer'), wps_module_setting_url('wpopt', 'cloudflare')),
                     __('Avoid duplicating HTML caching or optimization features without testing, and verify that both cache layers are purged after content changes.', 'wp-optimizer'),
                 ),
@@ -907,6 +918,7 @@ class PagesHandler
                 'icon'     => 'settings',
                 'question' => __('How do I completely uninstall WP Optimizer and remove its data?', 'wp-optimizer'),
                 'answers'  => array(
+                    /* translators: %s: URL of the module settings page */
                     sprintf(__('For the cleanest removal, first use the <a href="%s">module reset tools</a> so active modules can remove managed drop-ins, generated storage, and local server rules. Then deactivate and delete WP Optimizer from the WordPress Plugins screen.', 'wp-optimizer'), wps_module_setting_url('wpopt')),
                     __('The uninstall routine removes plugin options, scheduled media hooks, and plugin database tables from every site in a Multisite network. Shared WPS framework data is removed only when no other installed component uses it.', 'wp-optimizer'),
                 ),
@@ -1205,6 +1217,7 @@ class PagesHandler
             'context'    => 'wpopt',
             'active'     => $route,
             'breadcrumb' => $dashboard ? __('Overview', 'wp-optimizer') : $route_label,
+            /* translators: %s: Date and time of the last update */
             'page_meta'  => $dashboard ? sprintf(__('Last updated: %s', 'wp-optimizer'), $dashboard['last_updated']) : '',
             'brand_icon' => 'gauge',
             'brand_logo' => $this->get_logo_url(),
@@ -1515,6 +1528,7 @@ class PagesHandler
                 'slug'        => $slug,
                 'name'        => (string)($module['name'] ?? $slug),
                 'short'       => $short_labels[$slug] ?? __('Focused tool', 'wp-optimizer'),
+                /* translators: %s: Module name */
                 'description' => $descriptions[$slug] ?? sprintf(__('Manages the features of the %s module while keeping its configuration separate.', 'wp-optimizer'), (string)($module['name'] ?? $slug)),
                 'active'      => $active,
                 'url'         => $url,
@@ -1587,8 +1601,11 @@ class PagesHandler
                 'notAvailable'  => __('N/A', 'wp-optimizer'),
                 'sameSiteError' => __('Enter a valid URL from this WordPress site.', 'wp-optimizer'),
                 'prepareFailed' => __('Could not prepare the test. Reload this admin page and try again.', 'wp-optimizer'),
+                /* translators: %1$s: Name of the test step */
                 'networkFailed' => __('%1$s: request failed. Check the connection and try again.', 'wp-optimizer'),
+                /* translators: %1$s: Name of the test step, %2$s: HTTP status code */
                 'httpFailed' => __('%1$s failed (HTTP %2$s). No comparison was produced.', 'wp-optimizer'),
+                /* translators: %1$s: Name of the test step */
                 'invalidResponse' => __('%1$s: the signed test response could not be verified. Check redirects or caching and try again.', 'wp-optimizer'),
                 'pass'          => __('Pass', 'wp-optimizer'),
                 'status'        => __('Status', 'wp-optimizer'),
@@ -1742,6 +1759,7 @@ class PagesHandler
             $scheduler_note = __('Optimization job in progress', 'wp-optimizer');
         }
         $health_detail = sprintf(
+            /* translators: %s: Health score as a percentage */
             __('Current health score is %s%%. It is calculated from recommended module coverage, scheduler readiness, tracking status, persistent cache availability, and current server load.', 'wp-optimizer'),
             $formatted_score
         );
@@ -1752,6 +1770,7 @@ class PagesHandler
                 'value'  => number_format_i18n($active_modules_count),
                 'note'   => __('Enabled in module settings', 'wp-optimizer'),
                 'detail' => sprintf(
+                    /* translators: %s: Number of enabled optimization modules */
                     _n(
                         '%s optimization module is currently enabled and available from the modules panel.',
                         '%s optimization modules are currently enabled and available from the modules panel.',

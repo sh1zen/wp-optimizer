@@ -204,6 +204,7 @@ class DB_List_Table extends \WPS\core\List_Table
         }
 
         $this->response_message = sprintf(
+            /* translators: %1$s: Number of processed tables, %2$s: Total number of tables, %3$s: Action performed, for example optimized */
             __('%1$s / %2$s tables were %3$s successfully!', 'wp-optimizer'),
             number_format_i18n($processed),
             number_format_i18n(count($tables)),

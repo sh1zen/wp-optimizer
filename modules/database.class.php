@@ -226,6 +226,7 @@ class Mod_Database extends Module
                             'class' => 'wpopt-db-backup-summary-cell',
                             'attributes' => array('colspan' => count($this->get_database_backup_files_columns())),
                             'content' => '<div class="wpopt-db-backup-summary-row"><strong>' . sprintf(
+                                /* translators: %s: Number of backups */
                                 esc_html(_n('%s Backup found', '%s Backups found', $count, 'wp-optimizer')),
                                 esc_html(number_format_i18n($count))
                             ) . '</strong><span>' . esc_html(size_format((int)$data['total_size'], 2)) . '</span></div>',
@@ -661,13 +662,16 @@ class Mod_Database extends Module
                 if (is_file($file_path)) {
 
                     if (unlink($file_path)) {
+                        /* translators: %s: Backup file name */
                         $response = $this->new_response(sprintf(__('Database backup \'%s\' deleted successfully.', 'wp-optimizer'), $database_file), 'success');
                     }
                     else {
+                        /* translators: %s: Backup file name */
                         $response = $this->new_response(sprintf(__('Unable to delete \'%s\', check file permissions.', 'wp-optimizer'), $database_file), 'error');
                     }
                 }
                 else {
+                    /* translators: %s: Backup file name */
                     $response = $this->new_response(sprintf(__('Invalid database backup \'%s\'.', 'wp-optimizer'), $database_file), 'error');
                 }
 
@@ -1010,7 +1014,7 @@ class Mod_Database extends Module
                 <div>
                     <strong><?php _e('Always back up the database before continuing.', 'wp-optimizer'); ?></strong>
                     <p><?php _e('This tool removes unnecessary data and optimizes tables to improve site performance.', 'wp-optimizer'); ?></p>
-                    <small><?php echo sprintf(__('Details show up to %s items for each check.', 'wp-optimizer'), number_format_i18n($this->ajax_limit)); ?></small>
+                    <small><?php echo sprintf(/* translators: %s: Maximum number of items shown per check */ __('Details show up to %s items for each check.', 'wp-optimizer'), number_format_i18n($this->ajax_limit)); ?></small>
                 </div>
                 <a class="wps wps-button wpopt-btn is-neutral" href="<?php echo esc_url(wps_module_panel_url('database', 'db-backup')); ?>">
                     <span class="dashicons dashicons-shield-alt"></span><?php _e('Create backup now', 'wp-optimizer'); ?>
@@ -1041,7 +1045,9 @@ class Mod_Database extends Module
                     <span class="wpopt-db-sweep-icon dashicons dashicons-media-document"></span>
                     <?php
                     echo "<h3>{$sweeper['title']}</h3>";
+                    /* translators: %1$s: Total number of items, %2$s: Type of items */
                     echo "<p>" . sprintf(__('Total: <strong class="attention"><span>%1$s</span></strong> %2$s.', 'wp-optimizer'), number_format_i18n($total), esc_html($sweeper['type'])) . "</p>";
+                    /* translators: %s: Number of items */
                     echo "<span class='wpopt-db-sweep-count'>" . sprintf(_n('%s item', '%s items', $total, 'wp-optimizer'), number_format_i18n($total)) . "</span>";
                     ?>
                 </pre-table>
@@ -1233,6 +1239,7 @@ class Mod_Database extends Module
                 '<button type="button" class="wpopt-option-name-preview wpopt-option-preview" data-action="option_preview" data-args="%1$s" data-nonce="%2$s" aria-label="%3$s">%4$s<code class="wpopt-option-name">%5$s</code></button>%6$s',
                 $args,
                 $nonce,
+                /* translators: %s: Option name */
                 esc_attr(sprintf(__('Show option "%s" here', 'wp-optimizer'), $option_name)),
                 $icon,
                 esc_html($option_name),
@@ -1248,6 +1255,7 @@ class Mod_Database extends Module
                 '<input type="checkbox" class="wps-apple-switch wpopt-option-autoload-toggle" data-action="option_toggle_autoload" data-args="%1$s" data-nonce="%2$s" aria-label="%3$s" %4$s %5$s>',
                 esc_attr(base64_encode(serialize(array('option-name' => $option_name)))),
                 esc_attr(wp_create_nonce('wpopt-ajax-nonce')),
+                /* translators: %s: Option name */
                 esc_attr(sprintf(__('Toggle autoload for "%s"', 'wp-optimizer'), $option_name)),
                 checked($autoloads, true, false),
                 disabled($protected, true, false)
@@ -1295,11 +1303,11 @@ class Mod_Database extends Module
         ob_start();
         ?>
         <div class="tablenav-pages <?php echo esc_attr($which); ?>">
-            <span class="displaying-num"><?php echo esc_html(sprintf(_n('%s item', '%s items', $total_items, 'wp-optimizer'), number_format_i18n($total_items))); ?></span>
+            <span class="displaying-num"><?php echo esc_html(sprintf(/* translators: %s: Number of items */ _n('%s item', '%s items', $total_items, 'wp-optimizer'), number_format_i18n($total_items))); ?></span>
             <span class="pagination-links">
                 <?php echo $nav_button('first-page', __('First page', 'wp-optimizer'), '<<', $current_page > 1 ? $page_url(1) : null); ?>
                 <?php echo $nav_button('prev-page', __('Previous page', 'wp-optimizer'), '<', $current_page > 1 ? $page_url($current_page - 1) : null); ?>
-                <span class="paging-input wpopt-pagination-status" aria-label="<?php echo esc_attr(sprintf(__('Page %1$s of %2$s', 'wp-optimizer'), number_format_i18n($current_page), number_format_i18n($total_pages))); ?>">
+                <span class="paging-input wpopt-pagination-status" aria-label="<?php echo esc_attr(sprintf(/* translators: %1$s: Current page number, %2$s: Total number of pages */ __('Page %1$s of %2$s', 'wp-optimizer'), number_format_i18n($current_page), number_format_i18n($total_pages))); ?>">
                     <span class="current-page" aria-current="page"><?php echo esc_html(number_format_i18n($current_page)); ?></span>
                     <span class="wps-page-separator" aria-hidden="true">...</span>
                     <span class="wps-total-pages"><?php echo esc_html(number_format_i18n($total_pages)); ?></span>
