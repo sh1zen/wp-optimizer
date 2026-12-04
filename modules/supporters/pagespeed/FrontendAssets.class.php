@@ -146,7 +146,7 @@ final class FrontendAssets
     public static function absolute(string $url, string $base): string
     {
         $url = html_entity_decode(trim($url), ENT_QUOTES, 'UTF-8');
-        if ($url === '' || preg_match('~^(data|javascript|blob):~i', $url)) { return ''; }
+        if ('' === $url || preg_match('~^(data|javascript|blob):~i', $url)) { return ''; }
         $absolute = esc_url_raw(\WP_Http::make_absolute_url($url, $base), array('http', 'https'));
         return preg_replace_callback('/[^\x21-\x7E]/u', static function ($m) { return rawurlencode($m[0]); }, $absolute) ?? '';
     }
@@ -180,7 +180,7 @@ final class FrontendAssets
     {
         clearstatcache(true, $file);
         $stat = @stat($file);
-        if ($stat === false) { return null; }
+        if (false === $stat) { return null; }
 
         return array('file' => $file, 'size' => $stat['size'],
             'version' => hash('sha256', wp_json_encode(array(

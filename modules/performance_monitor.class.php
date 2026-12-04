@@ -258,12 +258,12 @@ class Mod_Performance_Monitor extends Module
     {
         $message = sanitize_key((string)($_GET['message'] ?? ''));
 
-        if ($message === 'wpopt-performance-history-reset') {
+        if ('wpopt-performance-history-reset' === $message) {
             add_action('admin_notices', function () {
                 $this->add_notices('success', __('Performance history has been reset.', 'wp-optimizer'));
             }, 0);
         }
-        elseif ($message === 'wpopt-performance-history-cleaned') {
+        elseif ('wpopt-performance-history-cleaned' === $message) {
             add_action('admin_notices', function () {
                 $this->add_notices('success', __('Old performance history has been cleaned.', 'wp-optimizer'));
             }, 0);
@@ -362,7 +362,7 @@ class Mod_Performance_Monitor extends Module
     {
         $plugin = function_exists('plugin_basename') ? plugin_basename((string)$plugin) : (string)$plugin;
 
-        if ($plugin === '') {
+        if ('' === $plugin) {
             $this->mark_component_load_checkpoint();
             return;
         }
@@ -402,7 +402,7 @@ class Mod_Performance_Monitor extends Module
         }
 
         $hook = $wp_filter[$hook_name] ?? null;
-        if ($hook_name === 'all' || !$hook instanceof \WP_Hook) {
+        if ('all' === $hook_name || !$hook instanceof \WP_Hook) {
             return;
         }
 
@@ -428,8 +428,8 @@ class Mod_Performance_Monitor extends Module
 
                 $callable = $callback['function'];
                 // Query attribution needs the component that issued the SQL.
-                $profile = $callable === array($this, 'filter_query_custom_data') ? null : $this->get_callable_profile($callable);
-                if ($profile === null) {
+                $profile = array($this, 'filter_query_custom_data') === $callable ? null : $this->get_callable_profile($callable);
+                if (null === $profile) {
                     $rewritten[$id] = $callback;
                     continue;
                 }
@@ -498,7 +498,7 @@ class Mod_Performance_Monitor extends Module
         }
 
         $component = $this->resolve_component_for_query((string)$query, $query_callstack);
-        if ($component !== null) {
+        if (null !== $component) {
             $query_data['wpopt_component_key'] = $component['key'];
             $query_data['wpopt_component_type'] = $component['type'];
             $query_data['wpopt_component_label'] = $component['label'];
@@ -737,7 +737,7 @@ class Mod_Performance_Monitor extends Module
             'created_at_gmt'   => wps_utc_time('mysql'),
         );
         // Only keep the request-history row when an enabled feature really needs that shared row.
-        $persist_request_row = ($this->is_overview_panel_enabled() || $component_profile_json !== '') && $should_persist_request;
+        $persist_request_row = ($this->is_overview_panel_enabled() || '' !== $component_profile_json) && $should_persist_request;
         $data = array();
         $formats = array();
 
@@ -757,7 +757,7 @@ class Mod_Performance_Monitor extends Module
 
             $formats = array('%d', '%s', '%s', '%s', '%s', '%d', '%f', '%d', '%d', '%d');
 
-            if ($component_profile_json !== '') {
+            if ('' !== $component_profile_json) {
                 $data['component_profile_json'] = $component_profile_json;
                 $formats[] = '%s';
             }
@@ -798,7 +798,7 @@ class Mod_Performance_Monitor extends Module
                 $persistence_plan['request_formats']
             );
 
-            $request_log_id = $inserted === false ? 0 : (int)$wpdb->insert_id;
+            $request_log_id = false === $inserted ? 0 : (int)$wpdb->insert_id;
 
             if ($request_log_id > 0) {
                 $this->maybe_prune_table_after_write(WPOPT_TABLE_REQUEST_PERFORMANCE, $max_entries, $request_log_id);
@@ -1600,7 +1600,7 @@ class Mod_Performance_Monitor extends Module
         }
 
         $pagenow = $GLOBALS['pagenow'] ?? '';
-        if ($pagenow === 'wp-login.php') {
+        if ('wp-login.php' === $pagenow) {
             return (bool)$this->option('monitor.capture_login', false);
         }
 
@@ -1631,7 +1631,7 @@ class Mod_Performance_Monitor extends Module
         }
 
         $pagenow = $GLOBALS['pagenow'] ?? '';
-        if ($pagenow === 'wp-login.php' || is_admin() || $this->is_admin_request_path()) {
+        if ('wp-login.php' === $pagenow || is_admin() || $this->is_admin_request_path()) {
             return false;
         }
 
@@ -1724,7 +1724,7 @@ class Mod_Performance_Monitor extends Module
         $uri = wp_unslash((string)($_SERVER['REQUEST_URI'] ?? '/'));
         $uri = trim($uri);
 
-        if ($uri === '') {
+        if ('' === $uri) {
             $this->request_uri_cache = '/';
             return $this->request_uri_cache;
         }
@@ -1758,7 +1758,7 @@ class Mod_Performance_Monitor extends Module
         }
 
         $pagenow = $GLOBALS['pagenow'] ?? '';
-        if ($pagenow === 'wp-login.php') {
+        if ('wp-login.php' === $pagenow) {
             return array('type' => 'login', 'label' => 'login');
         }
 
@@ -1770,7 +1770,7 @@ class Mod_Performance_Monitor extends Module
             }
 
             $path = trim($this->get_request_path(), '/');
-            $fallback = $path !== '' ? basename($path) : $pagenow;
+            $fallback = '' !== $path ? basename($path) : $pagenow;
             $screen = sanitize_key((string)($screen_id ?: ($_GET['page'] ?? $fallback ?: $pagenow)));
             return array('type' => 'admin', 'label' => $this->limit_string('admin:' . ($screen ?: 'dashboard'), 190));
         }
@@ -1843,7 +1843,7 @@ class Mod_Performance_Monitor extends Module
         }
 
         $path = trim($this->get_request_path(), '/');
-        return array('type' => 'other', 'label' => $this->limit_string($path === '' ? 'other:root' : 'other:' . $path, 190));
+        return array('type' => 'other', 'label' => $this->limit_string('' === $path ? 'other:root' : 'other:' . $path, 190));
     }
 
     /**
@@ -1855,14 +1855,14 @@ class Mod_Performance_Monitor extends Module
     {
         $route = trim(sanitize_text_field((string)($_GET['rest_route'] ?? '')), '/');
 
-        if ($route !== '') {
+        if ('' !== $route) {
             return $this->limit_route_segments($route);
         }
 
         $path = trim($this->get_request_path(), '/');
         $path = preg_replace('#^wp-json/?#', '', $path);
 
-        return $this->limit_route_segments($path === '' ? 'root' : $path);
+        return $this->limit_route_segments('' === $path ? 'root' : $path);
     }
 
     /**
@@ -1883,7 +1883,7 @@ class Mod_Performance_Monitor extends Module
         $base_path = is_string($base_path) ? trim($base_path, '/') : '';
 
         $path = trim($uri, '/');
-        if ($base_path !== '' && strpos($path, $base_path) === 0) {
+        if ('' !== $base_path && 0 === strpos($path, $base_path)) {
             $path = ltrim(substr($path, strlen($base_path)), '/');
         }
 
@@ -1923,7 +1923,7 @@ class Mod_Performance_Monitor extends Module
      */
     private function is_media_ajax_action(string $action): bool
     {
-        if ($action === '') {
+        if ('' === $action) {
             return false;
         }
 
@@ -1939,7 +1939,7 @@ class Mod_Performance_Monitor extends Module
     {
         $path = strtolower(trim($this->get_request_path(), '/'));
 
-        if ($path === '') {
+        if ('' === $path) {
             return false;
         }
 
@@ -1959,11 +1959,11 @@ class Mod_Performance_Monitor extends Module
     {
         $path = strtolower(trim($this->get_request_path(), '/'));
 
-        if ($path === '') {
+        if ('' === $path) {
             return false;
         }
 
-        return strpos($path, 'wp-admin/') === 0 || $path === 'wp-admin';
+        return 0 === strpos($path, 'wp-admin/') || 'wp-admin' === $path;
     }
 
     /**
@@ -2019,7 +2019,7 @@ class Mod_Performance_Monitor extends Module
 
         $remaining = $this->query_log_limit;
         foreach ($this->get_query_log_entries() as $entry) {
-            if ($remaining !== null && $remaining-- === 0) {
+            if (null !== $remaining && 0 === $remaining--) {
                 break;
             }
             if (!is_array($entry)) {
@@ -2029,7 +2029,7 @@ class Mod_Performance_Monitor extends Module
             $query = $this->normalize_sql_capture_string((string)($entry[0] ?? ''));
             $query_time_ms = max(0, round(((float)($entry[1] ?? 0)) * 1000, 3));
 
-            if ($query === '' || $query_time_ms <= 0 || $this->should_ignore_monitored_query($query)) {
+            if ('' === $query || $query_time_ms <= 0 || $this->should_ignore_monitored_query($query)) {
                 continue;
             }
 
@@ -2090,15 +2090,15 @@ class Mod_Performance_Monitor extends Module
                 $same_signature_count++;
                 $existing_time = (float)($existing['query_time_ms'] ?? 0);
 
-                if ($weakest_signature_time === null || $existing_time < $weakest_signature_time) {
+                if (null === $weakest_signature_time || $existing_time < $weakest_signature_time) {
                     $weakest_signature_index = $index;
                     $weakest_signature_time = $existing_time;
                 }
             }
         }
 
-        if ($signature !== '' && $per_signature_limit > 0 && $same_signature_count >= $per_signature_limit) {
-            if ($weakest_signature_time !== null && $sample_time > $weakest_signature_time && $weakest_signature_index !== null) {
+        if ('' !== $signature && $per_signature_limit > 0 && $same_signature_count >= $per_signature_limit) {
+            if (null !== $weakest_signature_time && $sample_time > $weakest_signature_time && null !== $weakest_signature_index) {
                 array_splice($samples, $weakest_signature_index, 1);
             }
             else {
@@ -2284,7 +2284,7 @@ class Mod_Performance_Monitor extends Module
                     'SELECT id FROM ' . $table . ' WHERE id > %d LIMIT 1',
                     $headroom['through_id']
                 ));
-                if ($overflow === 0) {
+                if (0 === $overflow) {
                     return;
                 }
             }
@@ -2331,7 +2331,7 @@ class Mod_Performance_Monitor extends Module
     {
         global $wpdb;
 
-        if ($max_rows < 1 || $table === '') {
+        if ($max_rows < 1 || '' === $table) {
             return 0;
         }
 
@@ -2349,7 +2349,7 @@ class Mod_Performance_Monitor extends Module
                 'DELETE FROM ' . $table . ' ORDER BY id ASC LIMIT %d',
                 $total - $max_rows
             ));
-            if ($deleted === false) {
+            if (false === $deleted) {
                 return 0;
             }
         }
@@ -2775,7 +2775,7 @@ class Mod_Performance_Monitor extends Module
         uasort($rows, static function (array $left, array $right): int {
             $time_compare = (float)$right['observed_time_ms'] <=> (float)$left['observed_time_ms'];
 
-            if ($time_compare !== 0) {
+            if (0 !== $time_compare) {
                 return $time_compare;
             }
 
@@ -2896,7 +2896,7 @@ class Mod_Performance_Monitor extends Module
         $metrics['started_at'] = sanitize_text_field((string)$metrics['started_at']);
         $metrics['updated_at'] = sanitize_text_field((string)$metrics['updated_at']);
 
-        if ($metrics['started_at'] === '' && $metrics['cache_hits'] + $metrics['cache_misses'] > 0) {
+        if ('' === $metrics['started_at'] && $metrics['cache_hits'] + $metrics['cache_misses'] > 0) {
             $metrics['started_at'] = $metrics['updated_at'];
         }
 
@@ -2937,7 +2937,7 @@ class Mod_Performance_Monitor extends Module
         $metrics['cache_hits'] = $metrics['db_cache_hits'] + $metrics['query_cache_hits'];
         $metrics['cache_misses'] = $metrics['db_cache_misses'] + $metrics['query_cache_misses'];
         $metrics['tracked_requests'] += 1;
-        $metrics['started_at'] = $metrics['started_at'] !== '' ? $metrics['started_at'] : $now;
+        $metrics['started_at'] = '' !== $metrics['started_at'] ? $metrics['started_at'] : $now;
         $metrics['updated_at'] = $now;
 
         wps('wpopt')->options->upsert(self::CACHE_METRICS_OBJ_ID, self::CACHE_METRICS_ITEM,
@@ -2990,8 +2990,8 @@ class Mod_Performance_Monitor extends Module
 
         $key = 'wpopt_perf_component_column_' . md5($table);
         $cached = get_transient($key);
-        if ($cached === 'present' || $cached === 'absent') {
-            return $supports[$table] = $cached === 'present';
+        if ('present' === $cached || 'absent' === $cached) {
+            return $supports[$table] = 'present' === $cached;
         }
 
         $exists = $wpdb->get_var(
@@ -3069,7 +3069,7 @@ class Mod_Performance_Monitor extends Module
         uasort($profile, static function (array $left, array $right): int {
             $time_compare = (float)$right['observed_time_ms'] <=> (float)$left['observed_time_ms'];
 
-            if ($time_compare !== 0) {
+            if (0 !== $time_compare) {
                 return $time_compare;
             }
 
@@ -3155,8 +3155,8 @@ class Mod_Performance_Monitor extends Module
 
         return array(
             'components'       => count($rows),
-            'plugins'          => count(array_filter($rows, static fn(array $row): bool => $row['type'] === 'plugin')),
-            'themes'           => count(array_filter($rows, static fn(array $row): bool => $row['type'] === 'theme')),
+            'plugins'          => count(array_filter($rows, static fn(array $row): bool => 'plugin' === $row['type'])),
+            'themes'           => count(array_filter($rows, static fn(array $row): bool => 'theme' === $row['type'])),
             'observed_time_ms' => $total_requests > 0 ? round($observed_time_total / $total_requests, 3) : 0.0,
             'query_count'      => $total_requests > 0 ? round($query_total / $total_requests, 2) : 0.0,
             'peak_memory'      => $total_requests > 0 ? (int)round($peak_memory_total / $total_requests) : 0,
@@ -3180,7 +3180,7 @@ class Mod_Performance_Monitor extends Module
             $query_data = is_array($entry[4] ?? null) ? $entry[4] : array();
             $component_key = (string)($query_data['wpopt_component_key'] ?? '');
 
-            if ($component_key === '' || $this->should_ignore_monitored_query($query)) {
+            if ('' === $component_key || $this->should_ignore_monitored_query($query)) {
                 continue;
             }
 
@@ -3255,7 +3255,7 @@ class Mod_Performance_Monitor extends Module
 
             $component_key = (string)($component['key'] ?? '');
 
-            if ($component_key === '' || (!empty($preferred_keys) && !in_array($component_key, $preferred_keys, true))) {
+            if ('' === $component_key || (!empty($preferred_keys) && !in_array($component_key, $preferred_keys, true))) {
                 $has_ambiguous_files = true;
                 break;
             }
@@ -3300,7 +3300,7 @@ class Mod_Performance_Monitor extends Module
         foreach ((array)get_included_files() as $file) {
             $normalized_file = $this->normalize_path_for_matching((string)$file);
 
-            if ($normalized_file !== '') {
+            if ('' !== $normalized_file) {
                 $files[] = $normalized_file;
             }
         }
@@ -3364,7 +3364,7 @@ class Mod_Performance_Monitor extends Module
     {
         $file = $this->normalize_path_for_matching($file);
 
-        if ($file === '') {
+        if ('' === $file) {
             return 0;
         }
 
@@ -3373,7 +3373,7 @@ class Mod_Performance_Monitor extends Module
         }
 
         $size = @filesize($file);
-        $this->file_size_cache[$file] = $size !== false ? max(0, (int)$size) : 0;
+        $this->file_size_cache[$file] = false !== $size ? max(0, (int)$size) : 0;
 
         return (int)$this->file_size_cache[$file];
     }
@@ -3443,7 +3443,7 @@ class Mod_Performance_Monitor extends Module
     {
         $component_key = (string)($component['key'] ?? '');
 
-        if ($component_key === '') {
+        if ('' === $component_key) {
             return;
         }
 
@@ -3459,7 +3459,7 @@ class Mod_Performance_Monitor extends Module
      */
     private function get_component_catalog(): array
     {
-        if ($this->component_catalog !== null) {
+        if (null !== $this->component_catalog) {
             return $this->component_catalog;
         }
 
@@ -3538,8 +3538,8 @@ class Mod_Performance_Monitor extends Module
         foreach ($plugins as $plugin_file => $metadata) {
             $main_file = $this->normalize_path_for_matching(WP_PLUGIN_DIR . '/' . ltrim($plugin_file, '/\\'));
             $relative_dir = trim(str_replace('\\', '/', dirname($plugin_file)), './');
-            $plugin_slug = $relative_dir !== '' ? $relative_dir : sanitize_title(pathinfo($plugin_file, PATHINFO_FILENAME));
-            $is_single_file = $relative_dir === '';
+            $plugin_slug = '' !== $relative_dir ? $relative_dir : sanitize_title(pathinfo($plugin_file, PATHINFO_FILENAME));
+            $is_single_file = '' === $relative_dir;
 
             $components[] = array(
                 'key'        => 'plugin:' . $plugin_file,
@@ -3617,7 +3617,7 @@ class Mod_Performance_Monitor extends Module
     private function get_callable_profile($callable): ?array
     {
         $key = $callable instanceof \Closure ? '' : $this->build_callable_component_cache_key($callable);
-        if ($key !== '' && array_key_exists($key, $this->callable_component_cache)) {
+        if ('' !== $key && array_key_exists($key, $this->callable_component_cache)) {
             return $this->callable_component_cache[$key];
         }
 
@@ -3634,8 +3634,8 @@ class Mod_Performance_Monitor extends Module
             }
 
             $file = isset($reflection) ? (string)$reflection->getFileName() : '';
-            $component = $file === '' ? null : $this->resolve_component_from_file($file);
-            if ($component !== null) {
+            $component = '' === $file ? null : $this->resolve_component_from_file($file);
+            if (null !== $component) {
                 $reference = false;
                 foreach ($reflection->getParameters() as $parameter) {
                     if ($parameter->isPassedByReference()) {
@@ -3649,7 +3649,7 @@ class Mod_Performance_Monitor extends Module
             // WordPress can contain callbacks that are not reflectable.
         }
 
-        if ($key !== '') {
+        if ('' !== $key) {
             $this->callable_component_cache[$key] = $profile;
         }
         return $profile;
@@ -3670,14 +3670,14 @@ class Mod_Performance_Monitor extends Module
         foreach ($trace as $frame) {
             $file = $this->normalize_path_for_matching((string)($frame['file'] ?? ''));
 
-            if ($file === '' || $file === $monitor_file) {
+            if ('' === $file || $file === $monitor_file) {
                 continue;
             }
 
             $component = $this->resolve_component_from_file($file);
             $component_key = (string)($component['key'] ?? '');
 
-            if (empty($component) || $component_key === '' || isset($seen[$component_key])) {
+            if (empty($component) || '' === $component_key || isset($seen[$component_key])) {
                 continue;
             }
 
@@ -3701,14 +3701,14 @@ class Mod_Performance_Monitor extends Module
     private function resolve_component_for_query(string $query, $query_callstack): ?array
     {
         $current_component = $this->get_current_profiled_component();
-        if ($current_component !== null && !$this->is_wp_optimizer_component($current_component)) {
+        if (null !== $current_component && !$this->is_wp_optimizer_component($current_component)) {
             return $current_component;
         }
 
         $candidates = $this->resolve_component_candidates_from_query_callstack($query_callstack);
         $trace_component = $this->select_component_from_query_trace($candidates, $query);
 
-        if ($current_component !== null && ($trace_component === null || $this->is_wp_optimizer_component($trace_component))
+        if (null !== $current_component && (null === $trace_component || $this->is_wp_optimizer_component($trace_component))
             && $this->query_looks_wp_optimizer_owned($query)) {
             return $current_component;
         }
@@ -3726,7 +3726,7 @@ class Mod_Performance_Monitor extends Module
     {
         $file = $this->normalize_path_for_matching($file);
 
-        if ($file === '') {
+        if ('' === $file) {
             return null;
         }
 
@@ -3739,7 +3739,7 @@ class Mod_Performance_Monitor extends Module
         foreach ($this->component_matchers as $matcher) {
             $match_path = (string)($matcher['path'] ?? '');
 
-            if ($match_path === '') {
+            if ('' === $match_path) {
                 continue;
             }
 
@@ -3769,7 +3769,7 @@ class Mod_Performance_Monitor extends Module
     {
         $path = trim($path);
 
-        if ($path === '') {
+        if ('' === $path) {
             return '';
         }
 
@@ -3824,12 +3824,12 @@ class Mod_Performance_Monitor extends Module
                 return $component;
             }
 
-            if ($wp_optimizer_candidate === null && !$this->is_wp_optimizer_infrastructure_trace_file($file)) {
+            if (null === $wp_optimizer_candidate && !$this->is_wp_optimizer_infrastructure_trace_file($file)) {
                 $wp_optimizer_candidate = $component;
             }
         }
 
-        if ($wp_optimizer_candidate !== null && $this->query_looks_wp_optimizer_owned($query)) {
+        if (null !== $wp_optimizer_candidate && $this->query_looks_wp_optimizer_owned($query)) {
             return $wp_optimizer_candidate;
         }
 
@@ -3847,7 +3847,7 @@ class Mod_Performance_Monitor extends Module
         $key = (string)($component['key'] ?? '');
         $slug = (string)($component['slug'] ?? '');
 
-        return $slug === 'wp-optimizer'
+        return 'wp-optimizer' === $slug
             || strpos($key, 'plugin:wp-optimizer/') === 0;
     }
 
@@ -3862,14 +3862,14 @@ class Mod_Performance_Monitor extends Module
         $file = strtolower($this->normalize_path_for_matching($file));
         $plugin_root = strtolower($this->normalize_path_for_matching(WPOPT_ABSPATH));
 
-        if ($file === '' || $plugin_root === '' || strpos($file, $plugin_root) !== 0) {
+        if ('' === $file || '' === $plugin_root || 0 !== strpos($file, $plugin_root)) {
             return false;
         }
 
         $relative = ltrim(substr($file, strlen($plugin_root)), '/');
 
-        return $relative === 'modules/cache.class.php'
-            || $relative === 'admin/plugininit.class.php'
+        return 'modules/cache.class.php' === $relative
+            || 'admin/plugininit.class.php' === $relative
             || strpos($relative, 'modules/supporters/cache/') === 0
             || strpos($relative, 'vendors/wps-framework/') === 0
             || strpos($relative, 'inc/') === 0;
@@ -3972,7 +3972,7 @@ class Mod_Performance_Monitor extends Module
 
         $component_key = (string)($component['key'] ?? '');
 
-        if ($component_key === '') {
+        if ('' === $component_key) {
             return;
         }
 
@@ -4190,7 +4190,7 @@ class Mod_Performance_Monitor extends Module
             $series[$type] = array_fill(0, count($bucket_keys), 0);
         }
 
-        $bucket_format = $window['bucket'] === 'hour' ? '%Y-%m-%d %H:00:00' : '%Y-%m-%d 00:00:00';
+        $bucket_format = 'hour' === $window['bucket'] ? '%Y-%m-%d %H:00:00' : '%Y-%m-%d 00:00:00';
         $placeholders = implode(', ', array_fill(0, count($request_types), '%s'));
         $sql = 'SELECT DATE_FORMAT(created_at_gmt, %s) AS bucket_key, request_type, AVG(response_time_ms) AS avg_ms
                 FROM ' . WPOPT_TABLE_REQUEST_PERFORMANCE . '
@@ -4422,16 +4422,16 @@ class Mod_Performance_Monitor extends Module
                 </div>
             </div>
             <p><?php _e('The ratio is computed from cumulative cache reads that returned a saved result versus reads that had to fall back to origin work.', 'wp-optimizer'); ?></p>
-            <?php if ($started_at !== '' || $updated_at !== ''): ?>
+            <?php if ('' !== $started_at || '' !== $updated_at): ?>
                 <p class="wpopt-muted wpopt-perf-meta-note">
                     <?php
                     $meta = array();
 
-                    if ($started_at !== '') {
+                    if ('' !== $started_at) {
                         $meta[] = sprintf(__('Since %s', 'wp-optimizer'), $started_at);
                     }
 
-                    if ($updated_at !== '') {
+                    if ('' !== $updated_at) {
                         $meta[] = sprintf(__('Last update %s', 'wp-optimizer'), $updated_at);
                     }
 
@@ -4790,7 +4790,7 @@ class Mod_Performance_Monitor extends Module
                 <div class="wpopt-perf-component-facts">
                     <div class="wpopt-perf-component-fact">
                         <span><?php _e('Version', 'wp-optimizer'); ?></span>
-                        <strong><?php echo esc_html((string)($row['version'] !== '' ? $row['version'] : __('Not available', 'wp-optimizer'))); ?></strong>
+                        <strong><?php echo esc_html((string)('' !== $row['version'] ? $row['version'] : __('Not available', 'wp-optimizer'))); ?></strong>
                     </div>
                     <div class="wpopt-perf-component-fact">
                         <span><?php _e('Author', 'wp-optimizer'); ?></span>
@@ -5152,7 +5152,7 @@ class Mod_Performance_Monitor extends Module
     {
         $total = max(0, $hits + $misses);
 
-        if ($total === 0) {
+        if (0 === $total) {
             return 0.0;
         }
 
@@ -5177,15 +5177,15 @@ class Mod_Performance_Monitor extends Module
      */
     private function humanize_type(string $type): string
     {
-        if ($type === 'api') {
+        if ('api' === $type) {
             return 'API';
         }
 
-        if ($type === 'xmlrpc') {
+        if ('xmlrpc' === $type) {
             return 'XML-RPC';
         }
 
-        if ($type === '404') {
+        if ('404' === $type) {
             return '404';
         }
 
@@ -5281,7 +5281,7 @@ class Mod_Performance_Monitor extends Module
     {
         $url = trim($url);
 
-        if ($url === '') {
+        if ('' === $url) {
             return '';
         }
 

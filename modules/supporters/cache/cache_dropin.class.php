@@ -31,7 +31,7 @@ final class CacheDropIn
         }
 
         $staged = @tempnam(WP_CONTENT_DIR, '.wpopt-dropin-');
-        if ($staged === false) {
+        if (false === $staged) {
             return false;
         }
 
@@ -98,7 +98,7 @@ final class CacheDropIn
      */
     private static function path(string $name): string
     {
-        if ($name !== self::OBJECT_CACHE && $name !== self::DATABASE) {
+        if (self::OBJECT_CACHE !== $name && self::DATABASE !== $name) {
             throw new \InvalidArgumentException('Unknown cache drop-in: ' . $name);
         }
 
@@ -120,7 +120,7 @@ final class CacheDropIn
         }
 
         $contents = @file_get_contents($path);
-        if ($contents === false) {
+        if (false === $contents) {
             return false;
         }
 
@@ -131,13 +131,13 @@ final class CacheDropIn
         }
 
         $legacy_include = "include_once('" . WPOPT_SUPPORTERS . 'cache/' . $name . "');";
-        $legacy_header = $name === self::OBJECT_CACHE
+        $legacy_header = self::OBJECT_CACHE === $name
             ? self::LEGACY_OBJECT_MARKER . "\n"
             : "defined('WPOPT_ADMIN_CACHE_DISABLED') || define('WPOPT_ADMIN_CACHE_DISABLED', ";
 
         return substr($contents, -strlen($legacy_include)) === $legacy_include
             && strpos($contents, "<?php\n\n" . $legacy_header) === 0
-            && ($name === self::OBJECT_CACHE || strpos($contents, "\ndefined('WPOPT_DB_CACHE_CONFIG') || define('WPOPT_DB_CACHE_CONFIG', ") !== false);
+            && (self::OBJECT_CACHE === $name || false !== strpos($contents, "\ndefined('WPOPT_DB_CACHE_CONFIG') || define('WPOPT_DB_CACHE_CONFIG', "));
     }
 
     /**

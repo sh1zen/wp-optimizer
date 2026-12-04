@@ -119,7 +119,7 @@ function wpopt_uninstall_current_site_data(): void
 function wpopt_uninstall_network_data(): void
 {
     foreach (wpopt_uninstall_site_ids() as $site_id) {
-        $switched = is_multisite() && $site_id !== (int)get_current_blog_id();
+        $switched = is_multisite() && (int)get_current_blog_id() !== $site_id;
 
         if ($switched) {
             switch_to_blog($site_id);

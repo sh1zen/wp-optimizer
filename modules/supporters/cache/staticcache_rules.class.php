@@ -40,12 +40,12 @@ class StaticCacheRules
             }
 
             $pattern = trim((string)($rule['pattern'] ?? ''));
-            if ($pattern === '') {
+            if ('' === $pattern) {
                 continue;
             }
 
             $id = sanitize_key((string)($rule['id'] ?? ''));
-            if ($id === '') {
+            if ('' === $id) {
                 $id = self::generate_rule_id($pattern);
             }
 
@@ -54,7 +54,7 @@ class StaticCacheRules
 
             $normalized[] = [
                 'id'         => $id,
-                'name'       => $name !== '' ? sanitize_text_field($name) : $pattern,
+                'name'       => '' !== $name ? sanitize_text_field($name) : $pattern,
                 'pattern'    => $pattern,
                 'mode'       => $mode,
                 'active'     => !empty($rule['active']),
@@ -80,7 +80,7 @@ class StaticCacheRules
 
         return [
             'id'         => self::generate_rule_id($pattern),
-            'name'       => $name !== '' ? sanitize_text_field($name) : $pattern,
+            'name'       => '' !== $name ? sanitize_text_field($name) : $pattern,
             'pattern'    => $pattern,
             'mode'       => self::normalize_rule_mode($mode),
             'active'     => true,
@@ -120,7 +120,7 @@ class StaticCacheRules
     {
         $pattern = trim($pattern);
 
-        if ($pattern === '') {
+        if ('' === $pattern) {
             return false;
         }
 
@@ -236,7 +236,7 @@ class StaticCacheRules
     private static function pattern_matches(string $pattern, string $subject): bool
     {
         $compiled_pattern = self::compile_pattern($pattern);
-        if ($compiled_pattern === '') {
+        if ('' === $compiled_pattern) {
             return false;
         }
 
@@ -258,7 +258,7 @@ class StaticCacheRules
     private static function compile_pattern(string $pattern): string
     {
         $pattern = trim($pattern);
-        if ($pattern === '') {
+        if ('' === $pattern) {
             return '';
         }
 
@@ -334,7 +334,7 @@ class StaticCacheRules
      */
     public static function record_write(string $rule_id, string $cache_key, string $request_path, int $bytes, string $namespace = 'static', array $metadata = array()): void
     {
-        if ($cache_key === '') {
+        if ('' === $cache_key) {
             return;
         }
 
@@ -360,7 +360,7 @@ class StaticCacheRules
         self::delete_index_rows($cache_key, $namespace);
         self::insert_index_rows($cache_key, $namespace, $entry, $dependencies);
 
-        if ($rule_id !== '') {
+        if ('' !== $rule_id) {
             self::increment_stats($rule_id, 'writes', 'last_write', $namespace);
         }
     }
@@ -376,7 +376,7 @@ class StaticCacheRules
      */
     private static function increment_stats(string $rule_id, string $counter, string $timestamp_field, string $namespace = 'static'): void
     {
-        if ($rule_id === '') {
+        if ('' === $rule_id) {
             return;
         }
 
@@ -453,7 +453,7 @@ class StaticCacheRules
         foreach ($rows as $row) {
             $rule_id = (string)($row['rule_id'] ?? '');
 
-            if ($rule_id !== '' && isset($report[$rule_id])) {
+            if ('' !== $rule_id && isset($report[$rule_id])) {
                 $report[$rule_id]['stats']['entries'] = absint($row['entries'] ?? 0);
                 $report[$rule_id]['stats']['bytes'] = absint($row['bytes'] ?? 0);
             }
@@ -474,7 +474,7 @@ class StaticCacheRules
     {
         $rule_id = sanitize_key($rule_id);
 
-        if ($rule_id === '') {
+        if ('' === $rule_id) {
             return 0;
         }
 
@@ -607,7 +607,7 @@ class StaticCacheRules
             return $ready[$table];
         }
 
-        if ($table === '') {
+        if ('' === $table) {
             return false;
         }
 
@@ -626,7 +626,7 @@ class StaticCacheRules
     {
         $namespace = sanitize_key($namespace);
 
-        return $namespace !== '' ? $namespace : 'static';
+        return '' !== $namespace ? $namespace : 'static';
     }
 
     /**
@@ -790,7 +790,7 @@ class StaticCacheRules
             $params[] = $key;
         }
         $sql = 'DELETE FROM ' . $table . ' WHERE namespace = %s AND (' . implode(' OR ', $where) . ')';
-        if ($updated_before !== null) {
+        if (null !== $updated_before) {
             $sql .= ' AND updated_at < %d';
             $params[] = $updated_before;
         }
@@ -824,7 +824,7 @@ class StaticCacheRules
         do {
             $sql = 'SELECT cache_key FROM ' . $table . ' WHERE namespace = %s AND dependency_type = %s AND cache_key_hash > %s AND updated_at < %d ORDER BY cache_key_hash LIMIT ' . self::ENTRY_BATCH_SIZE;
             $keys = $wpdb->get_col(self::prepare_sql($sql, array($namespace, self::BASE_DEPENDENCY_TYPE, $cursor, $cutoff)));
-            if (!is_array($keys) || $wpdb->last_error !== '') {
+            if (!is_array($keys) || '' !== $wpdb->last_error) {
                 throw new \RuntimeException('Cannot read cache index rows: ' . $wpdb->last_error);
             }
             $missing = array();
@@ -894,6 +894,6 @@ class StaticCacheRules
     {
         $namespace = sanitize_key($namespace);
 
-        return $namespace === '' || $namespace === 'static' ? self::STATS_OPTION : "{$namespace}_cache_rule_stats";
+        return '' === $namespace || 'static' === $namespace ? self::STATS_OPTION : "{$namespace}_cache_rule_stats";
     }
 }

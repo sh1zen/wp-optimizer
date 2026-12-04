@@ -18,7 +18,7 @@ $get_table_indexes = static function (string $table) use ($wpdb): array {
     foreach ($rows as $row) {
         $key_name = (string)($row['Key_name'] ?? '');
 
-        if ($key_name !== '') {
+        if ('' !== $key_name) {
             $indexes[$key_name] = true;
         }
     }

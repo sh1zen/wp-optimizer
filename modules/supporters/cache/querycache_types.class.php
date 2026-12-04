@@ -34,7 +34,7 @@ final class QueryCacheTypes
     public static function normalize($types, bool $catalog_order = false): array
     {
         if (is_string($types)) {
-            $types = $types === '' ? array() : preg_split("#[\s,]+#", $types);
+            $types = '' === $types ? array() : preg_split("#[\s,]+#", $types);
         }
 
         if (!is_array($types)) {

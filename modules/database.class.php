@@ -534,7 +534,7 @@ class Mod_Database extends Module
 
             $html = $this->render_database_panel_content($panel_id, $panel_options);
 
-            if ($html !== '') {
+            if ('' !== $html) {
                 Ajax::response(array('html' => $html), 'success');
             }
 
@@ -1560,7 +1560,7 @@ class Mod_Database extends Module
         };
 
         $nav_button = static function (string $class, string $label, string $symbol, ?string $url): string {
-            if ($url === null) {
+            if (null === $url) {
                 return '';
             }
 
@@ -1605,7 +1605,7 @@ class Mod_Database extends Module
         );
 
         foreach ($overrides as $key => $value) {
-            if ($value === null || $value === '') {
+            if (null === $value || '' === $value) {
                 unset($args[$key]);
             }
             else {
@@ -1614,7 +1614,7 @@ class Mod_Database extends Module
         }
 
         foreach ($args as $key => $value) {
-            if ($value === '' || ($key === 'wpopt_autoload' && $value === 'all') || ($key === 'paged' && (int)$value <= 1)) {
+            if ('' === $value || ('wpopt_autoload' === $key && 'all' === $value) || ('paged' === $key && (int)$value <= 1)) {
                 unset($args[$key]);
             }
         }

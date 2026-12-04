@@ -340,13 +340,13 @@ class ActivityLog extends \WPS\core\List_Table
 
             case 'plugin':
             case 'attachments':
-                if ($column_name == 'meta') {
+                if ('meta' == $column_name) {
                     $return = $this->render_plain_text((string)$item->value);
                 }
                 break;
 
             case '404':
-                if ($column_name == 'meta') {
+                if ('meta' == $column_name) {
                     $value = esc_url((string)$item->value);
                     $return = sprintf('<a target="_blank" rel="noopener noreferrer" href="%s">%s</a>', $value, esc_html($value));
                 }
@@ -372,13 +372,13 @@ class ActivityLog extends \WPS\core\List_Table
                 break;
 
             case 'post':
-                if ($column_name == 'meta') {
+                if ('meta' == $column_name) {
                     $return = $this->render_filter_link('filter_object_id', $item->object_id, (string)$item->value);
                 }
                 break;
 
             case 'term':
-                if ($column_name == 'meta') {
+                if ('meta' == $column_name) {
                     $term_data = array_merge(['taxonomy' => '', 'name' => ''], (array)maybe_unserialize($item->value) ?: []);
                     $return = $this->render_filter_link('filter_object_id', $item->object_id, trim($term_data['taxonomy'] . ' > ' . $term_data['name'], ' >'));
                 }

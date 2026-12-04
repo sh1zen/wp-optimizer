@@ -51,7 +51,7 @@ REGEX;
         $this->preservedIndex = 0;
 
         $base = $this->options['source_url'] ?? '';
-        if ($base === '' && !empty($this->options['file_path'])) {
+        if ('' === $base && !empty($this->options['file_path'])) {
             $path = str_replace('\\', '/', $this->options['file_path']);
             $directory = substr($path, -1) === '/' ? $path : dirname($path);
             $base = rtrim(UtilEnv::path_to_url($directory), '/') . '/stylesheet.css';
@@ -93,7 +93,7 @@ REGEX;
 ~ix
 REGEX;
         return preg_replace_callback(sprintf($pattern, self::STRING_TOKEN), function (array $match) use ($base): string {
-            if (isset($match['comment']) && $match['comment'] !== '') {
+            if (isset($match['comment']) && '' !== $match['comment']) {
                 return substr($match[0], 0, 3) === '/*!' ? $this->preserve($match[0]) : '';
             }
             if (!empty($match['import'])) {
@@ -115,10 +115,10 @@ REGEX;
      */
     private function rebaseReference(string $value, string $base): string
     {
-        if ($base === '' || $value === '') { return $value; }
-        $quote = $value[0] === '"' || $value[0] === "'" ? $value[0] : '';
-        $url = $quote === '' ? $value : substr($value, 1, -1);
-        if ($url === '' || preg_match('~^(?:[/#]|[a-z][a-z\d+.-]*:)~i', $url)) { return $value; }
+        if ('' === $base || '' === $value) { return $value; }
+        $quote = '"' === $value[0] || "'" === $value[0] ? $value[0] : '';
+        $url = '' === $quote ? $value : substr($value, 1, -1);
+        if ('' === $url || preg_match('~^(?:[/#]|[a-z][a-z\d+.-]*:)~i', $url)) { return $value; }
 
         return $quote . \WP_Http::make_absolute_url($url, $base) . $quote;
     }
@@ -158,16 +158,16 @@ REGEX;
 
             while ($i < $len && $depth > 0) {
                 $char = $css[$i];
-                if ($char === '(') {
+                if ('(' === $char) {
                     $depth++;
                 }
-                elseif ($char === ')') {
+                elseif (')' === $char) {
                     $depth--;
                 }
                 $i++;
             }
 
-            if ($depth === 0) {
+            if (0 === $depth) {
                 $fullMatch = substr($css, $funcStart, $i - $funcStart);
                 $placeholder = $this->preserve($fullMatch);
                 $css = substr($css, 0, $funcStart) . $placeholder . substr($css, $i);

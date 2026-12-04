@@ -219,7 +219,7 @@ class DB_List_Table extends \WPS\core\List_Table
             'myisam'   => __('converted to MyISAM', 'wp-optimizer')
         );
 
-        if ($processed != count($tables)) {
+        if (count($tables) != $processed) {
             $this->response_type = 'error';
         }
 
@@ -290,7 +290,7 @@ class DB_List_Table extends \WPS\core\List_Table
             $query_result = isset($table['TABLE_NAME']) ? $wpdb->get_results("CHECK TABLE " . $table['TABLE_NAME'] . " FAST") : [];
 
             foreach ((array)$query_result as $row) {
-                if ($row->Msg_type == 'error') {
+                if ('error' == $row->Msg_type) {
                     if (preg_match('/corrupt/i', $row->Msg_text)) {
                         $status = __('Repair', 'wp-optimizer');
                         break;

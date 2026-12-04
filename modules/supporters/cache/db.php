@@ -329,7 +329,7 @@ class WPOPT_DB extends wpdb
         }
 
         $user_agent = (string)($_SERVER['HTTP_USER_AGENT'] ?? '');
-        if ($user_agent === '') {
+        if ('' === $user_agent) {
             return false;
         }
 
@@ -391,7 +391,7 @@ class WPOPT_DB extends wpdb
             foreach ($matches[1] as $table) {
                 $table = $this->normalize_sql_table_identifier((string)$table);
 
-                if ($table !== '') {
+                if ('' !== $table) {
                     $tables[] = $table;
                 }
             }
@@ -451,7 +451,7 @@ class WPOPT_DB extends wpdb
             }
 
             $table = $this->normalize_sql_table_identifier((string)$matches[1]);
-            if ($table !== '') {
+            if ('' !== $table) {
                 $tables[] = $table;
             }
         }
@@ -503,7 +503,7 @@ class WPOPT_DB extends wpdb
     private function pattern_matches(string $pattern, string $value): bool
     {
         $pattern = trim($pattern);
-        if ($pattern === '') {
+        if ('' === $pattern) {
             return false;
         }
 
@@ -615,7 +615,7 @@ class WPOPT_DB extends wpdb
 
         foreach (($wp_filter['query']->callbacks ?? array()) as $callbacks) {
             foreach ($callbacks as $callback) {
-                if ($callback['function'] !== array($this, 'remove_placeholder_escape')) {
+                if (array($this, 'remove_placeholder_escape') !== $callback['function']) {
                     return false;
                 }
             }
@@ -643,7 +643,7 @@ class WPOPT_DB extends wpdb
         }
 
         $result = parent::query($query);
-        if ($result !== false && !preg_match('/^\s*SELECT\s/i', (string)$this->last_query)) {
+        if (false !== $result && !preg_match('/^\s*SELECT\s/i', (string)$this->last_query)) {
             $this->purge_cached_tables((string)$this->last_query);
         }
 
@@ -695,7 +695,7 @@ class WPOPT_DB extends wpdb
         $elapsed = microtime(true) - $start;
         $lifetime = $this->cache_lifetime();
 
-        if ($result !== false && $this->result instanceof \mysqli_result && $this->last_query === $sql
+        if (false !== $result && $this->result instanceof \mysqli_result && $this->last_query === $sql
             && $lifetime > 0 && $elapsed > $this->cache_store_threshold()
             && (!$projected || $this->num_rows <= self::PROJECTED_READ_MAX_ROWS)) {
             $this->load_col_info();

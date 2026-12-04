@@ -2056,7 +2056,7 @@ class Mod_Cron extends Module
      */
     private function get_custom_schedules(): array
     {
-        if ($this->custom_schedules !== null) {
+        if (null !== $this->custom_schedules) {
             return $this->custom_schedules;
         }
 

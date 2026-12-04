@@ -180,16 +180,16 @@ class StaticCacheDirectAccess
             return false;
         }
 
-        if ($is_logged_in && $user_scope === 'not_logged_in') {
+        if ($is_logged_in && 'not_logged_in' === $user_scope) {
             return false;
         }
 
-        if (!$is_logged_in && $user_scope === 'logged_in') {
+        if (!$is_logged_in && 'logged_in' === $user_scope) {
             return false;
         }
 
         $page_storage = wps('wpopt')->storage;
-        if ($expires_at === null) {
+        if (null === $expires_at) {
             $page_storage->load($cache_key, $cache_group, false, 0, $expires_at);
         }
         $cache_file = $page_storage->get_path($cache_group, $cache_key);
@@ -327,7 +327,7 @@ class StaticCacheDirectAccess
     public static function get_script_uri_path(): string
     {
         $target = self::get_rewrite_target();
-        if ($target === '') {
+        if ('' === $target) {
             return '';
         }
 
@@ -758,13 +758,13 @@ class StaticCacheDirectAccess
      */
     private static function site_identity(int $blog_id, string $site_url = ''): array
     {
-        if ($site_url === '') {
+        if ('' === $site_url) {
             $site_url = self::site_url(null, $blog_id);
         }
 
         $host = strtolower(rtrim((string)(parse_url($site_url, PHP_URL_HOST) ?: ''), '.'));
         $path = '/' . trim((string)(parse_url($site_url, PHP_URL_PATH) ?: '/'), '/');
-        if ($path !== '/') {
+        if ('/' !== $path) {
             $path = rtrim($path, '/');
         }
 
@@ -787,7 +787,7 @@ class StaticCacheDirectAccess
     {
         if (function_exists('get_home_url')) {
             $url = get_home_url($blog_id, '/');
-            if (is_string($url) && $url !== '') {
+            if (is_string($url) && '' !== $url) {
                 return $url;
             }
         }
@@ -895,7 +895,7 @@ class StaticCacheDirectAccess
     {
         $identity = $blog_id ? self::site_identity($blog_id) : self::current_site_identity();
         $group = 'direct-static/sites/' . $identity['tenant'] . '/' . self::INDEX_DIR;
-        return $path === null ? $group : $group . '/' . hash('sha256', trim($path, '/'));
+        return null === $path ? $group : $group . '/' . hash('sha256', trim($path, '/'));
     }
 
     /**
@@ -924,7 +924,7 @@ class StaticCacheDirectAccess
         return hash(
             'sha256',
             self::current_site_identity()['tenant'] . "\n" . trim($request_path, '/') . "\n" . $query_string
-            . ($cookie_vary !== '' ? "\n" . $cookie_vary : '')
+            . ('' !== $cookie_vary ? "\n" . $cookie_vary : '')
         );
     }
 
@@ -951,7 +951,7 @@ class StaticCacheDirectAccess
     {
         $request_path = trim($request_path, '/');
 
-        return $request_path === 'wp-admin' || strpos($request_path, 'wp-admin/') === 0;
+        return 'wp-admin' === $request_path || 0 === strpos($request_path, 'wp-admin/');
     }
 
     /**
@@ -1047,7 +1047,7 @@ class StaticCacheDirectAccess
     private static function normalize_status_cache_policy($policy): array
     {
         if (is_string($policy)) {
-            $policy = $policy === '' ? array() : preg_split("#[\s,]+#", $policy);
+            $policy = '' === $policy ? array() : preg_split("#[\s,]+#", $policy);
         }
 
         if (!is_array($policy)) {

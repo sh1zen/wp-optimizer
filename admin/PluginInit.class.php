@@ -418,7 +418,7 @@ class PluginInit
 
         try {
             foreach ($this->network_site_ids() as $site_id) {
-                $switched = $site_id !== (int)get_current_blog_id();
+                $switched = (int)get_current_blog_id() !== $site_id;
 
                 if ($switched) {
                     switch_to_blog($site_id);
@@ -522,7 +522,7 @@ class PluginInit
 
         $details = '';
 
-        if ($reason_key === 'other' && isset($_POST['details'])) {
+        if ('other' === $reason_key && isset($_POST['details'])) {
             $details = wp_html_excerpt(sanitize_textarea_field(wp_unslash($_POST['details'])), 1000, '');
         }
 

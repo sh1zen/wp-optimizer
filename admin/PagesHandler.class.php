@@ -703,7 +703,7 @@ class PagesHandler
 
         $page = isset($_GET['page']) ? sanitize_key(wp_unslash($_GET['page'])) : '';
 
-        return $page === 'wp-optimizer' || strpos($page, 'wpopt-') === 0;
+        return 'wp-optimizer' === $page || 0 === strpos($page, 'wpopt-');
     }
 
     /**
@@ -1335,7 +1335,7 @@ class PagesHandler
     {
         $route = $this->get_app_route();
         $route_label = $this->get_app_route_label($route);
-        $dashboard = $route === 'dashboard' ? $this->get_dashboard_view_model() : null;
+        $dashboard = 'dashboard' === $route ? $this->get_dashboard_view_model() : null;
 
         Graphic::render_admin_app([
             'title'      => 'WP Optimizer',
@@ -1364,8 +1364,8 @@ class PagesHandler
     {
         $route = isset($_GET['wps-page']) ? sanitize_key(wp_unslash($_GET['wps-page'])) : '';
 
-        if ($route !== '') {
-            if (!PluginInit::should_do_welcome() && $route === 'welcome') {
+        if ('' !== $route) {
+            if (!PluginInit::should_do_welcome() && 'welcome' === $route) {
                 return 'dashboard';
             }
 
@@ -1503,12 +1503,12 @@ class PagesHandler
      */
     private function render_app_content(string $route, ?array $dashboard): void
     {
-        if ($route === 'core-settings') {
+        if ('core-settings' === $route) {
             $this->render_first_core_setting_page('wpopt');
             return;
         }
 
-        if ($route === 'tools') {
+        if ('tools' === $route) {
             wps('wpopt')->settings->render_core_setting_page('modules_handler', false);
             return;
         }
@@ -1535,7 +1535,7 @@ class PagesHandler
             }
         }
 
-        if ($route === 'faq') {
+        if ('faq' === $route) {
             $this->render_faqs();
             return;
         }
@@ -1545,7 +1545,7 @@ class PagesHandler
             return;
         }
 
-        if ($route === 'welcome') {
+        if ('welcome' === $route) {
             $this->render_welcome_page();
             return;
         }
@@ -1661,7 +1661,7 @@ class PagesHandler
         foreach ($modules as $module) {
             $slug = sanitize_key((string)($module['slug'] ?? ''));
 
-            if ($slug === '') {
+            if ('' === $slug) {
                 continue;
             }
 

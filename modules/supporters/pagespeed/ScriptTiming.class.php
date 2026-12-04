@@ -91,7 +91,7 @@ final class ScriptTiming
                 || StringHelper::contains_any($url, $this->config['exclude_urls']);
             if ($excluded[$handle]) { $reason = 'immediate: manual exclusion'; }
             elseif ($critical) { $reason = 'immediate: interactive infrastructure'; }
-            elseif (!empty($this->config['delay']) && $allow && $url !== '' && !in_array($handle, $scripts->done, true)) {
+            elseif (!empty($this->config['delay']) && $allow && '' !== $url && !in_array($handle, $scripts->done, true)) {
                 // Localized data is printed outside script_loader_tag. Never detach a potentially executable block.
                 $inline = implode("\n", array_merge((array)($script->extra['before'] ?? array()), (array)($script->extra['after'] ?? array())));
                 if (empty($script->extra['group']) || !empty($script->extra['data']) || !empty($script->extra['conditional']) || !empty($script->extra['strategy'])
@@ -169,7 +169,7 @@ final class ScriptTiming
             return $tag;
         }
         $runtime = $this->loader ? '' : FrontendAssets::inline_runtime('script-delay.js', 'wps-delay-runtime');
-        if (!$this->loader && $runtime === '') {
+        if (!$this->loader && '' === $runtime) {
             $this->reasons[$handle] = 'immediate: delay runtime unavailable';
             return $tag;
         }
@@ -186,7 +186,7 @@ final class ScriptTiming
             $processor->set_attribute('data-wps-handle', $handle);
             $processor->set_attribute('data-wps-deps', implode(' ', wp_scripts()->registered[$handle]->deps));
             $url = $processor->get_attribute('src');
-            if ($url !== null) {
+            if (null !== $url) {
                 $processor->set_attribute('data-wps-src', $url);
                 $processor->remove_attribute('src');
             }

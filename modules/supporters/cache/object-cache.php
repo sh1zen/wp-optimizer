@@ -140,7 +140,7 @@ if (defined('ABSPATH') && !function_exists('wp_cache_init')) {
         if (method_exists($wp_object_cache, 'report')) {
             $report = $wp_object_cache->report();
             // Some backends return report; WP core expects echo from some implementations.
-            if ($report !== null) {
+            if (null !== $report) {
                 wpopt_dump($report);
             }
             return;
@@ -252,7 +252,7 @@ if (defined('ABSPATH') && !function_exists('wp_cache_init')) {
                 wpopt_ensure_cache_object();
                 global $wp_object_cache;
 
-                return $feature === 'flush_group'
+                return 'flush_group' === $feature
                     ? method_exists($wp_object_cache, 'flush_group')
                     : wpopt_is_wps_cache($wp_object_cache) || $wp_object_cache instanceof WP_Object_Cache;
             default:

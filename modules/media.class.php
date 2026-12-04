@@ -193,7 +193,7 @@ class Mod_Media extends Module
         }
 
         $status = wps('wpopt')->options->get("status", $context, "media", '');
-        return $status === self::LIBRARY_RUNNING ? 'running' : $status;
+        return self::LIBRARY_RUNNING === $status ? 'running' : $status;
     }
 
     /**
@@ -229,12 +229,12 @@ class Mod_Media extends Module
     private function scan_is_active(string $scan, bool $cache = true): bool
     {
         $status = wps('wpopt')->options->get('status', $scan, 'media', '', $cache);
-        if ($scan !== 'optimization') {
-            return $status === 'running';
+        if ('optimization' !== $scan) {
+            return 'running' === $status;
         }
 
         // A legacy library batch used the same status as directory optimization.
-        return $status === self::LIBRARY_RUNNING || ($status === 'running'
+        return self::LIBRARY_RUNNING === $status || ('running' === $status
             && CronActions::get_scheduled_function(self::SCAN_HOOKS[$scan]) !== false);
     }
 
@@ -247,9 +247,9 @@ class Mod_Media extends Module
     private function next_scan(string $scan)
     {
         $hook = self::SCAN_HOOKS[$scan];
-        if ($scan === 'optimization') {
+        if ('optimization' === $scan) {
             $timestamp = wp_next_scheduled($hook, self::LIBRARY_CONTINUATION_ARGS);
-            if ($timestamp !== false) {
+            if (false !== $timestamp) {
                 return $timestamp;
             }
         }
@@ -267,7 +267,7 @@ class Mod_Media extends Module
     private function schedule_scan(string $scan, int $delay): bool
     {
         $hook = self::SCAN_HOOKS[$scan];
-        $args = $scan === 'optimization' ? self::LIBRARY_CONTINUATION_ARGS : [];
+        $args = 'optimization' === $scan ? self::LIBRARY_CONTINUATION_ARGS : [];
         if (CronActions::schedule_function($hook, [$this, $hook], time() + $delay, ...$args)) {
             return true;
         }
@@ -284,7 +284,7 @@ class Mod_Media extends Module
      */
     private function mark_scan_active(string $scan): bool
     {
-        return wps('wpopt')->options->upsert('status', $scan, $scan === 'optimization' ? self::LIBRARY_RUNNING : 'running', 'media');
+        return wps('wpopt')->options->upsert('status', $scan, 'optimization' === $scan ? self::LIBRARY_RUNNING : 'running', 'media');
     }
 
     /**
@@ -331,7 +331,7 @@ class Mod_Media extends Module
             if (!$this->pause_scan($scan)) {
                 return false;
             }
-            if ($scan === 'orphan-media-scanner') {
+            if ('orphan-media-scanner' === $scan) {
                 require_once WPOPT_SUPPORTERS . '/media/MediaDirectoryWalk.class.php';
                 if (!MediaDirectoryWalk::clear(MediaDirectoryWalk::ORPHAN_JOB)) {
                     return false;
@@ -375,7 +375,7 @@ class Mod_Media extends Module
             try {
                 $this->load_image_processor();
                 $processor = ImagesProcessor::getInstance($this->option());
-                $result = $scan === 'optimization' ? $processor->scan_media() : $processor->find_orphaned_media();
+                $result = 'optimization' === $scan ? $processor->scan_media() : $processor->find_orphaned_media();
             }
             catch (\Throwable $error) {
                 wps_log("The $scan media scan was interrupted: " . $error->getMessage(), 'cron', 'error');
@@ -385,10 +385,10 @@ class Mod_Media extends Module
             if (!$this->scan_is_active($scan, false)) {
                 return true;
             }
-            if ($result === \WPOptimizer\modules\supporters\IPC_TIME_LIMIT) {
+            if (\WPOptimizer\modules\supporters\IPC_TIME_LIMIT === $result) {
                 return $this->schedule_scan($scan, self::CONTINUATION_DELAY[$scan]);
             }
-            if ($result === \WPOptimizer\modules\supporters\IPC_FAIL) {
+            if (\WPOptimizer\modules\supporters\IPC_FAIL === $result) {
                 wps_log("The $scan media scan failed and will retry from its checkpoint.", 'cron', 'error');
                 return false;
             }
@@ -658,7 +658,7 @@ class Mod_Media extends Module
     public function ipc_scanner_cron_handler($continuation = []): void
     {
         // Older queued events had no continuation argument and could start a new scan.
-        $this->run_scan('optimization', false, $continuation === []);
+        $this->run_scan('optimization', false, [] === $continuation);
     }
 
     /**

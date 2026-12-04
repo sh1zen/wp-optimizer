@@ -296,13 +296,13 @@ final class Compatibility
     public static function path_is_woocommerce_sensitive(string $path, ?array $sensitive_paths = null): bool
     {
         $path = self::normalize_path($path);
-        if ($path === '') {
+        if ('' === $path) {
             return false;
         }
 
         foreach ($sensitive_paths ?? self::woocommerce_sensitive_paths() as $sensitive_path) {
             $sensitive_path = self::normalize_path((string)$sensitive_path);
-            if ($sensitive_path !== '' && ($path === $sensitive_path || str_starts_with($path, $sensitive_path . '/'))) {
+            if ('' !== $sensitive_path && ($path === $sensitive_path || str_starts_with($path, $sensitive_path . '/'))) {
                 return true;
             }
         }
@@ -324,7 +324,7 @@ final class Compatibility
                 $page_id = (int)wc_get_page_id($page);
                 if ($page_id > 0) {
                     $page_uri = get_page_uri($page_id);
-                    if (is_string($page_uri) && $page_uri !== '') {
+                    if (is_string($page_uri) && '' !== $page_uri) {
                         $paths[] = $page_uri;
                     }
                 }
@@ -421,7 +421,7 @@ final class Compatibility
 
         if (function_exists('home_url')) {
             $site_path = self::normalize_path((string)parse_url(home_url('/'), PHP_URL_PATH));
-            if ($site_path !== '' && ($path === $site_path || str_starts_with($path, $site_path . '/'))) {
+            if ('' !== $site_path && ($path === $site_path || str_starts_with($path, $site_path . '/'))) {
                 $path = ltrim(substr($path, strlen($site_path)), '/');
             }
         }

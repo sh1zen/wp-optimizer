@@ -328,7 +328,7 @@ class Mod_ActivityLog extends Module
             $fields
         );
 
-        if ($fields['object_id'] === false) {
+        if (false === $fields['object_id']) {
             $fields['object_id'] = $wp_query->get_queried_object_id();
         }
 
@@ -487,7 +487,7 @@ class Mod_ActivityLog extends Module
 
             $payload = $this->normalize_suspicious_payload($payload);
 
-            if ($payload === '') {
+            if ('' === $payload) {
                 continue;
             }
 
@@ -508,7 +508,7 @@ class Mod_ActivityLog extends Module
      */
     private function normalize_suspicious_payload($value): string
     {
-        if (!is_scalar($value) || $value === '') {
+        if (!is_scalar($value) || '' === $value) {
             return '';
         }
 
@@ -1088,7 +1088,7 @@ class Mod_ActivityLog extends Module
                 <?php if ($point['total'] > 0): ?>
                     <text x="<?php echo round($x, 2); ?>" y="<?php echo max(12, round($y - 8, 2)); ?>" class="wpopt-activity-value-label"><?php echo number_format_i18n($point['total']); ?></text>
                 <?php endif; ?>
-                <?php if ($index % max(1, (int)floor(count($daily_rows) / 8)) === 0 || $index === count($daily_rows) - 1): ?>
+                <?php if (0 === $index % max(1, (int)floor(count($daily_rows) / 8)) || count($daily_rows) - 1 === $index): ?>
                     <text x="<?php echo round($x, 2); ?>" y="<?php echo $padding_top + $plot_height + 22; ?>" class="wpopt-activity-date-label"><?php echo esc_html($point['label']); ?></text>
                 <?php endif; ?>
             <?php endforeach; ?>
