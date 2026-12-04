@@ -1160,10 +1160,11 @@ class Mod_Cache extends Module
                 }
 
                 if ($item->isDir()) {
+                    // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_rmdir -- Removes a plugin-owned cache/lock directory; WP_Filesystem credentials do not apply.
                     @rmdir($item_path);
                 }
                 else {
-                    @unlink($item_path);
+                    wp_delete_file($item_path);
                 }
 
                 $deleted++;

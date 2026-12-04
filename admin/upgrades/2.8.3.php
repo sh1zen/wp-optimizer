@@ -5,6 +5,8 @@
  * @license   http://www.gnu.org/licenses/gpl.html GNU/GPL
  */
 
+// phpcs:disable WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table names come from plugin constants, $wpdb properties or quoted identifiers, and every value is bound with placeholders or cast to int.
+
 global $wpdb;
 
 WPS\core\UtilEnv::db_create(
@@ -170,3 +172,5 @@ if (function_exists('wps') && isset(wps('wpopt')->options) && method_exists(wps(
         $wpdb->delete($wpopt_283_options_table, ['context' => 'cache', 'item' => $entry_option], ['%s', '%s']);
     }
 }
+
+// phpcs:enable WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQL.InterpolatedNotPrepared

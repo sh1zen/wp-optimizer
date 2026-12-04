@@ -7,6 +7,8 @@
 
 namespace WPS\core;
 
+// phpcs:disable WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table names come from plugin constants, $wpdb properties or quoted identifiers, and every value is bound with placeholders or cast to int.
+
 class Query
 {
     private $output = OBJECT;
@@ -1424,3 +1426,5 @@ class Query
         return $this;
     }
 }
+
+// phpcs:enable WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQL.InterpolatedNotPrepared

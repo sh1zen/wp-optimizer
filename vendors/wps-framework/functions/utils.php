@@ -78,7 +78,7 @@ function wps_error_handler_should_notify(string $file, int $line, string $error)
         return true;
     }
 
-    $year = function_exists('current_time') ? current_time('Y') : date('Y');
+    $year = function_exists('current_time') ? current_time('Y') : gmdate('Y');
     $option_name = "wps_error_handler_notified_sources_$year";
     $source = str_replace('\\', '/', trim($file)) . ':' . $line;
     $source_key = md5($source);
@@ -95,7 +95,7 @@ function wps_error_handler_should_notify(string $file, int $line, string $error)
     $sources[$source_key] = [
         'file'       => $file,
         'line'       => $line,
-        'first_seen' => function_exists('current_time') ? current_time('mysql') : date('Y-m-d H:i:s'),
+        'first_seen' => function_exists('current_time') ? current_time('mysql') : gmdate('Y-m-d H:i:s'),
         'error'      => $error,
     ];
 

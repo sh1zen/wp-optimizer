@@ -88,12 +88,12 @@ class CacheRequestPolicy
 
     public static function normalize_request_path(): string
     {
-        $path = parse_url((string)($_SERVER['REQUEST_URI'] ?? '/'), PHP_URL_PATH);
+        $path = wp_parse_url((string)($_SERVER['REQUEST_URI'] ?? '/'), PHP_URL_PATH);
         $path = rawurldecode((string)($path ?: '/'));
         $path = preg_replace('#/+#', '/', $path);
 
         if (function_exists('home_url')) {
-            $site_path = parse_url(home_url('/'), PHP_URL_PATH);
+            $site_path = wp_parse_url(home_url('/'), PHP_URL_PATH);
             $site_path = '/' . trim((string)$site_path, '/');
 
             if ($site_path !== '/' && (stripos($path, $site_path . '/') === 0 || strcasecmp($path, $site_path) === 0)) {

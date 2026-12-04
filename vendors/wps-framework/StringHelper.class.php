@@ -141,6 +141,7 @@ class StringHelper
 
             // remove also style and scripts
             $str = preg_replace('#<(script|style)[^>]*?>.*?</\\1>#si', '', $str);
+            // phpcs:ignore WordPress.WP.AlternativeFunctions.strip_tags_strip_tags -- Intentional: mirrors core string sanitising / phpinfo text extraction.
             $str = strip_tags($str);
 
             /*

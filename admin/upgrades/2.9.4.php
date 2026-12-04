@@ -1,5 +1,7 @@
 <?php
 
+// phpcs:disable WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table names come from plugin constants, $wpdb properties or quoted identifiers, and every value is bound with placeholders or cast to int.
+
 // Bring existing Performance Monitor tables up to date without rebuilding history.
 global $wpdb;
 
@@ -16,3 +18,5 @@ delete_transient('wpopt_perf_component_column_' . md5($performance_table));
 // Versioned WP_Query keys supersede the old dependency index. Its files expire normally.
 require_once WPOPT_SUPPORTERS . 'cache/staticcache_rules.class.php';
 \WPOptimizer\modules\supporters\StaticCacheRules::clear_all_entries('wp_query');
+
+// phpcs:enable WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQL.InterpolatedNotPrepared

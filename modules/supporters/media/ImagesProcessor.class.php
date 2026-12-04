@@ -532,6 +532,7 @@ class ImagesProcessor
         if (!is_file($image_path)) {
             return IPC_MEDIA_NOT_FOUND;
         }
+        // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_is_writable -- Capability probe on a local path; WP_Filesystem would add credential prompts.
         if (!is_writable($image_path)) {
             return IPC_NOT_WRITABLE;
         }
@@ -850,6 +851,7 @@ class ImagesProcessor
             return false;
         }
 
+        // phpcs:ignore WordPress.WP.AlternativeFunctions.unlink_unlink -- Return value is needed; wp_delete_file() returns nothing.
         return @unlink($file_path);
     }
 }

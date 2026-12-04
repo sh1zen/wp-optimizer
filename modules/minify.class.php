@@ -148,6 +148,7 @@ class Mod_Minify extends Module
             if (!Disk::make_path(dirname($file))) {
                 throw new \RuntimeException('Generated asset directory unavailable');
             }
+            // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fopen -- Streams a temporary/lock file; WP_Filesystem has no stream or flock API.
             $lock = fopen($file . '.lock', 'c');
             if ($lock === false) { throw new \RuntimeException('Cannot open asset generation lock'); }
             if (!flock($lock, LOCK_EX | LOCK_NB)) { return; }
@@ -171,6 +172,7 @@ class Mod_Minify extends Module
             }
             $data = implode($type === 'js' ? "\n;\n" : "\n", $parts);
             $temporary = $file . '.tmp';
+            // phpcs:ignore WordPress.WP.AlternativeFunctions.rename_rename -- Direct access is intentional for this plugin-owned path.
             if (file_put_contents($temporary, $data, LOCK_EX) !== strlen($data) || !rename($temporary, $file)) {
                 throw new \RuntimeException('Cannot publish minified asset');
             }
@@ -179,9 +181,10 @@ class Mod_Minify extends Module
             set_transient($this->asset_skip_key($file), true, HOUR_IN_SECONDS);
             $this->report_asset_failure($urls, $type, $error->getMessage());
         } finally {
-            if ($temporary !== '' && is_file($temporary)) { unlink($temporary); }
+            if ($temporary !== '' && is_file($temporary)) { wp_delete_file($temporary); }
             if (is_resource($lock)) {
                 flock($lock, LOCK_UN);
+                // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose -- Closes a stream opened with fopen(); WP_Filesystem has no stream API.
                 fclose($lock);
             }
             // Keep the lock file: unlinking it would let workers lock different inodes.

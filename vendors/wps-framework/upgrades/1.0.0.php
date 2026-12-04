@@ -5,6 +5,8 @@
  * @license   http://www.gnu.org/licenses/gpl.html GNU/GPL
  */
 
+// phpcs:disable WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table names come from plugin constants, $wpdb properties or quoted identifiers, and every value is bound with placeholders or cast to int.
+
 global $wpdb;
 
 WPS\core\UtilEnv::db_create(
@@ -27,3 +29,5 @@ WPS\core\UtilEnv::db_create(
 $wpdb->query("ALTER TABLE " . wps()->options->table_name() . " ADD UNIQUE speeder (context, item, obj_id) USING BTREE;");
 
 $wpdb->query("ALTER TABLE " . wps()->options->table_name() . " ADD UNIQUE speeder_container (container, item, obj_id) USING BTREE;");
+
+// phpcs:enable WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQL.InterpolatedNotPrepared

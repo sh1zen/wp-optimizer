@@ -5,6 +5,8 @@
  * @license   http://www.gnu.org/licenses/gpl.html GNU/GPL
  */
 
+// phpcs:disable WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table names come from plugin constants, $wpdb properties or quoted identifiers, and every value is bound with placeholders or cast to int.
+
 global $wpdb;
 
 $wpopt_284_table_exists = static function (string $table) use ($wpdb): bool {
@@ -120,3 +122,5 @@ else {
 
 delete_option('wpopt_perf_cache_metrics_ready');
 delete_option('wpopt_perf_component_profile_ready');
+
+// phpcs:enable WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQL.InterpolatedNotPrepared

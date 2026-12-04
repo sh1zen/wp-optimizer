@@ -32,7 +32,7 @@ function wps_time($format = 'timestamp', $offset = 0, $zoned = true, $basetime =
         return $time;
     }
 
-    return date($format, $time);
+    return gmdate($format, $time);
 }
 
 function wps_str_to_time(string $timestamp, $gmt = true): int

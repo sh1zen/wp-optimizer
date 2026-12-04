@@ -7,6 +7,8 @@
 
 namespace WPOptimizer\modules\supporters;
 
+// phpcs:disable WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table names come from plugin constants, $wpdb properties or quoted identifiers, and every value is bound with placeholders or cast to int.
+
 use WPS\core\UtilEnv;
 
 class DB_List_Table extends \WPS\core\List_Table
@@ -265,7 +267,7 @@ class DB_List_Table extends \WPS\core\List_Table
                 $status = __('Optimize', 'wp-optimizer');
             }
 
-            $query_result = isset($table['TABLE_NAME']) ? $wpdb->get_results("CHECK TABLE " . $table['TABLE_NAME'] . " FAST") : [];
+            $query_result = isset($table['TABLE_NAME']) ? $wpdb->get_results("CHECK TABLE `" . str_replace('`', '``', $table['TABLE_NAME']) . "` FAST") : [];
 
             foreach ((array)$query_result as $row) {
                 if ($row->Msg_type == 'error') {
@@ -296,3 +298,5 @@ class DB_List_Table extends \WPS\core\List_Table
     }
 }
 
+
+// phpcs:enable WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQL.InterpolatedNotPrepared

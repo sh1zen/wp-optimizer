@@ -88,9 +88,11 @@ class Disk
         }
 
         if (file_exists($target)) {
+            // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_chmod -- Sets explicit permissions on a plugin-owned file.
             $res = @is_dir($target) and @chmod($target, $dir_perms);
         }
         else {
+            // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_mkdir -- Creates a plugin-owned cache/lock directory with explicit permissions.
             $res = @mkdir($target, $dir_perms, true);
         }
 
@@ -109,10 +111,12 @@ class Disk
 
                 $folder_parts = explode('/', substr($target, strlen($target_parent) + 1));
                 for ($i = 1, $c = count($folder_parts); $i <= $c; $i++) {
+                    // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_chmod -- Sets explicit permissions on a plugin-owned file.
                     chmod($target_parent . '/' . implode('/', array_slice($folder_parts, 0, $i)), $dir_perms);
                 }
             }
 
+            // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_is_writable -- Capability probe on a local path; WP_Filesystem would add credential prompts.
             if ($private and is_writable($target)) {
 
                 $plugin_path = __DIR__ . "/utils/";
@@ -163,7 +167,7 @@ class Disk
         clearstatcache(true, $target);
 
         if (is_file($target)) {
-            @unlink($target);
+            wp_delete_file($target);
             return 1;
         }
 
@@ -181,6 +185,7 @@ class Disk
         self::resume_write($target);
 
         if (!$identifier and !$lifetime) {
+            // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_rmdir -- Removes a plugin-owned cache/lock directory; WP_Filesystem credentials do not apply.
             @rmdir($target);
             $deleted++;
         }
@@ -242,6 +247,7 @@ class Disk
                     $deleted += self::deleter($file_path, $lifetime, $recursive, $identifier, $exclude);
 
                     if (!$identifier and !$lifetime) {
+                        // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_rmdir -- Removes a plugin-owned cache/lock directory; WP_Filesystem credentials do not apply.
                         @rmdir($path);
                         $deleted++;
                     }
@@ -255,12 +261,12 @@ class Disk
 
                 if ($lifetime) {
                     if (@filemtime($file_path) < $time - $lifetime) {
-                        @unlink($file_path);
+                        wp_delete_file($file_path);
                         $deleted++;
                     }
                 }
                 else {
-                    @unlink($file_path);
+                    wp_delete_file($file_path);
                     $deleted++;
                 }
             }
@@ -276,6 +282,7 @@ class Disk
         $file = $dir . md5($dir) . '.lock';
 
         if (file_exists($file)) {
+            // phpcs:ignore WordPress.WP.AlternativeFunctions.unlink_unlink -- Return value is needed; wp_delete_file() returns nothing.
             return @unlink($dir . md5($dir) . '.lock');
         }
 
@@ -395,7 +402,7 @@ class Disk
             }
 
             if (filemtime($file) < $limit) {
-                unlink($file);
+                wp_delete_file($file);
             }
         }
         closedir($dh);

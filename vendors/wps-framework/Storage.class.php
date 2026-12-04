@@ -107,13 +107,16 @@ class Storage
         // Each writer owns a separate file on the destination filesystem. Opening
         // the final entry with truncation would let competing writers mix records.
         $temporary = dirname($target) . '/.wps-' . bin2hex(random_bytes(16)) . '.tmp';
+        // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fopen -- Streams a temporary/lock file; WP_Filesystem has no stream or flock API.
         $handle = @fopen($temporary, 'xb');
         if ($handle === false) {
             return false;
         }
 
         try {
+            // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fwrite -- Writes to a stream opened with fopen(); WP_Filesystem has no stream API.
             $complete = @fwrite($handle, $cached) === strlen($cached) && @fflush($handle);
+            // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose -- Closes a stream opened with fopen(); WP_Filesystem has no stream API.
             $closed = @fclose($handle);
             $handle = null;
             if (!$complete || !$closed) {
@@ -129,19 +132,22 @@ class Storage
                 if ($required_file !== null) {
                     clearstatcache(true, $required_file);
                     $modified = is_file($required_file) ? @filemtime($required_file) : false;
+                    // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_touch -- Preserves the source modification time on a plugin-owned temporary file.
                     if ($modified === false || !@touch($temporary, $modified)) {
                         return false;
                     }
                 }
 
+                // phpcs:ignore WordPress.WP.AlternativeFunctions.rename_rename -- Direct access is intentional for this plugin-owned path.
                 return @rename($temporary, $target);
             });
         } finally {
             if (is_resource($handle)) {
+                // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose -- Closes a stream opened with fopen(); WP_Filesystem has no stream API.
                 @fclose($handle);
             }
             if (file_exists($temporary)) {
-                @unlink($temporary);
+                wp_delete_file($temporary);
             }
         }
     }
@@ -150,11 +156,13 @@ class Storage
     private function mutate(callable $mutation)
     {
         $directory = WP_CONTENT_DIR . '/.wps-storage-locks';
+        // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_mkdir -- Creates a plugin-owned cache/lock directory with explicit permissions.
         if (!is_dir($directory) && !@mkdir($directory, 0750, true) && !is_dir($directory)) {
             throw new \RuntimeException('WPS Storage cannot create mutation lock directory: ' . $directory);
         }
 
         $path = $directory . '/' . hash('sha256', UtilEnv::normalize_path($this->generate_path(''))) . '.lock';
+        // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fopen -- Streams a temporary/lock file; WP_Filesystem has no stream or flock API.
         $lock = @fopen($path, 'c+b');
         if ($lock === false) {
             throw new \RuntimeException('WPS Storage cannot open mutation lock: ' . $path);
@@ -168,6 +176,7 @@ class Storage
             return $mutation();
         } finally {
             flock($lock, LOCK_UN);
+            // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose -- Closes a stream opened with fopen(); WP_Filesystem has no stream API.
             fclose($lock);
             // Keep the lock file so that all requests continue to lock the same inode.
         }
@@ -244,6 +253,7 @@ class Storage
             foreach ($files as $file) {
                 clearstatcache(true, $file);
                 $modified = @filemtime($file);
+                // phpcs:ignore WordPress.WP.AlternativeFunctions.unlink_unlink -- Return value is needed; wp_delete_file() returns nothing.
                 if ($modified !== false && $modified < $cutoff && @unlink($file)) {
                     $deleted++;
                 }
@@ -298,6 +308,7 @@ class Storage
                 return false;
             }
 
+            // phpcs:ignore WordPress.WP.AlternativeFunctions.rename_rename -- Direct access is intentional for this plugin-owned path.
             return @rename($source, $destination);
         });
         if ($detached && $this->cache) {
@@ -366,7 +377,7 @@ class Storage
                 // Decoding can outlive this version. Compare and unlink under the
                 // publication lock so a stale snapshot cannot remove its replacement.
                 if (@file_get_contents($path) === $contents && ($expired || !$validate($data['data']))) {
-                    @unlink($path);
+                    wp_delete_file($path);
                 }
             });
             return false;
@@ -430,7 +441,7 @@ class Storage
             if (!$persist) {
                 // Prevent a previous durable version of this key resurfacing later.
                 $path = $this->generate_path($context, $key);
-                $this->mutate(static function () use ($path): void { @unlink($path); });
+                $this->mutate(static function () use ($path): void { wp_delete_file($path); });
             }
 
             return $cached;
@@ -485,6 +496,7 @@ class Storage
 
     public function status(): bool
     {
+        // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_is_writeable -- Capability probe on a local path; WP_Filesystem would add credential prompts.
         return $this->active and is_writeable($this->generate_path(''));
     }
 }

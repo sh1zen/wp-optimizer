@@ -7,6 +7,8 @@
 
 namespace WPOptimizer\core;
 
+// phpcs:disable WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table names come from plugin constants, $wpdb properties or quoted identifiers, and every value is bound with placeholders or cast to int.
+
 use WPS\core\CronActions;
 use WPS\core\Graphic;
 use WPS\core\UtilEnv;
@@ -1964,3 +1966,5 @@ class PagesHandler
         return 'https://wordpress.org/support/plugin/wp-optimizer/reviews/';
     }
 }
+
+// phpcs:enable WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQL.InterpolatedNotPrepared

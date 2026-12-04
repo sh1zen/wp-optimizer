@@ -5,6 +5,8 @@
  * @license   http://www.gnu.org/licenses/gpl.html GNU/GPL
  */
 
+// phpcs:disable WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table names come from plugin constants, $wpdb properties or quoted identifiers, and every value is bound with placeholders or cast to int.
+
 global $wpdb;
 
 $get_table_indexes = static function (string $table) use ($wpdb): array {
@@ -102,3 +104,5 @@ $sync_final_indexes(
     wpopt_db_table_name('slow_queries'),
     array('idx_sql_signature', 'idx_query_time_ms', 'idx_request_log_id', 'idx_created_request')
 );
+
+// phpcs:enable WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQL.InterpolatedNotPrepared

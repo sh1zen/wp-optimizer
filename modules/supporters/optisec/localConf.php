@@ -81,9 +81,11 @@ class WP_Htaccess
         }
 
         if (file_exists($path)) {
+            // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_is_writable -- Capability probe on a local path; WP_Filesystem would add credential prompts.
             return is_writable($path);
         }
 
+        // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_is_writable -- Capability probe on a local path; WP_Filesystem would add credential prompts.
         return is_writable(dirname($path));
     }
 

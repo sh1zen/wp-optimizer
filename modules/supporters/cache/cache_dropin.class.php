@@ -29,6 +29,7 @@ final class CacheDropIn
                 || @file_put_contents($staged, $contents) !== strlen($contents)) {
                 return false;
             }
+            // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_chmod -- Sets explicit permissions on a plugin-owned file.
             if (DIRECTORY_SEPARATOR !== '\\' && !@chmod($staged, 0666 & ~umask())) {
                 return false;
             }
@@ -38,10 +39,11 @@ final class CacheDropIn
                 return @link($staged, $path);
             }
 
+            // phpcs:ignore WordPress.WP.AlternativeFunctions.rename_rename -- Direct access is intentional for this plugin-owned path.
             return self::owns($name, $path) && @rename($staged, $path);
         } finally {
             if (is_file($staged)) {
-                @unlink($staged);
+                wp_delete_file($staged);
             }
         }
     }
@@ -50,6 +52,7 @@ final class CacheDropIn
     {
         $path = self::path($name);
 
+        // phpcs:ignore WordPress.WP.AlternativeFunctions.unlink_unlink -- Return value is needed; wp_delete_file() returns nothing.
         if (self::owns($name, $path) && !@unlink($path)) {
             error_log('WP Optimizer could not remove its cache drop-in: ' . $path);
             return false;

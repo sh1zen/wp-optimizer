@@ -168,7 +168,7 @@ class odsWriter
         }
 
         $content = file_get_contents($tmpFilename);
-        @unlink($tmpFilename);
+        wp_delete_file($tmpFilename);
 
         return $content;
     }

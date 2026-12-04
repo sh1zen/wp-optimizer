@@ -111,19 +111,26 @@ class UtilEnv
         global $wpdb;
 
         $_where = '';
+        $bindings = [];
 
         if (!empty($where)) {
 
             $conditions = [];
 
             foreach ($where as $field => $value) {
-                $conditions[] = "$field = $value";
+                // Column names cannot be bound, so restrict them to identifier characters; values are bound below.
+                $conditions[] = '`' . preg_replace('/[^A-Za-z0-9_]/', '', (string)$field) . '` = %s';
+                $bindings[] = $value;
             }
 
             $_where = "WHERE " . implode(' AND ', $conditions);
         }
 
-        return $wpdb->query($wpdb->prepare("UPDATE $table SET $column = REPLACE($column, '%s', '%s') $_where;", $search, $replace));
+        $table = '`' . str_replace('`', '', (string)$table) . '`';
+        $column = '`' . preg_replace('/[^A-Za-z0-9_]/', '', (string)$column) . '`';
+
+        // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table and column are quoted identifiers; every value is bound.
+        return $wpdb->query($wpdb->prepare("UPDATE $table SET $column = REPLACE($column, %s, %s) $_where;", ...array_merge([$search, $replace], $bindings)));
     }
 
     public static function array_flatter_one_level($items): array
@@ -410,7 +417,7 @@ class UtilEnv
             return '';
         }
 
-        $parsed_url_path = parse_url($url, PHP_URL_PATH);
+        $parsed_url_path = wp_parse_url($url, PHP_URL_PATH);
 
         if (empty($parsed_url_path)) {
             return '';
@@ -600,18 +607,21 @@ class UtilEnv
         flush();
 
         $chunkSize = 1024 * 1024;
+        // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fopen -- Streams a temporary/lock file; WP_Filesystem has no stream or flock API.
         $handle = fopen($file_path, 'rb');
 
         while (!feof($handle)) {
+            // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fread -- Reads from a stream opened with fopen(); WP_Filesystem has no stream API.
             $buffer = fread($handle, $chunkSize);
             echo $buffer;
             ob_flush();
             flush();
         }
+        // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose -- Closes a stream opened with fopen(); WP_Filesystem has no stream API.
         fclose($handle);
 
         if ($delete) {
-            unlink($file_path);
+            wp_delete_file($file_path);
         }
 
         exit();
@@ -721,19 +731,19 @@ class UtilEnv
 
         switch ($epoch) {
             case 'today':
-                $start_time = mktime(0, 0, 0, date('m', $current_time), date('d', $current_time), date('Y', $current_time));
+                $start_time = mktime(0, 0, 0, gmdate('m', $current_time), gmdate('d', $current_time), gmdate('Y', $current_time));
                 $end_time = $start_time + DAY_IN_SECONDS;
                 break;
             case 'yesterday':
-                $end_time = mktime(0, 0, 0, date('m', $current_time), date('d', $current_time), date('Y', $current_time));
+                $end_time = mktime(0, 0, 0, gmdate('m', $current_time), gmdate('d', $current_time), gmdate('Y', $current_time));
                 $start_time = $end_time - DAY_IN_SECONDS;
                 break;
             case 'week':
-                $end_time = mktime(23, 59, 59, date('m', $current_time), date('d', $current_time), date('Y', $current_time));
+                $end_time = mktime(23, 59, 59, gmdate('m', $current_time), gmdate('d', $current_time), gmdate('Y', $current_time));
                 $start_time = $end_time + 1 - WEEK_IN_SECONDS;
                 break;
             case 'month':
-                $end_time = mktime(23, 59, 59, date('m', $current_time), date('d', $current_time), date('Y', $current_time));
+                $end_time = mktime(23, 59, 59, gmdate('m', $current_time), gmdate('d', $current_time), gmdate('Y', $current_time));
                 $start_time = $end_time + 1 - MONTH_IN_SECONDS;
                 break;
             default:
@@ -923,7 +933,7 @@ class UtilEnv
     public static function normalize_url(string $url): string
     {
         // Parse the URL into its components
-        $urlComponents = parse_url($url);
+        $urlComponents = wp_parse_url($url);
 
         // Make sure the scheme and host are in lowercase
         $urlComponents['scheme'] = strtolower($urlComponents['scheme']);

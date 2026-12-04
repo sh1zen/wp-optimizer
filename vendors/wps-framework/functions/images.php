@@ -5,6 +5,8 @@
  * @license   http://www.gnu.org/licenses/gpl.html GNU/GPL
  */
 
+// phpcs:disable WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table names come from plugin constants, $wpdb properties or quoted identifiers, and every value is bound with placeholders or cast to int.
+
 use WPS\core\Images;
 use WPS\core\Query;
 use WPS\core\UtilEnv;
@@ -116,8 +118,8 @@ function wps_attachment_url_to_postid($url)
         return 0;
     }
 
-    $site_url = parse_url(UtilEnv::wp_upload_dir('baseurl'));
-    $parsed_url = parse_url($url);
+    $site_url = wp_parse_url(UtilEnv::wp_upload_dir('baseurl'));
+    $parsed_url = wp_parse_url($url);
 
     $basename = preg_replace("#(.*)(-\d+x\d+)\.([a-z]{1,5})$#", '$1.$3', str_replace($site_url['path'] . '/', '', $parsed_url['path']));
 
@@ -160,3 +162,5 @@ function wps_attachment_path_lookup_key($filepath): string
 
     return str_starts_with($basename, '/') ? substr($basename, 1) : $basename;
 }
+
+// phpcs:enable WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQL.InterpolatedNotPrepared

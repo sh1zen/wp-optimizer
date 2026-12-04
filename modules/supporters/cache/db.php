@@ -195,7 +195,7 @@ class WPOPT_DB extends wpdb
             }
         }
 
-        $path = parse_url((string)($_SERVER['REQUEST_URI'] ?? '/'), PHP_URL_PATH);
+        $path = wp_parse_url((string)($_SERVER['REQUEST_URI'] ?? '/'), PHP_URL_PATH);
         $path = trim((string)preg_replace('#/+#', '/', rawurldecode((string)$path)), '/');
         foreach (array('cart', 'checkout', 'my-account') as $sensitive_path) {
             if ($path === $sensitive_path || strpos($path, $sensitive_path . '/') === 0) {
