@@ -1,8 +1,12 @@
 <?php
 /**
+ * Db.
+ *
  * @author    sh1zen
  * @copyright Copyright (C) 2024.
  * @license   http://www.gnu.org/licenses/gpl.html GNU/GPL
+ *
+ * @package WPOptimizer
  */
 
 use WPOptimizer\core\Compatibility;
@@ -12,11 +16,11 @@ if (!defined('ABSPATH')) {
     return;
 }
 
-// WP 6.1+: wp-db.php è deprecato, usa class-wpdb.php
+// WP 6.1+: wp-db.php è deprecato, usa class-wpdb.php.
 if (file_exists(ABSPATH . WPINC . '/class-wpdb.php')) {
     require_once ABSPATH . WPINC . '/class-wpdb.php';
 } else {
-    // fallback legacy
+    // fallback legacy.
     require_once ABSPATH . WPINC . '/wp-db.php';
 }
 
@@ -30,7 +34,7 @@ if (file_exists(ABSPATH . WPINC . '/class-wpdb.php')) {
 $WPOPT_BOOTSTRAP_EARLY = true;
 
 // We can consider "not early" only if pluggable set of functions is available.
-// (is_admin is in wp-includes/load.php, but it relies on globals and constants that may not be stable here)
+// (is_admin is in wp-includes/load.php, but it relies on globals and constants that may not be stable here).
 if (function_exists('did_action') && did_action('plugins_loaded')) {
     $WPOPT_BOOTSTRAP_EARLY = false;
 }
@@ -39,24 +43,54 @@ require_once __DIR__ . '/dbcache_storage.class.php';
 
 $GLOBALS['wpdb'] = new WPOPT_DB(DB_USER, DB_PASSWORD, DB_NAME, DB_HOST);
 
-/**
+/*
  * If you REALLY must avoid caching in admin/activation, do it lazily inside cache_disabled()
  * when WP functions are available, never here at top-level.
  */
 
+/**
+ * Database layer that extends wpdb with transparent query caching.
+ */
 class WPOPT_DB extends wpdb
 {
     private const PROJECTED_READ_MAX_ROWS = 32;
 
+    /**
+     * Cacheable read.
+     *
+     * @var mixed
+     */
     private $cacheable_read = null;
+    /**
+     * Projected read.
+     *
+     * @var bool
+     */
     private bool $projected_read = false;
+    /**
+     * Suspend cached reads.
+     *
+     * @var bool
+     */
     private bool $suspend_cached_reads = false;
 
+    /**
+     * Cache config.
+     *
+     * @return array
+     */
     private function cache_config(): array
     {
         return defined('WPOPT_DB_CACHE_CONFIG') && is_array(WPOPT_DB_CACHE_CONFIG) ? WPOPT_DB_CACHE_CONFIG : array();
     }
 
+    /**
+     * Cache config enabled.
+     *
+     * @param string $key Key.
+     * @param bool   $default Default.
+     * @return bool
+     */
     private function cache_config_enabled(string $key, bool $default = false): bool
     {
         $config = $this->cache_config();
@@ -64,6 +98,11 @@ class WPOPT_DB extends wpdb
         return array_key_exists($key, $config) ? (bool)$config[$key] : $default;
     }
 
+    /**
+     * Cache lifetime.
+     *
+     * @return int
+     */
     private function cache_lifetime(): int
     {
         if (defined('WPOPT_CACHE_DB_LIFETIME')) {
@@ -73,11 +112,22 @@ class WPOPT_DB extends wpdb
         return $this->parse_lifespan((string)($this->cache_config()['lifespan'] ?? '01:00'));
     }
 
+    /**
+     * Cache store threshold.
+     *
+     * @return float
+     */
     private function cache_store_threshold(): float
     {
         return defined('WPOPT_CACHE_DB_THRESHOLD_STORE') ? (float)WPOPT_CACHE_DB_THRESHOLD_STORE : 0.0;
     }
 
+    /**
+     * Parse lifespan.
+     *
+     * @param string $lifespan Lifespan.
+     * @return int
+     */
     private function parse_lifespan(string $lifespan): int
     {
         if (is_numeric($lifespan)) {
@@ -97,12 +147,12 @@ class WPOPT_DB extends wpdb
      */
     private function cache_ready(): bool
     {
-        // WPOPT constants must exist
+        // WPOPT constants must exist.
         if (!defined('WPOPT_ABSPATH')) {
             return false;
         }
 
-        // Framework function must exist
+        // Framework function must exist.
         if (!function_exists('wps')) {
             return false;
         }
@@ -114,13 +164,20 @@ class WPOPT_DB extends wpdb
             return false;
         }
 
-        // storage must exist and be usable
+        // storage must exist and be usable.
         return isset($wpopt->storage) && $wpopt->storage;
     }
 
+    /**
+     * Cache disabled.
+     *
+     * @param string $query Query.
+     * @param array  $tables Tables.
+     * @return bool
+     */
     private function cache_disabled(string $query, array $tables): bool
     {
-        // No query => no cache
+        // No query => no cache.
         if (!$query) {
             return true;
         }
@@ -129,7 +186,7 @@ class WPOPT_DB extends wpdb
             return true;
         }
 
-        // If cache backend/framework not ready => disable caching (but still work)
+        // If cache backend/framework not ready => disable caching (but still work).
         if (!$this->cache_ready()) {
             return true;
         }
@@ -159,7 +216,7 @@ class WPOPT_DB extends wpdb
             return true;
         }
 
-        // Optional: don't cache options queries
+        // Optional: don't cache options queries.
         if (defined('WPOPT_CACHE_DB_OPTIONS') && !WPOPT_CACHE_DB_OPTIONS) {
             // $this->options is wpdb property holding options table name
             if (is_string($this->options) && strpos($query, $this->options) !== false) {
@@ -170,6 +227,11 @@ class WPOPT_DB extends wpdb
         return false;
     }
 
+    /**
+     * Request is compatibility excluded.
+     *
+     * @return bool
+     */
     private function request_is_compatibility_excluded(): bool
     {
         if (class_exists(Compatibility::class, false)) {
@@ -206,6 +268,12 @@ class WPOPT_DB extends wpdb
         return false;
     }
 
+    /**
+     * Query uses woocommerce session storage.
+     *
+     * @param string $query Query.
+     * @return bool
+     */
     private function query_uses_woocommerce_session_storage(string $query): bool
     {
         $query = strtolower($query);
@@ -213,6 +281,11 @@ class WPOPT_DB extends wpdb
         return strpos($query, 'woocommerce_sessions') !== false || strpos($query, '_wc_session_') !== false;
     }
 
+    /**
+     * Request has no cache cookie.
+     *
+     * @return bool
+     */
     private function request_has_no_cache_cookie(): bool
     {
         if (!$this->cache_config_enabled('no_cache_cookies_enabled', false)) {
@@ -239,6 +312,11 @@ class WPOPT_DB extends wpdb
         return false;
     }
 
+    /**
+     * User agent is excluded.
+     *
+     * @return bool
+     */
     private function user_agent_is_excluded(): bool
     {
         if (!$this->cache_config_enabled('user_agent_exclusions_enabled', false)) {
@@ -264,6 +342,12 @@ class WPOPT_DB extends wpdb
         return false;
     }
 
+    /**
+     * Query matches selected tables.
+     *
+     * @param array $query_tables Query tables.
+     * @return bool
+     */
     private function query_matches_selected_tables(array $query_tables): bool
     {
         $config = $this->cache_config();
@@ -286,6 +370,12 @@ class WPOPT_DB extends wpdb
         return !empty(array_intersect($selected, $query_tables));
     }
 
+    /**
+     * Extract query tables.
+     *
+     * @param string $query Query.
+     * @return array
+     */
     private function extract_query_tables(string $query): array
     {
         $query = $this->strip_sql_comments($query);
@@ -310,6 +400,12 @@ class WPOPT_DB extends wpdb
         return array_values(array_unique($tables));
     }
 
+    /**
+     * Extract mutated query tables.
+     *
+     * @param string $query Query.
+     * @return array
+     */
     private function extract_mutated_query_tables(string $query): array
     {
         $query = $this->strip_sql_comments($query);
@@ -363,6 +459,12 @@ class WPOPT_DB extends wpdb
         return array_values(array_unique($tables));
     }
 
+    /**
+     * Strip sql comments.
+     *
+     * @param string $query Query.
+     * @return string
+     */
     private function strip_sql_comments(string $query): string
     {
         $query = preg_replace('/\/\*.*?\*\//s', ' ', $query);
@@ -371,6 +473,12 @@ class WPOPT_DB extends wpdb
         return preg_replace('/#[^\r\n]*/', ' ', (string)$query);
     }
 
+    /**
+     * Normalize sql table identifier.
+     *
+     * @param string $table Table.
+     * @return string
+     */
     private function normalize_sql_table_identifier(string $table): string
     {
         $table = trim($table);
@@ -385,6 +493,13 @@ class WPOPT_DB extends wpdb
         return strtolower($table);
     }
 
+    /**
+     * Pattern matches.
+     *
+     * @param string $pattern Pattern.
+     * @param string $value Value.
+     * @return bool
+     */
     private function pattern_matches(string $pattern, string $value): bool
     {
         $pattern = trim($pattern);
@@ -395,6 +510,11 @@ class WPOPT_DB extends wpdb
         return stripos($value, $pattern) !== false;
     }
 
+    /**
+     * Get normalized query string.
+     *
+     * @return string
+     */
     private function get_normalized_query_string(): string
     {
         if (empty($_GET) || !is_array($_GET)) {
@@ -407,12 +527,23 @@ class WPOPT_DB extends wpdb
         return http_build_query($args, '', '&', PHP_QUERY_RFC3986);
     }
 
+    /**
+     * Check whether it can purge cached tables.
+     *
+     * @return bool
+     */
     private function can_purge_cached_tables(): bool
     {
         return $this->cache_config_enabled('auto_purge_content', true) && $this->cache_ready()
             && (!function_exists('wpopt_cache_auto_purge_is_suspended') || !wpopt_cache_auto_purge_is_suspended('wp_db'));
     }
 
+    /**
+     * Purge cached tables.
+     *
+     * @param string $query Query.
+     * @return void
+     */
     private function purge_cached_tables(string $query): void
     {
         if ($this->can_purge_cached_tables() && ($tables = $this->extract_mutated_query_tables($query))) {
@@ -420,7 +551,11 @@ class WPOPT_DB extends wpdb
         }
     }
 
-    /** Publish table revisions again after an explicit transaction commits. */
+    /**
+     * Publish table revisions again after an explicit transaction commits.
+     *
+     * @param array $tables Tables.
+     */
     public function invalidate_committed_tables(array $tables): void
     {
         if ($tables && $this->can_purge_cached_tables()) {
@@ -428,7 +563,11 @@ class WPOPT_DB extends wpdb
         }
     }
 
-    /** Keep reads that determine transactional ownership out of shared SQL snapshots. */
+    /**
+     * Keep reads that determine transactional ownership out of shared SQL snapshots.
+     *
+     * @param callable $callback Callback.
+     */
     public function without_cached_reads(callable $callback)
     {
         $previous = $this->suspend_cached_reads;
@@ -437,7 +576,15 @@ class WPOPT_DB extends wpdb
         finally { $this->suspend_cached_reads = $previous; }
     }
 
-    /** Limit caching to native SELECTs issued by wpdb read accessors. */
+    /**
+     * Limit caching to native SELECTs issued by wpdb read accessors.
+     *
+     * @param mixed    $query Query.
+     *
+     * @param callable $read Read.
+     *
+     * @param bool     $projected Projected.
+     */
     private function read_with_cache($query, callable $read, bool $projected = false)
     {
         $previous_query = $this->cacheable_read;
@@ -452,7 +599,11 @@ class WPOPT_DB extends wpdb
         }
     }
 
-    /** SQL modified by another query filter must execute through wpdb. */
+    /**
+     * SQL modified by another query filter must execute through wpdb.
+     *
+     * @param string $query Query.
+     */
     private function can_cache_read(string $query): bool
     {
         global $wp_filter;
@@ -473,6 +624,12 @@ class WPOPT_DB extends wpdb
         return true;
     }
 
+    /**
+     * Query.
+     *
+     * @param mixed $query Query.
+     * @return mixed
+     */
     public function query($query)
     {
         $cacheable = $this->ready && is_string($query) && $query === $this->cacheable_read;
@@ -493,7 +650,17 @@ class WPOPT_DB extends wpdb
         return $result;
     }
 
-    /** Restore a successful native SELECT snapshot before wpdb projects the requested result. */
+    /**
+     * Restore a successful native SELECT snapshot before wpdb projects the requested result.
+     *
+     * @param string $query Query.
+     *
+     * @param string $sql Sql.
+     *
+     * @param array  $tables Tables.
+     *
+     * @param bool   $projected Projected.
+     */
     private function query_with_cache(string $query, string $sql, array $tables, bool $projected)
     {
         $request_args = $this->cache_config_enabled('cache_query_args', false) ? $this->get_normalized_query_string() : '';
@@ -542,6 +709,14 @@ class WPOPT_DB extends wpdb
         return $result;
     }
 
+    /**
+     * Get var.
+     *
+     * @param mixed $query Query.
+     * @param int   $x X.
+     * @param int   $y Y.
+     * @return mixed
+     */
     public function get_var($query = null, $x = 0, $y = 0)
     {
         return $this->read_with_cache($query, function () use ($query, $x, $y) {
@@ -549,6 +724,13 @@ class WPOPT_DB extends wpdb
         }, true);
     }
 
+    /**
+     * Get results.
+     *
+     * @param mixed $query Query.
+     * @param mixed $output Output.
+     * @return mixed
+     */
     public function get_results($query = null, $output = OBJECT)
     {
         return $this->read_with_cache($query, function () use ($query, $output) {
@@ -556,6 +738,13 @@ class WPOPT_DB extends wpdb
         });
     }
 
+    /**
+     * Get col.
+     *
+     * @param mixed $query Query.
+     * @param int   $x X.
+     * @return mixed
+     */
     public function get_col($query = null, $x = 0)
     {
         return $this->read_with_cache($query, function () use ($query, $x) {
@@ -563,6 +752,14 @@ class WPOPT_DB extends wpdb
         });
     }
 
+    /**
+     * Get row.
+     *
+     * @param mixed $query Query.
+     * @param mixed $output Output.
+     * @param int   $y Y.
+     * @return mixed
+     */
     public function get_row($query = null, $output = OBJECT, $y = 0)
     {
         return $this->read_with_cache($query, function () use ($query, $output, $y) {

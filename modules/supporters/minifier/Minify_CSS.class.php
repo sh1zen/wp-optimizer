@@ -1,14 +1,21 @@
 <?php
 /**
+ * Minify css.
+ *
  * @author    sh1zen
  * @copyright Copyright (C) 2024.
  * @license   http://www.gnu.org/licenses/gpl.html GNU/GPL
+ *
+ * @package WPOptimizer
  */
 
 namespace WPOptimizer\modules\supporters;
 
 use WPS\core\UtilEnv;
 
+/**
+ * Minify css class.
+ */
 class Minify_CSS extends Minify
 {
     private const PLACEHOLDER_PREFIX = "\x1A";
@@ -18,9 +25,24 @@ class Minify_CSS extends Minify
 "(?:[^"\\]|\\[\s\S])*+"|'(?:[^'\\]|\\[\s\S])*+'
 REGEX;
 
+    /**
+     * Preserved.
+     *
+     * @var array
+     */
     private array $preserved = [];
+    /**
+     * Preserved index.
+     *
+     * @var int
+     */
     private int $preservedIndex = 0;
 
+    /**
+     * Run.
+     *
+     * @return void
+     */
     public function run(): void
     {
         $css = $this->content;
@@ -52,7 +74,13 @@ REGEX;
         $this->content = trim($this->restorePreserved($css));
     }
 
-    /** Protect CSS tokens and resolve relocatable references against their original URL. */
+    /**
+     * Protect CSS tokens and resolve relocatable references against their original URL.
+     *
+     * @param string $css Css.
+     *
+     * @param string $base Base.
+     */
     private function preserveTokens(string $css, string $base): string
     {
         $pattern = <<<'REGEX'
@@ -78,7 +106,13 @@ REGEX;
         }, $css);
     }
 
-    /** Keep CSS quoting and same-document fragment references. */
+    /**
+     * Keep CSS quoting and same-document fragment references.
+     *
+     * @param string $value Value.
+     *
+     * @param string $base Base.
+     */
     private function rebaseReference(string $value, string $base): string
     {
         if ($base === '' || $value === '') { return $value; }
@@ -89,6 +123,12 @@ REGEX;
         return $quote . \WP_Http::make_absolute_url($url, $base) . $quote;
     }
 
+    /**
+     * Preserve.
+     *
+     * @param string $content Content.
+     * @return string
+     */
     private function preserve(string $content): string
     {
         $placeholder = self::PLACEHOLDER_PREFIX . $this->preservedIndex . self::PLACEHOLDER_SUFFIX;
@@ -97,6 +137,12 @@ REGEX;
         return $placeholder;
     }
 
+    /**
+     * Preserve math functions.
+     *
+     * @param string $css Css.
+     * @return string
+     */
     private function preserveMathFunctions(string $css): string
     {
         $pattern = '#\b(calc|min|max|clamp)\s*\(#i';
@@ -135,6 +181,12 @@ REGEX;
         return $css;
     }
 
+    /**
+     * Restore preserved.
+     *
+     * @param string $css Css.
+     * @return string
+     */
     private function restorePreserved(string $css): string
     {
         if (empty($this->preserved)) {

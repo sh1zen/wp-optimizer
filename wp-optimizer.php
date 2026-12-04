@@ -9,6 +9,8 @@
  * Version: 2.9.7
  * Requires at least: 5.0.0
  * Requires PHP: 7.4
+ *
+ * @package WPOptimizer
  */
 
 const WPOPT_VERSION = '2.9.7';
@@ -20,14 +22,14 @@ if (version_compare(PHP_VERSION, '7.4', '<')) {
     return;
 }
 
-// setup constants
+// setup constants.
 require_once __DIR__ . '/inc/wps_and_constants.php';
 
-// recovery must be registered before modules can trigger runtime errors
+// recovery must be registered before modules can trigger runtime errors.
 require_once WPOPT_INCPATH . 'Recovery.class.php';
 WPOptimizer\core\Recovery::bootstrap();
 
-// essential
+// essential.
 require_once WPOPT_INCPATH . 'functions.php';
 require_once WPOPT_INCPATH . 'Compatibility.class.php';
 require_once WPOPT_INCPATH . 'cache-api.php';
@@ -42,7 +44,7 @@ WPOptimizer\modules\supporters\MediaMetadata::bootstrap();
 require_once WPOPT_SUPPORTERS . 'media/MediaStatistics.class.php';
 WPOptimizer\modules\supporters\MediaStatistics::register();
 
-// initializer class
+// initializer class.
 require_once WPOPT_ADMIN . 'PluginInit.class.php';
 
 /**
@@ -53,7 +55,7 @@ WPOptimizer\core\PluginInit::Initialize();
 wps_core()->meter->lap('wpopt-loaded');
 
 if (wps('wpopt')->settings->get('tracking.errors', true)) {
-    // on user consent allow error tracking report
+    // on user consent allow error tracking report.
     wps_error_handler('wp-optimizer', null, true, [
         'plugin_name'    => 'WP Optimizer',
         'plugin_version' => WPOPT_VERSION,

@@ -1,4 +1,10 @@
 <?php
+/**
+ * Script timing.
+ *
+ * @package WPOptimizer
+ */
+
 namespace WPOptimizer\modules\supporters;
 
 use WPS\core\StringHelper;
@@ -6,12 +12,42 @@ use WPS\core\StringHelper;
 /** Native WordPress defer; opt-in background-script delay with dependency guards. */
 final class ScriptTiming
 {
+    /**
+     * Config.
+     *
+     * @var array
+     */
     private array $config;
+    /**
+     * Delayed.
+     *
+     * @var array
+     */
     private array $delayed = array();
+    /**
+     * Reasons.
+     *
+     * @var array
+     */
     private array $reasons = array();
+    /**
+     * Pending.
+     *
+     * @var array
+     */
     private array $pending = array();
+    /**
+     * Loader.
+     *
+     * @var bool
+     */
     private bool $loader = false;
 
+    /**
+     * Set up the instance.
+     *
+     * @param array $config Config.
+     */
     public function __construct(array $config)
     {
         $this->config = $config;
@@ -24,6 +60,11 @@ final class ScriptTiming
         add_action('shutdown', array($this, 'report'));
     }
 
+    /**
+     * Plan.
+     *
+     * @return void
+     */
     public function plan(): void
     {
         global $wp_version;
@@ -95,11 +136,24 @@ final class ScriptTiming
         FrontendAssets::diagnostic('scripts', $this->reasons);
     }
 
+    /**
+     * Report.
+     *
+     * @return void
+     */
     public function report(): void
     {
         if ($this->reasons) { FrontendAssets::diagnostic('scripts', $this->reasons); }
     }
 
+    /**
+     * Tag.
+     *
+     * @param string $tag Tag.
+     * @param string $handle Handle.
+     * @param string $src Src.
+     * @return string
+     */
     public function tag(string $tag, string $handle, string $src): string
     {
         if (!class_exists('WP_HTML_Tag_Processor')) { return $tag; }

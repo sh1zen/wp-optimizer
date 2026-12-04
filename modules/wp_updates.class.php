@@ -1,8 +1,12 @@
 <?php
 /**
+ * Wp updates.
+ *
  * @author    sh1zen
  * @copyright Copyright (C) 2024.
  * @license   http://www.gnu.org/licenses/gpl.html GNU/GPL
+ *
+ * @package WPOptimizer
  */
 
 namespace WPOptimizer\modules;
@@ -17,8 +21,20 @@ class Mod_WP_Updates extends Module
     private const LEGACY_OPTIMIZER_UPDATE_CHECK_HOOK = 'wpopt_optimizer_update_check';
 
 
+    /**
+     * Context.
+     *
+     * @var string
+     */
     protected string $context = 'wpopt';
 
+    /**
+     * Cleanup.
+     *
+     * @param array $settings Settings.
+     * @param array $all_settings All settings.
+     * @return bool
+     */
     public function cleanup(array $settings = array(), array $all_settings = array()): bool
     {
         $this->clear_scheduled_hook(self::LEGACY_OPTIMIZER_UPDATE_CHECK_HOOK);
@@ -29,6 +45,13 @@ class Mod_WP_Updates extends Module
         return true;
     }
 
+    /**
+     * Activate.
+     *
+     * @param array $settings Settings.
+     * @param array $all_settings All settings.
+     * @return bool
+     */
     public function activate(array $settings = array(), array $all_settings = array()): bool
     {
         $this->disable_updates();
@@ -36,6 +59,12 @@ class Mod_WP_Updates extends Module
         return true;
     }
 
+    /**
+     * Restricted access.
+     *
+     * @param string $context Context.
+     * @return bool
+     */
     public function restricted_access($context = ''): bool
     {
         if ($context === 'settings')
@@ -44,11 +73,21 @@ class Mod_WP_Updates extends Module
         return false;
     }
 
+    /**
+     * Initialize the component.
+     *
+     * @return void
+     */
     protected function init(): void
     {
         $this->disable_updates();
     }
 
+    /**
+     * Disable updates.
+     *
+     * @return void
+     */
     private function disable_updates()
     {
         // Remove events created by older versions, regardless of the current settings.
@@ -134,6 +173,12 @@ class Mod_WP_Updates extends Module
         }
     }
 
+    /**
+     * Clear scheduled hook.
+     *
+     * @param string $hook Hook.
+     * @return void
+     */
     private function clear_scheduled_hook(string $hook): void
     {
         if (wp_next_scheduled($hook)) {
@@ -141,6 +186,12 @@ class Mod_WP_Updates extends Module
         }
     }
 
+    /**
+     * Restore scheduled hook.
+     *
+     * @param string $hook Hook.
+     * @return void
+     */
     private function restore_scheduled_hook(string $hook): void
     {
         if (!wp_next_scheduled($hook)) {
@@ -148,6 +199,12 @@ class Mod_WP_Updates extends Module
         }
     }
 
+    /**
+     * Setting fields.
+     *
+     * @param string $filter Filter.
+     * @return array
+     */
     protected function setting_fields($filter = ''): array
     {
         return $this->group_setting_fields(
@@ -161,6 +218,11 @@ class Mod_WP_Updates extends Module
         );
     }
 
+    /**
+     * Infos.
+     *
+     * @return array
+     */
     protected function infos(): array
     {
         return [

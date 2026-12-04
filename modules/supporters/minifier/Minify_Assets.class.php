@@ -1,4 +1,9 @@
 <?php
+/**
+ * Minify assets.
+ *
+ * @package WPOptimizer
+ */
 
 namespace WPOptimizer\modules\supporters;
 
@@ -12,6 +17,15 @@ final class Minify_Assets
 (?:[^"'<>]++|"[^"]*+"|'[^']*+')*+
 REGEX;
 
+    /**
+     * Rewrite.
+     *
+     * @param string   $html Html.
+     * @param array    $enabled Enabled.
+     * @param array    $combine Combine.
+     * @param callable $generated_url Generated url.
+     * @return string
+     */
     public static function rewrite(string $html, array $enabled, array $combine, callable $generated_url): string
     {
         $pattern = <<<'REGEX'
@@ -66,7 +80,15 @@ REGEX;
         return implode('', $parts);
     }
 
-    /** Read attributes without matching lookalike text inside another attribute. */
+    /**
+     * Read attributes without matching lookalike text inside another attribute.
+     *
+     * @param array $match Match.
+     *
+     * @param array $enabled Enabled.
+     *
+     * @param array $combine Combine.
+     */
     private static function asset(array $match, array $enabled, array $combine): ?array
     {
         $script = $match['script_attributes'][0] !== null;
@@ -114,6 +136,12 @@ REGEX;
             'value_start' => $offset + $attributes[$source][1], 'value_length' => strlen($attributes[$source][0]));
     }
 
+    /**
+     * Attribute value.
+     *
+     * @param string|null $value Value.
+     * @return string
+     */
     private static function attribute_value(?string $value): string
     {
         if ($value === null || $value === '') { return ''; }
@@ -121,7 +149,15 @@ REGEX;
         return html_entity_decode($value, ENT_QUOTES | ENT_HTML5, 'UTF-8');
     }
 
-    /** Use a bundle when ready, or process its members separately if it is unsuitable. */
+    /**
+     * Use a bundle when ready, or process its members separately if it is unsuitable.
+     *
+     * @param array    $run Run.
+     *
+     * @param callable $generated_url Generated url.
+     *
+     * @param array    $updates Updates.
+     */
     private static function rewrite_run(array $run, callable $generated_url, array &$updates): void
     {
         if (count($run) > 1) {
@@ -139,6 +175,13 @@ REGEX;
         }
     }
 
+    /**
+     * Url edit.
+     *
+     * @param array  $asset Asset.
+     * @param string $url Url.
+     * @return array
+     */
     private static function url_edit(array $asset, string $url): array
     {
         return array($asset['value_start'], $asset['value_start'] + $asset['value_length'], '"' . esc_url($url) . '"');

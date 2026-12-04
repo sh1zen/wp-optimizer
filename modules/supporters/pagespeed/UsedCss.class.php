@@ -1,4 +1,10 @@
 <?php
+/**
+ * Used css.
+ *
+ * @package WPOptimizer
+ */
+
 namespace WPOptimizer\modules\supporters;
 
 use WPS\core\UtilEnv;
@@ -16,6 +22,13 @@ final class UsedCss
     public const CLEANUP_HOOK = 'wps_used_css_cleanup';
     private const MAX_SOURCE_BYTES = 1048576;
 
+    /**
+     * Transform.
+     *
+     * @param string $html Html.
+     * @param array  $config Config.
+     * @return string
+     */
     public static function transform(string $html, array $config): string
     {
         if (!FrontendAssets::eligible() || !class_exists('WP_HTML_Tag_Processor')) { return $html; }
@@ -70,7 +83,13 @@ final class UsedCss
         return $runtime !== '' ? FrontendAssets::head($edit->get_updated_html(), $runtime) : $html;
     }
 
-    /** Record the markup inputs independently of local file versions. */
+    /**
+     * Record the markup inputs independently of local file versions.
+     *
+     * @param string $html Html.
+     *
+     * @param string $page Page.
+     */
     private static function scan(string $html, string $page): array
     {
         $scan = new \WP_HTML_Tag_Processor($html);
@@ -95,20 +114,38 @@ final class UsedCss
         return array('tokens' => $tokens, 'urls' => array_keys($urls), 'dynamic' => $dynamic);
     }
 
-    /** Leave alternate, disabled and integrity-protected stylesheets intact. */
+    /**
+     * Leave alternate, disabled and integrity-protected stylesheets intact.
+     *
+     * @param \WP_HTML_Tag_Processor $link Link.
+     */
     private static function can_rewrite_link(\WP_HTML_Tag_Processor $link): bool
     {
         return strtolower((string)$link->get_attribute('rel')) === 'stylesheet' && $link->get_attribute('integrity') === null
             && $link->get_attribute('onload') === null && $link->get_attribute('disabled') === null && $link->get_attribute('title') === null;
     }
 
+    /**
+     * Report ready.
+     *
+     * @param array $ready Ready.
+     * @param bool  $dynamic Dynamic.
+     * @param int   $replaced Replaced.
+     * @return void
+     */
     private static function report_ready(array $ready, bool $dynamic, int $replaced): void
     {
         FrontendAssets::diagnostic('css', array('status' => 'ready', 'replaced_files' => $replaced,
             'removed_selectors' => $ready['removed'], 'dynamic_policy' => $dynamic ? 'JS present: only declared static selectors may be pruned' : 'static document'));
     }
 
-    /** A saved payload can be retried until Cron accepts its event. */
+    /**
+     * A saved payload can be retried until Cron accepts its event.
+     *
+     * @param string $key Key.
+     *
+     * @param array  $job Job.
+     */
     private static function enqueue(string $key, array $job): string
     {
         $hook = 'wps_used_css_build';
@@ -130,6 +167,13 @@ final class UsedCss
         return 'queued; original stylesheets retained';
     }
 
+    /**
+     * Build.
+     *
+     * @param string $key Key.
+     * @return void
+     * @throws \RuntimeException If the operation cannot be completed.
+     */
     public static function build(string $key): void
     {
         if (!preg_match('/^[a-f0-9]{64}$/', $key)) { return; }
@@ -185,7 +229,14 @@ final class UsedCss
         } finally { delete_option($lock); delete_transient('wps_used_css_job_' . $key); }
     }
 
-    /** Each day's outputs share one expiry event. */
+    /**
+     * Each day's outputs share one expiry event.
+     *
+     * @param string $day Day.
+     *
+     * @param int    $when When.
+     * @throws \RuntimeException If the operation cannot be completed.
+     */
     private static function schedule_cleanup(string $day, int $when): void
     {
         $args = array($day);
@@ -196,7 +247,11 @@ final class UsedCss
         }
     }
 
-    /** Drain an expired day in batches; migrate the old flat directory in a separate pass. */
+    /**
+     * Drain an expired day in batches; migrate the old flat directory in a separate pass.
+     *
+     * @param string $day Day.
+     */
     public static function cleanup(string $day): void
     {
         if ($day !== '' && (!ctype_digit($day) || (int)$day > intdiv(time(), DAY_IN_SECONDS) - 31)) { return; }
@@ -227,7 +282,19 @@ final class UsedCss
         }
     }
 
-    /** The parser owns CSS structure; only plain selectors are eligible for removal. */
+    /**
+     * The parser owns CSS structure; only plain selectors are eligible for removal.
+     *
+     * @param string $css Css.
+     *
+     * @param array  $tokens Tokens.
+     *
+     * @param bool   $dynamic Dynamic.
+     *
+     * @param array  $config Config.
+     *
+     * @param string $base Base.
+     */
     public static function reduce(string $css, array $tokens, bool $dynamic, array $config, string $base): array
     {
         return self::reduce_prepared($css, $tokens, $dynamic,
@@ -235,7 +302,21 @@ final class UsedCss
             FrontendAssets::rules($config['keep_selectors'] ?? array()), $base);
     }
 
-    /** Reduce one stylesheet using the build's prepared selector set and keep patterns. */
+    /**
+     * Reduce one stylesheet using the build's prepared selector set and keep patterns.
+     *
+     * @param string $css Css.
+     *
+     * @param array  $tokens Tokens.
+     *
+     * @param bool   $dynamic Dynamic.
+     *
+     * @param array  $static_selectors Static selectors.
+     *
+     * @param array  $keep_selectors Keep selectors.
+     *
+     * @param string $base Base.
+     */
     private static function reduce_prepared(string $css, array $tokens, bool $dynamic, array $static_selectors, array $keep_selectors, string $base): array
     {
         $document = (new Parser($css, Settings::create()->withLenientParsing(false)))->parse();

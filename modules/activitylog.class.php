@@ -1,8 +1,12 @@
 <?php
 /**
+ * Activitylog.
+ *
  * @author    sh1zen
  * @copyright Copyright (C) 2024.
  * @license   http://www.gnu.org/licenses/gpl.html GNU/GPL
+ *
+ * @package WPOptimizer
  */
 
 namespace WPOptimizer\modules;
@@ -22,13 +26,35 @@ use WPOptimizer\modules\supporters\ActivityLog;
  */
 class Mod_ActivityLog extends Module
 {
+    /**
+     * Name.
+     *
+     * @var string|null
+     */
     public static ?string $name = 'Activity Log';
 
 
+    /**
+     * Context.
+     *
+     * @var string
+     */
     protected string $context = 'wpopt';
 
+    /**
+     * Clear logs on shutdown.
+     *
+     * @var bool
+     */
     private bool $clear_logs_on_shutdown = false;
 
+    /**
+     * Cleanup.
+     *
+     * @param array $settings Settings.
+     * @param array $all_settings All settings.
+     * @return bool
+     */
     public function cleanup(array $settings = array(), array $all_settings = array()): bool
     {
         $cron_removed = wpopt_remove_cron_hooks(array('WPOPT-ActivityLog'));
@@ -39,6 +65,13 @@ class Mod_ActivityLog extends Module
         return $cron_removed && $logs_cleared;
     }
 
+    /**
+     * Activate.
+     *
+     * @param array $settings Settings.
+     * @param array $all_settings All settings.
+     * @return bool
+     */
     public function activate(array $settings = array(), array $all_settings = array()): bool
     {
         $settings = !empty($settings) ? $settings : $this->option();
@@ -47,6 +80,11 @@ class Mod_ActivityLog extends Module
         return true;
     }
 
+    /**
+     * Actions.
+     *
+     * @return void
+     */
     public function actions(): void
     {
         $this->schedule_auto_clear($this->option());
@@ -87,6 +125,11 @@ class Mod_ActivityLog extends Module
         });
     }
 
+    /**
+     * Clear activity logs.
+     *
+     * @return bool
+     */
     private function clear_activity_logs(): bool
     {
         global $wpdb;
@@ -106,6 +149,11 @@ class Mod_ActivityLog extends Module
         return false !== $wpdb->query('TRUNCATE TABLE ' . $table);
     }
 
+    /**
+     * Clear activity logs on shutdown.
+     *
+     * @return void
+     */
     private function clear_activity_logs_on_shutdown(): void
     {
         if ($this->clear_logs_on_shutdown) {
@@ -119,6 +167,12 @@ class Mod_ActivityLog extends Module
         }, PHP_INT_MAX);
     }
 
+    /**
+     * Schedule auto clear.
+     *
+     * @param array $settings Settings.
+     * @return void
+     */
     private function schedule_auto_clear(array $settings): void
     {
         if (empty($settings['auto_clear'])) {
@@ -133,6 +187,12 @@ class Mod_ActivityLog extends Module
         }, '08:00');
     }
 
+    /**
+     * Render sub modules.
+     *
+     * @param bool $standalone Standalone.
+     * @return void
+     */
     public function render_sub_modules(bool $standalone = true): void
     {
         $daily_series = $this->get_activity_daily_series(30);
@@ -168,6 +228,12 @@ class Mod_ActivityLog extends Module
         <?php
     }
 
+    /**
+     * Restricted access.
+     *
+     * @param string $context Context.
+     * @return bool
+     */
     public function restricted_access($context = ''): bool
     {
         switch ($context) {
@@ -181,6 +247,13 @@ class Mod_ActivityLog extends Module
         }
     }
 
+    /**
+     * Log plugin upgrade.
+     *
+     * @param \WP_Upgrader $upgrader Upgrader.
+     * @param array        $extra Extra.
+     * @return void
+     */
     public function log_plugin_upgrade(\WP_Upgrader $upgrader, array $extra): void
     {
         if (!isset($extra['type']) or 'plugin' !== $extra['type'])
@@ -227,6 +300,14 @@ class Mod_ActivityLog extends Module
         }
     }
 
+    /**
+     * Log.
+     *
+     * @param mixed $action Action.
+     * @param mixed $subject Subject.
+     * @param array $fields Fields.
+     * @return void
+     */
     private function log($action, $subject, $fields = []): void
     {
         global $wpdb, $wp_query;
@@ -255,11 +336,16 @@ class Mod_ActivityLog extends Module
         $wpdb->insert(WPOPT_TABLE_ACTIVITY_LOG, $fields);
     }
 
+    /**
+     * Get ip.
+     *
+     * @return string
+     */
     private function get_ip(): string
     {
         $server_ip_keys = array(
-            'HTTP_CF_CONNECTING_IP', // CloudFlare
-            'HTTP_TRUE_CLIENT_IP', // CloudFlare Enterprise header
+            'HTTP_CF_CONNECTING_IP', // CloudFlare.
+            'HTTP_TRUE_CLIENT_IP', // CloudFlare Enterprise header.
             'HTTP_CLIENT_IP',
             'HTTP_X_FORWARDED_FOR',
             'HTTP_X_FORWARDED',
@@ -278,6 +364,11 @@ class Mod_ActivityLog extends Module
         return '127.0.0.1';
     }
 
+    /**
+     * Log bad queries.
+     *
+     * @return void
+     */
     public function log_bad_queries(): void
     {
         $raw_url = Rewriter::getInstance()->raw_url;
@@ -368,6 +459,11 @@ class Mod_ActivityLog extends Module
         }
     }
 
+    /**
+     * Get suspicious payloads.
+     *
+     * @return array
+     */
     private function get_suspicious_payloads(): array
     {
         $payloads = [];
@@ -403,6 +499,12 @@ class Mod_ActivityLog extends Module
         return $payloads;
     }
 
+    /**
+     * Normalize suspicious payload.
+     *
+     * @param mixed $value Value.
+     * @return string
+     */
     private function normalize_suspicious_payload($value): string
     {
         if (!is_scalar($value) || $value === '') {
@@ -428,6 +530,13 @@ class Mod_ActivityLog extends Module
         return trim(substr($value, 0, 4000));
     }
 
+    /**
+     * Match suspicious rule.
+     *
+     * @param array  $payloads Payloads.
+     * @param string $regex Regex.
+     * @return array
+     */
     private function match_suspicious_rule(array $payloads, string $regex): array
     {
         $pattern = $regex;
@@ -454,6 +563,11 @@ class Mod_ActivityLog extends Module
         return [];
     }
 
+    /**
+     * Initialize the component.
+     *
+     * @return void
+     */
     protected function init(): void
     {
         $this->log_generator();
@@ -465,6 +579,11 @@ class Mod_ActivityLog extends Module
         }
     }
 
+    /**
+     * Log generator.
+     *
+     * @return void
+     */
     private function log_generator(): void
     {
         if ($this->option('users')) {
@@ -648,6 +767,12 @@ class Mod_ActivityLog extends Module
         }
     }
 
+    /**
+     * Setting fields.
+     *
+     * @param string $filter Filter.
+     * @return array
+     */
     protected function setting_fields($filter = ''): array
     {
         $auto_clear_active = (bool)$this->option('auto_clear', false);
@@ -700,6 +825,11 @@ class Mod_ActivityLog extends Module
         );
     }
 
+    /**
+     * Infos.
+     *
+     * @return array
+     */
     protected function infos(): array
     {
         return [
@@ -713,6 +843,11 @@ class Mod_ActivityLog extends Module
         ];
     }
 
+    /**
+     * Get activity summary.
+     *
+     * @return array
+     */
     private function get_activity_summary(): array
     {
         global $wpdb;
@@ -729,6 +864,12 @@ class Mod_ActivityLog extends Module
         ];
     }
 
+    /**
+     * Get activity daily series.
+     *
+     * @param int $days Days.
+     * @return array
+     */
     private function get_activity_daily_series(int $days = 30): array
     {
         global $wpdb;
@@ -801,6 +942,13 @@ class Mod_ActivityLog extends Module
         );
     }
 
+    /**
+     * Render activity charts.
+     *
+     * @param array $daily_series Daily series.
+     * @param array $summary Summary.
+     * @return string
+     */
     private function render_activity_charts(array $daily_series, array $summary): string
     {
         ob_start();
@@ -837,6 +985,12 @@ class Mod_ActivityLog extends Module
         return ob_get_clean();
     }
 
+    /**
+     * Render activity daily chart.
+     *
+     * @param array $series Series.
+     * @return string
+     */
     private function render_activity_daily_chart(array $series): string
     {
         $daily_rows = $series['series'] ?? [];
@@ -942,6 +1096,11 @@ class Mod_ActivityLog extends Module
         return ob_get_clean();
     }
 
+    /**
+     * Get activity palette.
+     *
+     * @return array
+     */
     private function get_activity_palette(): array
     {
         return array(
@@ -960,6 +1119,11 @@ class Mod_ActivityLog extends Module
         );
     }
 
+    /**
+     * Render activity empty.
+     *
+     * @return string
+     */
     private function render_activity_empty(): string
     {
         return '<div class="wpopt-activity-empty">' . esc_html__('No activity data available yet.', 'wp-optimizer') . '</div>';

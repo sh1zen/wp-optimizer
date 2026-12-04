@@ -1,4 +1,10 @@
 <?php
+/**
+ * Frontend assets.
+ *
+ * @package WPOptimizer
+ */
+
 namespace WPOptimizer\modules\supporters;
 
 use WPS\core\UtilEnv;
@@ -8,6 +14,11 @@ use WPOptimizer\core\PluginInit;
 /** Shared asset policy for WP Optimizer's frontend engines. */
 final class FrontendAssets
 {
+    /**
+     * Boot.
+     *
+     * @return void
+     */
     public static function boot(): void
     {
         // WordPress fires deleted_post for attachments after the database delete succeeds.
@@ -37,17 +48,34 @@ final class FrontendAssets
         do_action('wps_frontend_assets_invalidated');
     }
 
+    /**
+     * Invalidate.
+     *
+     * @return void
+     */
     public static function invalidate(): void
     {
         update_option('wps_frontend_revision', wp_generate_uuid4(), false);
         do_action('wps_frontend_assets_invalidated');
     }
 
+    /**
+     * Revision.
+     *
+     * @return string
+     */
     public static function revision(): string
     {
         return (string)get_option('wps_frontend_revision', '1');
     }
 
+    /**
+     * Watch settings.
+     *
+     * @param string $option Option.
+     * @param array  $sections Sections.
+     * @return void
+     */
     public static function watch_settings(string $option, array $sections): void
     {
         add_action('update_option_' . $option, static function ($old, $new) use ($sections) {
@@ -57,6 +85,11 @@ final class FrontendAssets
         }, 30, 2);
     }
 
+    /**
+     * Page.
+     *
+     * @return string
+     */
     public static function page(): string
     {
         // Personalized/query-string pages never share a generated result.
@@ -67,6 +100,11 @@ final class FrontendAssets
         return self::absolute($uri, home_url('/'));
     }
 
+    /**
+     * Eligible.
+     *
+     * @return bool
+     */
     public static function eligible(): bool
     {
         return !is_admin() && !is_user_logged_in() && !is_preview() && !is_feed()
@@ -75,16 +113,36 @@ final class FrontendAssets
                 && !array_diff_key($_GET, PluginInit::PAGE_TEST_QUERY_ARGS)));
     }
 
+    /**
+     * Rules.
+     *
+     * @param mixed $value Value.
+     * @return array
+     */
     public static function rules($value): array
     {
         return array_values(array_filter(array_map('trim', is_array($value) ? $value : preg_split('/[\r\n]+/', (string)$value))));
     }
 
+    /**
+     * Matches.
+     *
+     * @param string $value Value.
+     * @param mixed  $rules Rules.
+     * @return bool
+     */
     public static function matches(string $value, $rules): bool
     {
         return StringHelper::contains_any($value, self::rules($rules));
     }
 
+    /**
+     * Absolute.
+     *
+     * @param string $url Url.
+     * @param string $base Base.
+     * @return string
+     */
     public static function absolute(string $url, string $base): string
     {
         $url = html_entity_decode(trim($url), ENT_QUOTES, 'UTF-8');
@@ -93,7 +151,11 @@ final class FrontendAssets
         return preg_replace_callback('/[^\x21-\x7E]/u', static function ($m) { return rawurlencode($m[0]); }, $absolute) ?? '';
     }
 
-    /** No network fetching, traversal or mapping remote URLs to local files. */
+    /**
+     * No network fetching, traversal or mapping remote URLs to local files.
+     *
+     * @param string $url Url.
+     */
     public static function local(string $url): string
     {
         $site = wp_parse_url(site_url('/'));
@@ -109,7 +171,11 @@ final class FrontendAssets
         return $file && is_file($file) && strpos(wp_normalize_path($file), rtrim(wp_normalize_path($root), '/') . '/') === 0 ? $file : '';
     }
 
-    /** Fingerprint a local asset without opening its contents. */
+    /**
+     * Fingerprint a local asset without opening its contents.
+     *
+     * @param string $file File.
+     */
     public static function file_signature(string $file): ?array
     {
         clearstatcache(true, $file);
@@ -122,7 +188,11 @@ final class FrontendAssets
             ))));
     }
 
-    /** Keep local version checks independent of the object-cache backend. */
+    /**
+     * Keep local version checks independent of the object-cache backend.
+     *
+     * @param string $url Url.
+     */
     public static function version(string $url): string
     {
         $file = self::local($url);
@@ -130,6 +200,12 @@ final class FrontendAssets
         return $url . ':' . (self::file_signature($file)['version'] ?? 'unavailable');
     }
 
+    /**
+     * Runtime.
+     *
+     * @param string $name Name.
+     * @return string
+     */
     public static function runtime(string $name): string
     {
         $file = WPOPT_ABSPATH . 'assets/' . $name;
@@ -137,6 +213,13 @@ final class FrontendAssets
         return add_query_arg('ver', substr($version, 0, 12), UtilEnv::path_to_url($file, true));
     }
 
+    /**
+     * Inline runtime.
+     *
+     * @param string $name Name.
+     * @param string $id Id.
+     * @return string
+     */
     public static function inline_runtime(string $name, string $id): string
     {
         // WordPress applies the same nonce/attribute filters used by native inline scripts.
@@ -144,12 +227,26 @@ final class FrontendAssets
         return is_readable($file) ? wp_get_inline_script_tag(file_get_contents($file), array('id' => $id)) : '';
     }
 
+    /**
+     * Head.
+     *
+     * @param string $html Html.
+     * @param string $markup Markup.
+     * @return string
+     */
     public static function head(string $html, string $markup): string
     {
         // Early in the head, ahead of stylesheet/script discovery.
         return preg_replace_callback('~<head\b[^>]*>~i', static function ($m) use ($markup) { return $m[0] . "\n" . $markup; }, $html, 1);
     }
 
+    /**
+     * Diagnostic.
+     *
+     * @param string $feature Feature.
+     * @param array  $data Data.
+     * @return void
+     */
     public static function diagnostic(string $feature, array $data): void
     {
         // Persist a sample only when details change, at most once a minute per feature.

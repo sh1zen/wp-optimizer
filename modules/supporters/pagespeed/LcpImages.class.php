@@ -1,10 +1,26 @@
 <?php
+/**
+ * Lcp images.
+ *
+ * @package WPOptimizer
+ */
+
 namespace WPOptimizer\modules\supporters;
 
 /** Per-page image priority, lazy loading and LCP learning for PageSpeed. */
 final class LcpImages
 {
-    /** Coordinate a server-owned image manifest, learned candidates and lazy loading. */
+    /**
+     * Coordinate a server-owned image manifest, learned candidates and lazy loading.
+     *
+     * @param string $html Html.
+     *
+     * @param bool   $learn Learn.
+     *
+     * @param bool   $lazy Lazy.
+     *
+     * @param array  $exclusions Exclusions.
+     */
     public static function transform(string $html, bool $learn, bool $lazy, array $exclusions = array()): string
     {
         if (!class_exists('WP_HTML_Tag_Processor')) { return $html; }
@@ -106,7 +122,17 @@ final class LcpImages
         return FrontendAssets::head($html, $hints);
     }
 
-    /** Discover responsive images, their owning tags and declared backgrounds. */
+    /**
+     * Discover responsive images, their owning tags and declared backgrounds.
+     *
+     * @param string $html Html.
+     *
+     * @param string $page Page.
+     *
+     * @param string $revision Revision.
+     *
+     * @param array  $exclusions Exclusions.
+     */
     private static function discover(string $html, string $page, string $revision, array $exclusions): array
     {
         $scan = new \WP_HTML_Tag_Processor($html);
@@ -189,7 +215,13 @@ final class LcpImages
         return compact('images', 'sources', 'owners', 'versions', 'fingerprint', 'cacheable');
     }
 
-    /** Cache extracted URLs across pages and ordinary WordPress requests. */
+    /**
+     * Cache extracted URLs across pages and ordinary WordPress requests.
+     *
+     * @param array  $signature Signature.
+     *
+     * @param string $revision Revision.
+     */
     private static function stylesheet_urls(array $signature, string $revision): ?array
     {
         $file = $signature['file'];
@@ -207,7 +239,11 @@ final class LcpImages
         return $urls;
     }
 
-    /** Extract URL references without changing CSS rules. */
+    /**
+     * Extract URL references without changing CSS rules.
+     *
+     * @param string $css Css.
+     */
     private static function css_urls(string $css): array
     {
         if ($css === '') { return array(); }
@@ -215,6 +251,11 @@ final class LcpImages
         return $matches[1];
     }
 
+    /**
+     * Receive.
+     *
+     * @return void
+     */
     public static function receive(): void
     {
         foreach (array('key', 'expires', 'token', 'viewport', 'url') as $field) {

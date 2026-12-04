@@ -1,28 +1,75 @@
 <?php
 /**
+ * Gd.
+ *
  * @author    sh1zen
  * @copyright Copyright (C) 2024.
  * @license   http://www.gnu.org/licenses/gpl.html GNU/GPL
+ *
+ * @package WPOptimizer
  */
 
 namespace WPOptimizer\modules\supporters;
 
+/**
+ * Gd class.
+ */
 class GD
 {
+    /**
+     * Width.
+     *
+     * @var int
+     */
     public int $width;
 
+    /**
+     * Height.
+     *
+     * @var int
+     */
     public int $height;
 
+    /**
+     * Type.
+     *
+     * @var int
+     */
     public int $type;
 
+    /**
+     * Conversion type.
+     *
+     * @var int
+     */
     private int $conversion_type;
 
+    /**
+     * Image.
+     *
+     * @var mixed
+     */
     private $image;
 
+    /**
+     * Info.
+     *
+     * @var mixed
+     */
     private $info;
 
+    /**
+     * Quality.
+     *
+     * @var int
+     */
     private int $quality;
 
+    /**
+     * Set up the instance.
+     *
+     * @param string $file File.
+     */
     public function __construct($file = '')
     {
         if (!extension_loaded('gd') && !extension_loaded('gd2')) {
@@ -38,6 +85,11 @@ class GD
         return true;
     }
 
+    /**
+     * Clear.
+     *
+     * @return void
+     */
     public function clear()
     {
         if ($this->image) {
@@ -53,6 +105,12 @@ class GD
         $this->conversion_type = IMAGETYPE_UNKNOWN;
     }
 
+    /**
+     * Load.
+     *
+     * @param mixed $file File.
+     * @return mixed
+     */
     public function load($file)
     {
         $string = @file_get_contents($file);
@@ -60,6 +118,12 @@ class GD
         return $this->load_from_string($string);
     }
 
+    /**
+     * Load from string.
+     *
+     * @param mixed $string String.
+     * @return mixed
+     */
     public function load_from_string($string)
     {
         $this->clear();
@@ -87,16 +151,16 @@ class GD
             if (isset($imageinfo["APP1"])) {
                 $exiflength = strlen($imageinfo['APP1']) + 2;
                 if ($exiflength <= 0xFFFF) {
-                    // Construct EXIF segment
+                    // Construct EXIF segment.
                     $this->info['exif'] = chr(0xFF) . chr(0xE1) . chr(($exiflength >> 8) & 0xFF) . chr($exiflength & 0xFF) . $imageinfo['APP1'];
                 }
             }
 
-            // Prepare IPTC data bytes from source file
+            // Prepare IPTC data bytes from source file.
             if (isset($imageinfo["APP13"])) {
                 $iptclength = strlen($imageinfo['APP13']) + 2;
                 if ($iptclength <= 0xFFFF) {
-                    // Construct IPTC segment
+                    // Construct IPTC segment.
                     $this->info['iptc'] = chr(0xFF) . chr(0xED) . chr(($iptclength >> 8) & 0xFF) . chr($iptclength & 0xFF) . $imageinfo['APP13'];
                 }
             }
@@ -108,7 +172,7 @@ class GD
     /**
      * Check if the raw image data represents an image in WebP format.
      *
-     * @param string $data
+     * @param string $data Data.
      *
      * @return bool
      */
@@ -117,6 +181,11 @@ class GD
         return substr($data, 8, 7) === 'WEBPVP8';
     }
 
+    /**
+     * Get image mime type.
+     *
+     * @return mixed
+     */
     public function getImageMimeType()
     {
         $type = $this->conversion_type ? $this->conversion_type : $this->type;
@@ -161,17 +230,36 @@ class GD
         return $imageType;
     }
 
+    /**
+     * Set image compression quality.
+     *
+     * @param mixed $quality Quality.
+     * @return void
+     */
     public function setImageCompressionQuality($quality)
     {
         $this->quality = $quality;
     }
 
+    /**
+     * Set image format.
+     *
+     * @param mixed $format Format.
+     * @return bool
+     */
     public function setImageFormat($format): bool
     {
         $this->conversion_type = $this->extension_to_imageType($format);
         return $this->conversion_type !== IMAGETYPE_UNKNOWN;
     }
 
+    /**
+     * Extension to image type.
+     *
+     * @param mixed $extension Extension.
+     * @param mixed $unknown Unknown.
+     * @return mixed
+     */
     private function extension_to_imageType($extension, $unknown = IMAGETYPE_UNKNOWN)
     {
         $extension = strtolower($extension);
@@ -227,11 +315,23 @@ class GD
         return $imageType;
     }
 
+    /**
+     * Strip image.
+     *
+     * @return void
+     */
     public function stripImage()
     {
         $this->info = null;
     }
 
+    /**
+     * Write image.
+     *
+     * @param mixed $image_path Image path.
+     * @param bool  $cleanup Cleanup.
+     * @return mixed
+     */
     public function writeImage($image_path, $cleanup = true)
     {
         $type = $this->conversion_type ? $this->conversion_type : $this->type;
@@ -293,10 +393,18 @@ class GD
         return $return;
     }
 
+    /**
+     * Pack exif iptc.
+     *
+     * @param mixed $image Image.
+     * @param mixed $exif Exif.
+     * @param mixed $iptc Iptc.
+     * @return mixed
+     */
     private function pack_exif_iptc($image, $exif = null, $iptc = null)
     {
         $destfilecontent = substr($image, 2);
-        // Variable accumulates new & original IPTC application segments
+        // Variable accumulates new & original IPTC application segments.
         $portiontoadd = chr(0xFF) . chr(0xD8);
         $exifadded = empty($exif);
         $iptcadded = empty($iptc);
@@ -304,7 +412,7 @@ class GD
         while ((substr($destfilecontent, 0, 2) & 0xFFF0) === 0xFFE0) {
 
             $segmentlen = (substr($destfilecontent, 2, 2) & 0xFFFF);
-            // Last 4 bits of second byte is IPTC segment #
+            // Last 4 bits of second byte is IPTC segment #.
             $iptcsegmentnumber = (substr($destfilecontent, 1, 1) & 0x0F);
             if ($segmentlen <= 2) {
                 return false;
@@ -330,10 +438,10 @@ class GD
             $destfilecontent = substr($destfilecontent, $segmentlen + 2);
         }
         if (!$exifadded) {
-            $portiontoadd .= $exif;  //  Add EXIF data if not added already
+            $portiontoadd .= $exif;  // Add EXIF data if not added already.
         }
         if (!$iptcadded) {
-            $portiontoadd .= $iptc;  //  Add IPTC data if not added already
+            $portiontoadd .= $iptc;  // Add IPTC data if not added already.
         }
 
         return $portiontoadd . $destfilecontent;
@@ -342,9 +450,9 @@ class GD
     /**
      * Set image resource (after using a raw gd command)
      *
-     * @param $resource
-     * @param int $type
-     * @param null $info array(exif => ..., iptc => ...)
+     * @param mixed $resource Resource.
+     * @param int   $type Type.
+     * @param null  $info array(exif => ..., iptc => ...).
      * @return bool
      */
     public function setResource($resource, int $type, $info = null)
@@ -362,12 +470,26 @@ class GD
         return true;
     }
 
+    /**
+     * Check whether gd image.
+     *
+     * @param mixed $image Image.
+     * @return mixed
+     */
     public function is_gd_image($image)
     {
         return ((is_resource($image) and 'gd' === get_resource_type($image)) or (is_object($image) and $image instanceof \GdImage));
     }
 
-    /** Resize the image and record the dimensions of the resulting GD resource. */
+    /**
+     * Resize the image and record the dimensions of the resulting GD resource.
+     *
+     * @param mixed $width Width.
+     *
+     * @param mixed $height Height.
+     *
+     * @param bool  $bestfit Bestfit.
+     */
     public function scaleImage($width, $height, $bestfit = false)
     {
         if (!$this->image || $width < 1 || $height < 1 || ($this->width <= $width && $this->height <= $height)) {

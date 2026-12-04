@@ -1,8 +1,12 @@
 <?php
 /**
+ * Widget.
+ *
  * @author    sh1zen
  * @copyright Copyright (C) 2024.
  * @license   http://www.gnu.org/licenses/gpl.html GNU/GPL
+ *
+ * @package WPOptimizer
  */
 
 namespace WPOptimizer\modules;
@@ -12,17 +16,47 @@ use WPS\core\List_Table;
 use WPS\core\UtilEnv;
 use WPS\modules\Module;
 
+/**
+ * Mod widget class.
+ */
 class Mod_Widget extends Module
 {
+    /**
+     * Name.
+     *
+     * @var string|null
+     */
     public static ?string $name = "Widget";
 
 
+    /**
+     * Paths.
+     *
+     * @var array
+     */
     private array $paths = [];
 
+    /**
+     * Cache.
+     *
+     * @var array
+     */
     private array $cache = [];
 
+    /**
+     * Context.
+     *
+     * @var string
+     */
     protected string $context = 'wpopt';
 
+    /**
+     * Cleanup.
+     *
+     * @param array $settings Settings.
+     * @param array $all_settings All settings.
+     * @return bool
+     */
     public function cleanup(array $settings = array(), array $all_settings = array()): bool
     {
         wps('wpopt')->options->remove_all('cache', 'folder_size');
@@ -30,6 +64,11 @@ class Mod_Widget extends Module
         return true;
     }
 
+    /**
+     * Initialize the component.
+     *
+     * @return void
+     */
     protected function init(): void
     {
         $this->paths = array_filter($this->option('folder-size.paths', []));
@@ -68,6 +107,12 @@ class Mod_Widget extends Module
         }
     }
 
+    /**
+     * Generate id.
+     *
+     * @param mixed $path Path.
+     * @return string
+     */
     private function generate_id($path): string
     {
         $path = preg_replace('/[^a-z0-9-_.]/', '', strtolower($path));
@@ -96,6 +141,11 @@ class Mod_Widget extends Module
         echo '</style>';
     }
 
+    /**
+     * Wp dashboard serverinfo.
+     *
+     * @return void
+     */
     public function wp_dashboard_serverinfo(): void
     {
         global $wpdb;
@@ -128,6 +178,12 @@ class Mod_Widget extends Module
         <?php
     }
 
+    /**
+     * Get mysql usages.
+     *
+     * @param mixed $scope Scope.
+     * @return mixed
+     */
     private function get_mysql_usages($scope)
     {
         global $wpdb;
@@ -147,6 +203,13 @@ class Mod_Widget extends Module
         return $usage;
     }
 
+    /**
+     * Wp dashboard foldersize.
+     *
+     * @param mixed $var Var.
+     * @param array $args Args.
+     * @return void
+     */
     public function wp_dashboard_foldersize($var, $args = array()): void
     {
         $this->reset_folder_size_state();
@@ -161,6 +224,12 @@ class Mod_Widget extends Module
         echo $this->render_dashboard_folders_table(is_array($directories) ? $directories : array());
     }
 
+    /**
+     * Render dashboard info table.
+     *
+     * @param array $serverInfo Server info.
+     * @return string
+     */
     private function render_dashboard_info_table(array $serverInfo): string
     {
         $rows = array();
@@ -183,6 +252,12 @@ class Mod_Widget extends Module
         ));
     }
 
+    /**
+     * Render dashboard folders table.
+     *
+     * @param array $directories Directories.
+     * @return string
+     */
     private function render_dashboard_folders_table(array $directories): string
     {
         $rows = $this->get_directory_rows($directories);
@@ -202,6 +277,11 @@ class Mod_Widget extends Module
         ));
     }
 
+    /**
+     * Reset folder size state.
+     *
+     * @return void
+     */
     private function reset_folder_size_state()
     {
         $this->cache = [];
@@ -210,7 +290,7 @@ class Mod_Widget extends Module
     /**
      * Prints the list of folders and its sizes
      *
-     * @param array $directories List of folders inside a directory
+     * @param array $directories List of folders inside a directory.
      */
     private function get_directory_rows(array $directories): array
     {
@@ -245,6 +325,12 @@ class Mod_Widget extends Module
         echo "<p><label><input name='$name' id='$name' type='checkbox' value='1' />" . __('Check to empty the saved snapshots', 'wp-optimizer') . "</label><br /><em style='margin-left: 23px'>$cache_msg</em></p>";
     }
 
+    /**
+     * Setting fields.
+     *
+     * @param string $filter Filter.
+     * @return array
+     */
     protected function setting_fields($filter = ''): array
     {
         return $this->group_setting_fields(

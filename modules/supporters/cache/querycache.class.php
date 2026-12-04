@@ -1,8 +1,12 @@
 <?php
 /**
+ * Querycache.
+ *
  * @author    sh1zen
  * @copyright Copyright (C) 2024.
  * @license   http://www.gnu.org/licenses/gpl.html GNU/GPL
+ *
+ * @package WPOptimizer
  */
 
 namespace WPOptimizer\modules\supporters;
@@ -12,14 +16,32 @@ use WPS\core\Storage;
 
 require_once __DIR__ . '/querycache_types.class.php';
 
+/**
+ * Query cache class.
+ */
 class QueryCache extends Cache_Dispatcher
 {
-    // fix child invoking
+    // fix child invoking.
+    /**
+     * Instance.
+     *
+     * @var Cache_Dispatcher|null
+     */
     protected static ?Cache_Dispatcher $_Instance;
 
     private const REVISION_GROUP = 'query-revisions';
     private const ID_BUCKET_COUNT = 256;
+    /**
+     * Data.
+     *
+     * @var array
+     */
     private array $data = [];
+    /**
+     * Request policy.
+     *
+     * @var CacheRequestPolicy|null
+     */
     private ?CacheRequestPolicy $request_policy = null;
 
     /** Revisions are durable immediately, including on requests that skipped cache lookup. */
@@ -29,7 +51,14 @@ class QueryCache extends Cache_Dispatcher
         return $storage ?? ($storage = new Storage('wpopt', true, false, true, true));
     }
 
-    /** Make older files unreachable. Their normal expiry handles physical deletion. */
+    /**
+     * Make older files unreachable. Their normal expiry handles physical deletion.
+     *
+     * @param array $scopes Scopes.
+     *
+     * @param int   $blog_id Blog id.
+     * @throws \RuntimeException If the operation cannot be completed.
+     */
     public static function invalidate_scopes(array $scopes, int $blog_id = 0): void
     {
         $storage = self::revision_storage();
@@ -41,27 +70,55 @@ class QueryCache extends Cache_Dispatcher
         }
     }
 
+    /**
+     * Post id scope.
+     *
+     * @param int $post_id Post id.
+     * @return string
+     */
     private static function post_id_scope(int $post_id): string
     {
         return 'id-' . ($post_id % self::ID_BUCKET_COUNT);
     }
 
+    /**
+     * Post type scope.
+     *
+     * @param string $post_type Post type.
+     * @return string
+     */
     private static function post_type_scope(string $post_type): string
     {
         return 'type-' . sanitize_key($post_type);
     }
 
+    /**
+     * Invalidate post.
+     *
+     * @param \WP_Post $post Post.
+     * @return void
+     */
     public static function invalidate_post(\WP_Post $post): void
     {
         self::invalidate_scopes(array('wide', self::post_type_scope($post->post_type), self::post_id_scope((int)$post->ID)));
     }
 
+    /**
+     * Invalidate post type.
+     *
+     * @param string $post_type Post type.
+     * @return void
+     */
     public static function invalidate_post_type(string $post_type): void
     {
         self::invalidate_scopes(array(self::post_type_scope($post_type)));
     }
 
-    /** Resolve scope from the query, including posts that could enter a future result. */
+    /**
+     * Resolve scope from the query, including posts that could enter a future result.
+     *
+     * @param \WP_Query $query Query.
+     */
     private function query_scopes(\WP_Query $query): array
     {
         foreach (array(
@@ -102,6 +159,12 @@ class QueryCache extends Cache_Dispatcher
         }
         return $scopes;
     }
+    /**
+     * Extract post ids.
+     *
+     * @param mixed $posts Posts.
+     * @return array|null
+     */
     private function extract_post_ids($posts): ?array
     {
         if (!is_array($posts)) {
@@ -134,6 +197,12 @@ class QueryCache extends Cache_Dispatcher
         return $post_ids;
     }
 
+    /**
+     * Restore cached posts.
+     *
+     * @param mixed $cached_posts Cached posts.
+     * @return array|null
+     */
     private function restore_cached_posts($cached_posts): ?array
     {
         $post_ids = $this->extract_post_ids($cached_posts);
@@ -156,7 +225,11 @@ class QueryCache extends Cache_Dispatcher
         return $posts;
     }
 
-    /** Isolate cached post objects from mutation by later result filters. */
+    /**
+     * Isolate cached post objects from mutation by later result filters.
+     *
+     * @param mixed $posts Posts.
+     */
     private function copy_post_snapshot($posts): ?array
     {
         if (!is_array($posts)) {
@@ -173,6 +246,12 @@ class QueryCache extends Cache_Dispatcher
         return $snapshot;
     }
 
+    /**
+     * Cache delete.
+     *
+     * @param string $key Key.
+     * @return void
+     */
     private function cache_delete(string $key): void
     {
         if ($key === '') {
@@ -182,6 +261,11 @@ class QueryCache extends Cache_Dispatcher
         wps('wpopt')->storage->delete(static::get_cache_group(), $key);
     }
 
+    /**
+     * Request is cacheable.
+     *
+     * @return bool
+     */
     private function request_is_cacheable(): bool
     {
         if ($this->runtime_cache_is_suspended()) {
@@ -195,11 +279,21 @@ class QueryCache extends Cache_Dispatcher
         return true;
     }
 
+    /**
+     * Runtime cache is suspended.
+     *
+     * @return bool
+     */
     private function runtime_cache_is_suspended(): bool
     {
         return function_exists('wpopt_cache_runtime_is_suspended') && wpopt_cache_runtime_is_suspended('wp_query');
     }
 
+    /**
+     * Request policy.
+     *
+     * @return CacheRequestPolicy
+     */
     private function request_policy(): CacheRequestPolicy
     {
         if (!$this->request_policy) {
@@ -211,6 +305,12 @@ class QueryCache extends Cache_Dispatcher
         return $this->request_policy;
     }
 
+    /**
+     * Query type is cacheable.
+     *
+     * @param \WP_Query $wp_query Wp query.
+     * @return bool
+     */
     private function query_type_is_cacheable(\WP_Query $wp_query): bool
     {
         $allowed_types = QueryCacheTypes::normalize($this->options['query_types'] ?? QueryCacheTypes::DEFAULT_TYPES, true);
@@ -222,6 +322,12 @@ class QueryCache extends Cache_Dispatcher
         return !empty(array_intersect($allowed_types, $this->get_query_types($wp_query)));
     }
 
+    /**
+     * Get query types.
+     *
+     * @param \WP_Query $wp_query Wp query.
+     * @return array
+     */
     private function get_query_types(\WP_Query $wp_query): array
     {
         $types = array();
@@ -278,6 +384,12 @@ class QueryCache extends Cache_Dispatcher
         return array_values(array_unique($types));
     }
 
+    /**
+     * Get query post types.
+     *
+     * @param array $query_vars Query vars.
+     * @return array
+     */
     private function get_query_post_types(array $query_vars): array
     {
         $post_type = $query_vars['post_type'] ?? '';
@@ -301,6 +413,12 @@ class QueryCache extends Cache_Dispatcher
         return array_values(array_filter(array_map('sanitize_key', (array)$post_type)));
     }
 
+    /**
+     * Query has taxonomy constraints.
+     *
+     * @param array $query_vars Query vars.
+     * @return bool
+     */
     private function query_has_taxonomy_constraints(array $query_vars): bool
     {
         foreach (array('cat', 'category_name', 'category__and', 'category__in', 'category__not_in', 'tag', 'tag_id', 'tag__and', 'tag__in', 'tag__not_in', 'tag_slug__and', 'tag_slug__in', 'tax_query') as $key) {
@@ -312,16 +430,36 @@ class QueryCache extends Cache_Dispatcher
         return false;
     }
 
+    /**
+     * Query has meta constraints.
+     *
+     * @param array $query_vars Query vars.
+     * @return bool
+     */
     private function query_has_meta_constraints(array $query_vars): bool
     {
         return !empty($query_vars['meta_query']) || !empty($query_vars['meta_key']);
     }
 
+    /**
+     * Query has search constraints.
+     *
+     * @param \WP_Query $wp_query Wp query.
+     * @param array     $query_vars Query vars.
+     * @return bool
+     */
     private function query_has_search_constraints(\WP_Query $wp_query, array $query_vars): bool
     {
         return $wp_query->is_search() || isset($query_vars['s']) && trim((string)$query_vars['s']) !== '';
     }
 
+    /**
+     * Query has author constraints.
+     *
+     * @param \WP_Query $wp_query Wp query.
+     * @param array     $query_vars Query vars.
+     * @return bool
+     */
     private function query_has_author_constraints(\WP_Query $wp_query, array $query_vars): bool
     {
         foreach (array('author', 'author_name', 'author__in', 'author__not_in') as $key) {
@@ -333,6 +471,13 @@ class QueryCache extends Cache_Dispatcher
         return $wp_query->is_author();
     }
 
+    /**
+     * Query has date constraints.
+     *
+     * @param \WP_Query $wp_query Wp query.
+     * @param array     $query_vars Query vars.
+     * @return bool
+     */
     private function query_has_date_constraints(\WP_Query $wp_query, array $query_vars): bool
     {
         foreach (array('year', 'monthnum', 'w', 'day', 'hour', 'minute', 'second', 'm', 'date_query') as $key) {
@@ -344,6 +489,12 @@ class QueryCache extends Cache_Dispatcher
         return $wp_query->is_date();
     }
 
+    /**
+     * Query has id constraints.
+     *
+     * @param array $query_vars Query vars.
+     * @return bool
+     */
     private function query_has_id_constraints(array $query_vars): bool
     {
         foreach (array('p', 'page_id', 'attachment_id', 'name', 'pagename', 'post__in', 'post__not_in', 'post_name__in') as $key) {
@@ -355,7 +506,11 @@ class QueryCache extends Cache_Dispatcher
         return false;
     }
 
-    /** Key the filtered request before WordPress can split it into an ID-only query. */
+    /**
+     * Key the filtered request before WordPress can split it into an ID-only query.
+     *
+     * @param \WP_Query $wp_query Wp query.
+     */
     private function get_query_cache_key(\WP_Query $wp_query): string
     {
         global $wpdb;
@@ -381,6 +536,13 @@ class QueryCache extends Cache_Dispatcher
         ));
     }
 
+    /**
+     * Action posts pre query.
+     *
+     * @param mixed     $posts Posts.
+     * @param \WP_Query $wp_query Wp query.
+     * @return mixed
+     */
     public function action_posts_pre_query($posts, \WP_Query $wp_query)
     {
         $query_id = spl_object_id($wp_query);
@@ -441,6 +603,13 @@ class QueryCache extends Cache_Dispatcher
         return $posts;
     }
 
+    /**
+     * Action posts results.
+     *
+     * @param mixed     $posts Posts.
+     * @param \WP_Query $wp_query Wp query.
+     * @return mixed
+     */
     public function action_posts_results($posts, \WP_Query $wp_query)
     {
         if ($this->runtime_cache_is_suspended()) {
@@ -467,7 +636,13 @@ class QueryCache extends Cache_Dispatcher
         return $posts;
     }
 
-    /** Publish under the revisions captured before SQL was executed. */
+    /**
+     * Publish under the revisions captured before SQL was executed.
+     *
+     * @param mixed     $posts Posts.
+     *
+     * @param \WP_Query $wp_query Wp query.
+     */
     public function commit($posts, \WP_Query $wp_query)
     {
         if ($this->runtime_cache_is_suspended()) {
@@ -494,6 +669,11 @@ class QueryCache extends Cache_Dispatcher
         return $posts;
     }
 
+    /**
+     * Launcher.
+     *
+     * @return void
+     */
     protected function launcher()
     {
         if (!$this->request_is_cacheable()) {

@@ -1,8 +1,12 @@
 <?php
 /**
+ * Wpmails table.
+ *
  * @author    sh1zen
  * @copyright Copyright (C) 2024.
  * @license   http://www.gnu.org/licenses/gpl.html GNU/GPL
+ *
+ * @package WPOptimizer
  */
 
 namespace WPOptimizer\modules\supporters;
@@ -24,15 +28,25 @@ use WPS\core\UtilEnv;
  */
 class WPMails extends \WPS\core\List_Table
 {
+    /**
+     * Action hook.
+     *
+     * @var string
+     */
     private string $action_hook;
 
+    /**
+     * Set up the instance.
+     *
+     * @param array $args Args.
+     */
     public function __construct($args = array())
     {
         $this->modes = array(
             'list' => __('List view', 'wp-optimizer'),
         );
 
-        //$this->settings = $args['settings'];
+        // $this->settings = $args['settings'];
         $this->action_hook = $args['action_hook'] ?? '';
 
         parent::__construct(
@@ -45,6 +59,13 @@ class WPMails extends \WPS\core\List_Table
         );
     }
 
+    /**
+     * Search box.
+     *
+     * @param mixed $text Text.
+     * @param mixed $input_id Input id.
+     * @return void
+     */
     public function search_box($text, $input_id)
     {
         $search_data = $this->get_search_term($_REQUEST);
@@ -59,6 +80,12 @@ class WPMails extends \WPS\core\List_Table
         <?php
     }
 
+    /**
+     * Extra tablenav.
+     *
+     * @param mixed $which Which.
+     * @return void
+     */
     public function extra_tablenav($which)
     {
         if ('top' !== $which) {
@@ -106,6 +133,11 @@ class WPMails extends \WPS\core\List_Table
         echo '</div>';
     }
 
+    /**
+     * Extra tablenav footer.
+     *
+     * @return void
+     */
     public function extra_tablenav_footer()
     {
         $actions = [
@@ -129,6 +161,13 @@ class WPMails extends \WPS\core\List_Table
         <?php
     }
 
+    /**
+     * Get filtered link.
+     *
+     * @param string $name Name.
+     * @param string $value Value.
+     * @return string
+     */
     private function get_filtered_link($name = '', $value = ''): string
     {
         $base_page_url = wps_module_panel_url('wp_mail');
@@ -140,6 +179,12 @@ class WPMails extends \WPS\core\List_Table
         return add_query_arg($name, $value, $base_page_url);
     }
 
+    /**
+     * Get search term.
+     *
+     * @param mixed $request Request.
+     * @return string
+     */
     private function get_search_term($request): string
     {
         $search = $request['s'] ?? '';
@@ -151,6 +196,14 @@ class WPMails extends \WPS\core\List_Table
         return sanitize_text_field(wp_unslash((string)$search));
     }
 
+    /**
+     * Render filter link.
+     *
+     * @param string $name Name.
+     * @param mixed  $value Value.
+     * @param string $label Label.
+     * @return string
+     */
     private function render_filter_link(string $name, $value, string $label): string
     {
         return sprintf(
@@ -160,6 +213,12 @@ class WPMails extends \WPS\core\List_Table
         );
     }
 
+    /**
+     * Render array value.
+     *
+     * @param string $value Value.
+     * @return string
+     */
     private function render_array_value(string $value): string
     {
         $items = array_filter(array_map('trim', explode(',', $value)), static function ($item) {
@@ -169,6 +228,12 @@ class WPMails extends \WPS\core\List_Table
         return '<span>' . esc_html(var_export(array_values($items), true)) . '</span>';
     }
 
+    /**
+     * Format message text.
+     *
+     * @param string $message Message.
+     * @return string
+     */
     private function format_message_text(string $message): string
     {
         if ('' === trim($message)) {
@@ -200,6 +265,13 @@ class WPMails extends \WPS\core\List_Table
         return trim($message);
     }
 
+    /**
+     * Trim message preview.
+     *
+     * @param string $message Message.
+     * @param int    $word_limit Word limit.
+     * @return array
+     */
     private function trim_message_preview(string $message, int $word_limit = 20): array
     {
         $single_line_message = preg_replace('/\s+/u', ' ', trim($message)) ?: trim($message);
@@ -217,6 +289,12 @@ class WPMails extends \WPS\core\List_Table
         return [implode(' ', array_slice($words, 0, $word_limit)) . '...', true];
     }
 
+    /**
+     * Render message value.
+     *
+     * @param mixed $item Item.
+     * @return string
+     */
     private function render_message_value($item): string
     {
         $message = $this->format_message_text((string)($item->message ?? ''));
@@ -241,6 +319,13 @@ class WPMails extends \WPS\core\List_Table
         return $output;
     }
 
+    /**
+     * Column default.
+     *
+     * @param mixed $item Item.
+     * @param mixed $column_name Column name.
+     * @return mixed
+     */
     public function column_default($item, $column_name)
     {
         switch ($column_name) {
@@ -282,6 +367,12 @@ class WPMails extends \WPS\core\List_Table
         return $return;
     }
 
+    /**
+     * Get items.
+     *
+     * @param bool $use_limit Use limit.
+     * @return mixed
+     */
     public function get_items($use_limit = false)
     {
         parse_str(parse_url($_REQUEST['_wp_http_referer'] ?? '', PHP_URL_QUERY) ?: '', $referrer_request);
@@ -300,6 +391,12 @@ class WPMails extends \WPS\core\List_Table
         return $query->offset($offset)->action('select')->columns('*')->query();
     }
 
+    /**
+     * Parse query.
+     *
+     * @param string $request Request.
+     * @return Query
+     */
     private function parse_query($request = ''): Query
     {
         if (empty($request)) {
@@ -349,11 +446,23 @@ class WPMails extends \WPS\core\List_Table
         return $query;
     }
 
+    /**
+     * Get items per page.
+     *
+     * @param mixed $option Option.
+     * @param int   $default_value Default value.
+     * @return mixed
+     */
     protected function get_items_per_page($option, $default_value = 20)
     {
         return 30;
     }
 
+    /**
+     * Prepare items.
+     *
+     * @return void
+     */
     public function prepare_items()
     {
         $query = $this->parse_query();
@@ -373,6 +482,11 @@ class WPMails extends \WPS\core\List_Table
         ));
     }
 
+    /**
+     * Get columns.
+     *
+     * @return mixed
+     */
     public function get_columns()
     {
         return array(
@@ -385,11 +499,21 @@ class WPMails extends \WPS\core\List_Table
         );
     }
 
+    /**
+     * Get hidden columns.
+     *
+     * @return mixed
+     */
     protected function get_hidden_columns()
     {
         return [];
     }
 
+    /**
+     * Get sortable columns.
+     *
+     * @return mixed
+     */
     protected function get_sortable_columns()
     {
         return array(
@@ -398,6 +522,11 @@ class WPMails extends \WPS\core\List_Table
         );
     }
 
+    /**
+     * No items.
+     *
+     * @return void
+     */
     public function no_items()
     {
         _e('No Mails found.', 'wp-optimizer');
