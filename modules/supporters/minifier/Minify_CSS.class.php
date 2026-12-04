@@ -1,14 +1,21 @@
 <?php
 /**
+ * Minify css.
+ *
  * @author    sh1zen
  * @copyright Copyright (C) 2024.
  * @license   http://www.gnu.org/licenses/gpl.html GNU/GPL
+ *
+ * @package WPOptimizer
  */
 
 namespace WPOptimizer\modules\supporters;
 
 use WPS\core\UtilEnv;
 
+/**
+ * Minify css class.
+ */
 class Minify_CSS extends Minify
 {
     private const PLACEHOLDER_PREFIX = "\x1A";
@@ -18,9 +25,24 @@ class Minify_CSS extends Minify
 "(?:[^"\\]|\\[\s\S])*+"|'(?:[^'\\]|\\[\s\S])*+'
 REGEX;
 
+    /**
+     * Preserved.
+     *
+     * @var array
+     */
     private array $preserved = [];
+    /**
+     * Preserved index.
+     *
+     * @var int
+     */
     private int $preservedIndex = 0;
 
+    /**
+     * Run.
+     *
+     * @return void
+     */
     public function run(): void
     {
         $css = $this->content;
@@ -29,7 +51,7 @@ REGEX;
         $this->preservedIndex = 0;
 
         $base = $this->options['source_url'] ?? '';
-        if ($base === '' && !empty($this->options['file_path'])) {
+        if ('' === $base && !empty($this->options['file_path'])) {
             $path = str_replace('\\', '/', $this->options['file_path']);
             $directory = substr($path, -1) === '/' ? $path : dirname($path);
             $base = rtrim(UtilEnv::path_to_url($directory), '/') . '/stylesheet.css';
@@ -52,7 +74,13 @@ REGEX;
         $this->content = trim($this->restorePreserved($css));
     }
 
-    /** Protect CSS tokens and resolve relocatable references against their original URL. */
+    /**
+     * Protect CSS tokens and resolve relocatable references against their original URL.
+     *
+     * @param string $css Css.
+     *
+     * @param string $base Base.
+     */
     private function preserveTokens(string $css, string $base): string
     {
         $pattern = <<<'REGEX'
@@ -65,7 +93,7 @@ REGEX;
 ~ix
 REGEX;
         return preg_replace_callback(sprintf($pattern, self::STRING_TOKEN), function (array $match) use ($base): string {
-            if (isset($match['comment']) && $match['comment'] !== '') {
+            if (isset($match['comment']) && '' !== $match['comment']) {
                 return substr($match[0], 0, 3) === '/*!' ? $this->preserve($match[0]) : '';
             }
             if (!empty($match['import'])) {
@@ -78,17 +106,29 @@ REGEX;
         }, $css);
     }
 
-    /** Keep CSS quoting and same-document fragment references. */
+    /**
+     * Keep CSS quoting and same-document fragment references.
+     *
+     * @param string $value Value.
+     *
+     * @param string $base Base.
+     */
     private function rebaseReference(string $value, string $base): string
     {
-        if ($base === '' || $value === '') { return $value; }
-        $quote = $value[0] === '"' || $value[0] === "'" ? $value[0] : '';
-        $url = $quote === '' ? $value : substr($value, 1, -1);
-        if ($url === '' || preg_match('~^(?:[/#]|[a-z][a-z\d+.-]*:)~i', $url)) { return $value; }
+        if ('' === $base || '' === $value) { return $value; }
+        $quote = '"' === $value[0] || "'" === $value[0] ? $value[0] : '';
+        $url = '' === $quote ? $value : substr($value, 1, -1);
+        if ('' === $url || preg_match('~^(?:[/#]|[a-z][a-z\d+.-]*:)~i', $url)) { return $value; }
 
         return $quote . \WP_Http::make_absolute_url($url, $base) . $quote;
     }
 
+    /**
+     * Preserve.
+     *
+     * @param string $content Content.
+     * @return string
+     */
     private function preserve(string $content): string
     {
         $placeholder = self::PLACEHOLDER_PREFIX . $this->preservedIndex . self::PLACEHOLDER_SUFFIX;
@@ -97,6 +137,12 @@ REGEX;
         return $placeholder;
     }
 
+    /**
+     * Preserve math functions.
+     *
+     * @param string $css Css.
+     * @return string
+     */
     private function preserveMathFunctions(string $css): string
     {
         $pattern = '#\b(calc|min|max|clamp)\s*\(#i';
@@ -112,16 +158,16 @@ REGEX;
 
             while ($i < $len && $depth > 0) {
                 $char = $css[$i];
-                if ($char === '(') {
+                if ('(' === $char) {
                     $depth++;
                 }
-                elseif ($char === ')') {
+                elseif (')' === $char) {
                     $depth--;
                 }
                 $i++;
             }
 
-            if ($depth === 0) {
+            if (0 === $depth) {
                 $fullMatch = substr($css, $funcStart, $i - $funcStart);
                 $placeholder = $this->preserve($fullMatch);
                 $css = substr($css, 0, $funcStart) . $placeholder . substr($css, $i);
@@ -135,6 +181,12 @@ REGEX;
         return $css;
     }
 
+    /**
+     * Restore preserved.
+     *
+     * @param string $css Css.
+     * @return string
+     */
     private function restorePreserved(string $css): string
     {
         if (empty($this->preserved)) {

@@ -1,4 +1,9 @@
 <?php
+/**
+ * 2 9 5.
+ *
+ * @package WPOptimizer
+ */
 
 use WPOptimizer\modules\supporters\StaticCacheDirectAccess;
 use WPOptimizer\modules\supporters\StaticCacheRules;

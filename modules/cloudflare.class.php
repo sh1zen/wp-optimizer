@@ -1,6 +1,8 @@
 <?php
 /**
  * Cloudflare cache purge integration.
+ *
+ * @package WPOptimizer
  */
 
 namespace WPOptimizer\modules;
@@ -11,20 +13,46 @@ use WPS\core\UtilEnv;
 use WPS\modules\Module;
 use WPOptimizer\core\PluginInit;
 
+/**
+ * Mod cloudflare class.
+ */
 class Mod_Cloudflare extends Module
 {
+    /**
+     * Name.
+     *
+     * @var string|null
+     */
     public static ?string $name = 'Cloudflare';
 
 
+    /**
+     * Context.
+     *
+     * @var string
+     */
     protected string $context = 'wpopt';
 
     private const API_BASE = 'https://api.cloudflare.com/client/v4';
 
+    /**
+     * Cleanup.
+     *
+     * @param array $settings Settings.
+     * @param array $all_settings All settings.
+     * @return bool
+     */
     public function cleanup(array $settings = array(), array $all_settings = array()): bool
     {
         return wp_clear_scheduled_hook(PluginInit::CLOUDFLARE_PURGE_HOOK) !== false;
     }
 
+    /**
+     * Restricted access.
+     *
+     * @param string $context Context.
+     * @return bool
+     */
     public function restricted_access($context = ''): bool
     {
         switch ($context) {
@@ -38,6 +66,11 @@ class Mod_Cloudflare extends Module
         }
     }
 
+    /**
+     * Enqueue scripts.
+     *
+     * @return void
+     */
     public function enqueue_scripts(): void
     {
         parent::enqueue_scripts();
@@ -46,6 +79,12 @@ class Mod_Cloudflare extends Module
         wp_enqueue_script('wpopt-cloudflare-page', $script_asset['url'], array('vendor-wps-js'), $script_asset['version'] ?: WPOPT_VERSION, true);
     }
 
+    /**
+     * Handle the handler AJAX request.
+     *
+     * @param array $args Args.
+     * @return void
+     */
     public function ajax_handler($args = array()): void
     {
         $this->save_ajax_settings($args);
@@ -76,6 +115,12 @@ class Mod_Cloudflare extends Module
         ], $response ? 'success' : 'error');
     }
 
+    /**
+     * Save ajax settings.
+     *
+     * @param array $args Args.
+     * @return void
+     */
     private function save_ajax_settings(array $args): void
     {
         if (empty($args['form_data'])) {
@@ -97,6 +142,11 @@ class Mod_Cloudflare extends Module
         wps($this->context)->settings->reset($settings);
     }
 
+    /**
+     * Actions.
+     *
+     * @return void
+     */
     public function actions(): void
     {
         if (!is_admin() || !current_user_can('manage_options')) {
@@ -108,10 +158,10 @@ class Mod_Cloudflare extends Module
             $message = __('Cloudflare action was correctly executed.', 'wp-optimizer');
             $error = __('Cloudflare action failed. Check the API token, Zone ID and account permissions.', 'wp-optimizer');
 
-            if ($action === 'test_connection') {
+            if ('test_connection' === $action) {
                 $response = $this->test_connection();
             }
-            elseif ($action === 'purge_now') {
+            elseif ('purge_now' === $action) {
                 $response = $this->purge_cache();
                 $message = __('Cloudflare purge queued for WordPress Cron.', 'wp-optimizer');
                 $error = __('Could not queue the Cloudflare purge. Check the integration settings and WordPress Cron.', 'wp-optimizer');
@@ -126,6 +176,13 @@ class Mod_Cloudflare extends Module
         });
     }
 
+    /**
+     * Validate settings.
+     *
+     * @param mixed $input Input.
+     * @param bool  $filtering Filtering.
+     * @return array
+     */
     public function validate_settings($input, $filtering = false): array
     {
         $strategy = sanitize_key((string)($input['purge_strategy'] ?? 'host'));
@@ -142,6 +199,12 @@ class Mod_Cloudflare extends Module
         );
     }
 
+    /**
+     * Render settings.
+     *
+     * @param string $filter Filter.
+     * @return string
+     */
     public function render_settings($filter = ''): string
     {
         if ($this->restricted_access('settings')) {
@@ -244,12 +307,17 @@ class Mod_Cloudflare extends Module
         $response = $this->send_purge_request($settings, $this->build_purge_body($settings['purge_strategy']));
 
         $success = $this->response_is_success($response);
-        if (!$success && $settings['purge_strategy'] === 'tags') {
+        if (!$success && 'tags' === $settings['purge_strategy']) {
             $success = $this->response_is_success($this->send_purge_request($settings, $this->build_purge_body('everything')));
         }
         if (!$success) { do_action('wpopt_cloudflare_purge_failed', 'request'); }
     }
 
+    /**
+     * Test connection.
+     *
+     * @return bool
+     */
     private function test_connection(): bool
     {
         $settings = $this->settings();
@@ -269,6 +337,13 @@ class Mod_Cloudflare extends Module
         return $this->response_is_success($response);
     }
 
+    /**
+     * Send purge request.
+     *
+     * @param array $settings Settings.
+     * @param array $body Body.
+     * @return mixed
+     */
     private function send_purge_request(array $settings, array $body)
     {
         return wp_remote_post(
@@ -281,20 +356,26 @@ class Mod_Cloudflare extends Module
         );
     }
 
+    /**
+     * Build purge body.
+     *
+     * @param string $strategy Strategy.
+     * @return array
+     */
     private function build_purge_body(string $strategy): array
     {
-        if ($strategy === 'tags') {
+        if ('tags' === $strategy) {
             $host = wp_parse_url(home_url(), PHP_URL_HOST);
 
-            if (is_string($host) && $host !== '') {
+            if (is_string($host) && '' !== $host) {
                 return array('tags' => array($host));
             }
         }
 
-        if ($strategy === 'host') {
+        if ('host' === $strategy) {
             $host = wp_parse_url(home_url(), PHP_URL_HOST);
 
-            if (is_string($host) && $host !== '') {
+            if (is_string($host) && '' !== $host) {
                 return array('hosts' => array($host));
             }
         }
@@ -302,6 +383,12 @@ class Mod_Cloudflare extends Module
         return array('purge_everything' => true);
     }
 
+    /**
+     * Response is success.
+     *
+     * @param mixed $response Response.
+     * @return bool
+     */
     private function response_is_success($response): bool
     {
         if (is_wp_error($response)) {
@@ -314,6 +401,12 @@ class Mod_Cloudflare extends Module
         return $status >= 200 && $status < 300 && is_array($body) && !empty($body['success']);
     }
 
+    /**
+     * Request headers.
+     *
+     * @param string $token Token.
+     * @return array
+     */
     private function request_headers(string $token): array
     {
         return array(
@@ -322,11 +415,22 @@ class Mod_Cloudflare extends Module
         );
     }
 
+    /**
+     * Check whether it has credentials.
+     *
+     * @param array $settings Settings.
+     * @return bool
+     */
     private function has_credentials(array $settings): bool
     {
-        return $settings['api_token'] !== '' && $settings['zone_id'] !== '';
+        return '' !== $settings['api_token'] && '' !== $settings['zone_id'];
     }
 
+    /**
+     * Settings.
+     *
+     * @return array
+     */
     private function settings(): array
     {
         return wp_parse_args(
@@ -340,11 +444,22 @@ class Mod_Cloudflare extends Module
         );
     }
 
+    /**
+     * Sanitize api token.
+     *
+     * @param string $token Token.
+     * @return string
+     */
     private function sanitize_api_token(string $token): string
     {
         return preg_replace('/[^A-Za-z0-9_\\-.]/', '', sanitize_text_field(wp_unslash($token)));
     }
 
+    /**
+     * Purge strategy options.
+     *
+     * @return array
+     */
     private static function purge_strategy_options(): array
     {
         return array(

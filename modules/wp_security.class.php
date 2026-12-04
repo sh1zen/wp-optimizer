@@ -1,8 +1,12 @@
 <?php
 /**
+ * Wp security.
+ *
  * @author    sh1zen
  * @copyright Copyright (C) 2024.
  * @license   http://www.gnu.org/licenses/gpl.html GNU/GPL
+ *
+ * @package WPOptimizer
  */
 
 namespace WPOptimizer\modules;
@@ -17,13 +21,29 @@ use WPOptimizer\modules\supporters\WP_Htaccess;
  */
 class Mod_WP_Security extends Module
 {
+    /**
+     * Context.
+     *
+     * @var string
+     */
     protected string $context = 'wpopt';
+    /**
+     * Server conf hooks.
+     *
+     * @var array
+     */
     private array $server_conf_hooks = array(
         'srv_security' => array(
             'active' => false,
         )
     );
 
+    /**
+     * Hash version script.
+     *
+     * @param mixed $target_url Target url.
+     * @return string
+     */
     public function hash_version_script($target_url): string
     {
         $rewriter = Rewriter::getInstance($target_url);
@@ -39,6 +59,13 @@ class Mod_WP_Security extends Module
         return $rewriter->get_uri(false);
     }
 
+    /**
+     * Validate settings.
+     *
+     * @param mixed $input Input.
+     * @param bool  $filtering Filtering.
+     * @return array
+     */
     public function validate_settings($input, $filtering = false): array
     {
         $this->load_dependencies();
@@ -55,6 +82,13 @@ class Mod_WP_Security extends Module
         return $new_valid;
     }
 
+    /**
+     * Cleanup.
+     *
+     * @param array $settings Settings.
+     * @param array $all_settings All settings.
+     * @return bool
+     */
     public function cleanup(array $settings = array(), array $all_settings = array()): bool
     {
         $this->load_dependencies();
@@ -66,6 +100,13 @@ class Mod_WP_Security extends Module
         return $this->sync_server_rules($this->inactive_server_rules_settings());
     }
 
+    /**
+     * Activate.
+     *
+     * @param array $settings Settings.
+     * @param array $all_settings All settings.
+     * @return bool
+     */
     public function activate(array $settings = array(), array $all_settings = array()): bool
     {
         $this->load_dependencies();
@@ -78,6 +119,11 @@ class Mod_WP_Security extends Module
         return $this->sync_server_rules($settings);
     }
 
+    /**
+     * Inactive server rules settings.
+     *
+     * @return array
+     */
     private function inactive_server_rules_settings(): array
     {
         $settings = array();
@@ -89,6 +135,12 @@ class Mod_WP_Security extends Module
         return $settings;
     }
 
+    /**
+     * Sync server rules.
+     *
+     * @param array $settings Settings.
+     * @return bool
+     */
     private function sync_server_rules(array $settings): bool
     {
         $htaccess = new WP_Htaccess($settings);
@@ -105,6 +157,12 @@ class Mod_WP_Security extends Module
         return true;
     }
 
+    /**
+     * Apply constant locks.
+     *
+     * @param array $settings Settings.
+     * @return array
+     */
     private function apply_constant_locks(array $settings): array
     {
         if ($this->constant_enabled('DISALLOW_FILE_EDIT')) {
@@ -118,11 +176,26 @@ class Mod_WP_Security extends Module
         return $settings;
     }
 
+    /**
+     * Constant enabled.
+     *
+     * @param string $constant Constant.
+     * @return bool
+     */
     private function constant_enabled(string $constant): bool
     {
         return defined($constant) && constant($constant);
     }
 
+    /**
+     * Locked checkbox args.
+     *
+     * @param array  $args Args.
+     * @param string $constant Constant.
+     * @param bool   $locked_value Locked value.
+     * @param string $hint Hint.
+     * @return array
+     */
     private function locked_checkbox_args(array $args, string $constant, bool $locked_value, string $hint): array
     {
         if (!$this->constant_enabled($constant)) {
@@ -140,19 +213,35 @@ class Mod_WP_Security extends Module
         return $args;
     }
 
+    /**
+     * Load dependencies.
+     *
+     * @return void
+     */
     private function load_dependencies(): void
     {
         require_once WPOPT_SUPPORTERS . 'optisec/localConf.php';
     }
 
+    /**
+     * Restricted access.
+     *
+     * @param string $context Context.
+     * @return bool
+     */
     public function restricted_access($context = ''): bool
     {
-        if ($context === 'settings')
+        if ('settings' === $context)
             return !current_user_can('manage_options');
 
         return false;
     }
 
+    /**
+     * Initialize the component.
+     *
+     * @return void
+     */
     protected function init(): void
     {
         if (is_admin()) {
@@ -168,19 +257,24 @@ class Mod_WP_Security extends Module
         $this->security();
     }
 
+    /**
+     * Security.
+     *
+     * @return void
+     */
     private function security(): void
     {
         if ($this->option('a_api.active')) {
-            // user enumeration patch
+            // user enumeration patch.
             if ($this->option('a_api.nousernum') and !is_admin()) {
-                // default URL format
+                // default URL format.
                 if (preg_match('/author=([0-9]*)/i', $_SERVER['QUERY_STRING']) or preg_match('/\?author=([0-9]*)(\/*)/i', $_SERVER['QUERY_STRING'])) {
                     Rewriter::getInstance()->redirect(get_option('home'), 302);
                     exit;
                 }
             }
 
-            // disable file edit
+            // disable file edit.
             if ($this->option('a_api.disable_file_editor') and !defined('DISALLOW_FILE_EDIT')) {
                 define('DISALLOW_FILE_EDIT', true);
             }
@@ -189,9 +283,9 @@ class Mod_WP_Security extends Module
         if ($this->option('dcl_security.active')) {
 
             if ($this->option('dcl_security.nowpgenerator') or $this->option('dcl_security.nowpversion')) {
-                // remove version from head
+                // remove version from head.
                 remove_action('wp_head', 'wp_generator');
-                // remove version from rss
+                // remove version from rss.
                 add_filter('the_generator', '__return_empty_string');
 
                 if (function_exists('remove_yoast_seo_comments_fn')) {
@@ -206,6 +300,11 @@ class Mod_WP_Security extends Module
         }
     }
 
+    /**
+     * Print header.
+     *
+     * @return string
+     */
     protected function print_header(): string
     {
         if ($this->constant_enabled('DISALLOW_FILE_MODS')) {
@@ -241,6 +340,12 @@ class Mod_WP_Security extends Module
         return $header;
     }
 
+    /**
+     * Setting fields.
+     *
+     * @param string $filter Filter.
+     * @return array
+     */
     protected function setting_fields($filter = ''): array
     {
         $file_mods_hint = __('Locked by DISALLOW_FILE_MODS in wp-config.php. WordPress has disabled file modifications, so WP Optimizer cannot manage server rules or filesystem-writing features from this screen.', 'wp-optimizer');
@@ -277,6 +382,11 @@ class Mod_WP_Security extends Module
         );
     }
 
+    /**
+     * Infos.
+     *
+     * @return array
+     */
     protected function infos(): array
     {
         return [

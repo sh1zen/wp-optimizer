@@ -1,6 +1,8 @@
 <?php
 /**
  * Automatic recovery for WP Optimizer-caused fatal errors.
+ *
+ * @package WPOptimizer
  */
 
 namespace WPOptimizer\core;
@@ -9,6 +11,9 @@ use WPS\core\Disk;
 use WPS\core\Settings;
 use WPS\core\Storage;
 
+/**
+ * Recovery class.
+ */
 class Recovery
 {
     private const BACKUP_OPTION = 'wpopt_configuration_backups';
@@ -29,6 +34,11 @@ class Recovery
         E_RECOVERABLE_ERROR,
     );
 
+    /**
+     * Bootstrap.
+     *
+     * @return void
+     */
     public static function bootstrap(): void
     {
         register_shutdown_function(array(__CLASS__, 'handle_shutdown'));
@@ -38,6 +48,11 @@ class Recovery
         }
     }
 
+    /**
+     * Handle shutdown.
+     *
+     * @return void
+     */
     public static function handle_shutdown(): void
     {
         $error = error_get_last();
@@ -58,6 +73,13 @@ class Recovery
         self::recover_from_fatal($error, $state);
     }
 
+    /**
+     * Recover from fatal.
+     *
+     * @param array $error Error.
+     * @param array $state State.
+     * @return void
+     */
     private static function recover_from_fatal(array $error, array $state): void
     {
         self::define_recovery_flag();
@@ -80,6 +102,13 @@ class Recovery
         ));
     }
 
+    /**
+     * Factory reset from recovery.
+     *
+     * @param array $error Error.
+     * @param array $tried Tried.
+     * @return void
+     */
     private static function factory_reset_from_recovery(array $error, array $tried): void
     {
         self::define_recovery_flag();
@@ -94,6 +123,11 @@ class Recovery
         ));
     }
 
+    /**
+     * Factory reset options.
+     *
+     * @return void
+     */
     private static function factory_reset_options(): void
     {
         self::define_recovery_flag();
@@ -116,6 +150,11 @@ class Recovery
         self::disable_external_optimizations();
     }
 
+    /**
+     * Disable external optimizations.
+     *
+     * @return void
+     */
     private static function disable_external_optimizations(): void
     {
         if (wps('wpopt') && isset(wps('wpopt')->moduleHandler)) {
@@ -132,6 +171,11 @@ class Recovery
         }
     }
 
+    /**
+     * Maybe render recovery page.
+     *
+     * @return void
+     */
     public static function maybe_render_recovery_page(): void
     {
         $state = self::get_state();
@@ -143,11 +187,11 @@ class Recovery
 
         $page = isset($_GET['page']) ? sanitize_key(wp_unslash($_GET['page'])) : '';
 
-        if ($page !== 'wp-optimizer' && $page !== 'wpopt-settings') {
+        if ('wp-optimizer' !== $page && 'wpopt-settings' !== $page) {
             return;
         }
 
-        if ($status === 'disabled') {
+        if ('disabled' === $status) {
             $state['status'] = 'reset_pending';
             $state['message'] = __('This page was opened from a previous recovery state. Choose Try Recover or Reset to continue.', 'wp-optimizer');
             $state['probe_failed'] = true;
@@ -172,7 +216,7 @@ class Recovery
             esc_html((string)($error['message'] ?? '')),
             esc_html((string)($error['file'] ?? '')),
             esc_html((string)($error['line'] ?? '')),
-            $status === 'factory_reset_done'
+            'factory_reset_done' === $status
                 ? esc_html__('WP Optimizer was reset to factory settings. Cache drop-ins and local server rules were removed, and scheduled optimizer tasks were disabled. Review the error before re-enabling modules.', 'wp-optimizer')
                 : esc_html__('Try Recover restores configuration backups one by one until a request completes without this fatal error. Reset restores WP Optimizer to factory settings and disables cache drop-ins, local server rules and scheduled optimizer tasks.', 'wp-optimizer'),
             $actions_available ? self::render_manual_recovery_forms($state) : ''
@@ -181,6 +225,12 @@ class Recovery
         wp_die($message, esc_html__('WP Optimizer recovery mode', 'wp-optimizer'), array('response' => 200));
     }
 
+    /**
+     * Handle manual recovery action.
+     *
+     * @param array $state State.
+     * @return bool
+     */
     private static function handle_manual_recovery_action(array $state): bool
     {
         $action = isset($_POST['wpopt-recovery-action']) ? sanitize_key(wp_unslash($_POST['wpopt-recovery-action'])) : '';
@@ -194,7 +244,7 @@ class Recovery
         $error = (array)($state['last_error'] ?? array());
         $tried = (array)($state['tried'] ?? array());
 
-        if ($action === self::RECOVER_ACTION) {
+        if (self::RECOVER_ACTION === $action) {
             if (!self::try_next_configuration_backup($error, $tried)) {
                 self::set_state(array(
                     'status'     => 'reset_pending',
@@ -213,6 +263,12 @@ class Recovery
         exit;
     }
 
+    /**
+     * Maybe probe fixed request.
+     *
+     * @param array $state State.
+     * @return bool
+     */
     private static function maybe_probe_fixed_request(array $state): bool
     {
         if (strtoupper((string)($_SERVER['REQUEST_METHOD'] ?? 'GET')) !== 'GET') {
@@ -227,6 +283,12 @@ class Recovery
         return true;
     }
 
+    /**
+     * Render manual recovery forms.
+     *
+     * @param array $state State.
+     * @return string
+     */
     private static function render_manual_recovery_forms(array $state): string
     {
         ob_start();
@@ -255,6 +317,13 @@ class Recovery
         return (string)ob_get_clean();
     }
 
+    /**
+     * Try next configuration backup.
+     *
+     * @param array $error Error.
+     * @param array $tried Tried.
+     * @return bool
+     */
     private static function try_next_configuration_backup(array $error, array $tried): bool
     {
         self::define_recovery_flag();
@@ -285,6 +354,12 @@ class Recovery
         return true;
     }
 
+    /**
+     * Apply restored settings.
+     *
+     * @param array $settings Settings.
+     * @return void
+     */
     private static function apply_restored_settings(array $settings): void
     {
         if (self::apply_restored_settings_with_lifecycle($settings)) {
@@ -296,6 +371,12 @@ class Recovery
         self::sync_static_direct_access($settings['cache'] ?? array());
     }
 
+    /**
+     * Apply restored settings with lifecycle.
+     *
+     * @param array $settings Settings.
+     * @return bool
+     */
     private static function apply_restored_settings_with_lifecycle(array $settings): bool
     {
         if (!wps('wpopt') || !isset(wps('wpopt')->moduleHandler)) {
@@ -309,6 +390,12 @@ class Recovery
         return true;
     }
 
+    /**
+     * Sync server rules.
+     *
+     * @param array $settings Settings.
+     * @return void
+     */
     private static function sync_server_rules(array $settings): void
     {
         if (!self::load_server_rules_writer()) {
@@ -328,6 +415,13 @@ class Recovery
         self::sync_rule_group($security, array('srv_security'));
     }
 
+    /**
+     * Sync rule group.
+     *
+     * @param array $settings Settings.
+     * @param array $rules Rules.
+     * @return void
+     */
     private static function sync_rule_group(array $settings, array $rules): void
     {
         $writer = new \WPOptimizer\modules\supporters\WP_Htaccess($settings);
@@ -341,6 +435,12 @@ class Recovery
         }
     }
 
+    /**
+     * Sync static direct access rule.
+     *
+     * @param array $cache_settings Cache settings.
+     * @return void
+     */
     private static function sync_static_direct_access_rule(array $cache_settings): void
     {
         $static_settings = is_array($cache_settings['static_pages'] ?? null) ? $cache_settings['static_pages'] : array();
@@ -355,6 +455,11 @@ class Recovery
         }
     }
 
+    /**
+     * Reset server rules.
+     *
+     * @return void
+     */
     private static function reset_server_rules(): void
     {
         if (!self::load_server_rules_writer()) {
@@ -372,6 +477,12 @@ class Recovery
         }
     }
 
+    /**
+     * Sync cache dropins.
+     *
+     * @param array $settings Settings.
+     * @return void
+     */
     private static function sync_cache_dropins(array $settings): void
     {
         if (Settings::get_option($settings, 'object_cache.active')) {
@@ -389,6 +500,12 @@ class Recovery
         }
     }
 
+    /**
+     * Sync static direct access.
+     *
+     * @param array $settings Settings.
+     * @return void
+     */
     private static function sync_static_direct_access(array $settings): void
     {
         $static_settings = is_array($settings['static_pages'] ?? null) ? $settings['static_pages'] : array();
@@ -407,6 +524,11 @@ class Recovery
         }
     }
 
+    /**
+     * Reset cache dropins.
+     *
+     * @return void
+     */
     private static function reset_cache_dropins(): void
     {
         self::delete_dropin(WP_CONTENT_DIR . DIRECTORY_SEPARATOR . 'object-cache.php');
@@ -414,6 +536,11 @@ class Recovery
         self::delete_static_direct_runtime_files();
     }
 
+    /**
+     * Reset storage cache.
+     *
+     * @return void
+     */
     private static function reset_storage_cache(): void
     {
         if (defined('WPOPT_STORAGE')) {
@@ -423,6 +550,11 @@ class Recovery
         }
     }
 
+    /**
+     * Delete static direct runtime files.
+     *
+     * @return void
+     */
     private static function delete_static_direct_runtime_files(): void
     {
         if (defined('ABSPATH')) {
@@ -437,6 +569,12 @@ class Recovery
         }
     }
 
+    /**
+     * Delete directory.
+     *
+     * @param string $path Path.
+     * @return void
+     */
     private static function delete_directory(string $path): void
     {
         $path = realpath($path);
@@ -463,6 +601,11 @@ class Recovery
         @rmdir($path);
     }
 
+    /**
+     * Write object cache dropin.
+     *
+     * @return void
+     */
     private static function write_object_cache_dropin(): void
     {
         Disk::write(
@@ -473,6 +616,11 @@ class Recovery
         );
     }
 
+    /**
+     * Write db cache dropin.
+     *
+     * @return void
+     */
     private static function write_db_cache_dropin(): void
     {
         Disk::write(
@@ -482,6 +630,12 @@ class Recovery
         );
     }
 
+    /**
+     * Delete dropin.
+     *
+     * @param string $path Path.
+     * @return void
+     */
     private static function delete_dropin(string $path): void
     {
         if (!is_file($path)) {
@@ -495,6 +649,12 @@ class Recovery
         }
     }
 
+    /**
+     * Next backup.
+     *
+     * @param array $tried Tried.
+     * @return array|null
+     */
     private static function next_backup(array $tried): ?array
     {
         foreach (self::get_backups() as $backup) {
@@ -506,6 +666,11 @@ class Recovery
         return null;
     }
 
+    /**
+     * Get backups.
+     *
+     * @return array
+     */
     private static function get_backups(): array
     {
         $backups = array();
@@ -530,11 +695,17 @@ class Recovery
         return array_slice(array_values($backups), 0, self::BACKUP_MAX_ENTRIES);
     }
 
+    /**
+     * Decode backup settings.
+     *
+     * @param array $backup Backup.
+     * @return array|null
+     */
     private static function decode_backup_settings(array $backup): ?array
     {
         $decoded = base64_decode((string)($backup['settings'] ?? ''), true);
 
-        if (!is_string($decoded) || $decoded === '') {
+        if (!is_string($decoded) || '' === $decoded) {
             return null;
         }
 
@@ -543,17 +714,29 @@ class Recovery
         return is_array($settings) ? $settings : null;
     }
 
+    /**
+     * Check whether fatal error.
+     *
+     * @param mixed $error Error.
+     * @return bool
+     */
     private static function is_fatal_error($error): bool
     {
         return is_array($error) && in_array((int)($error['type'] ?? 0), self::FATAL_TYPES, true);
     }
 
+    /**
+     * Check whether wpopt error.
+     *
+     * @param array $error Error.
+     * @return bool
+     */
     private static function is_wpopt_error(array $error): bool
     {
         $file = self::normalize_path((string)($error['file'] ?? ''));
         $plugin_path = self::normalize_path(WPOPT_ABSPATH);
 
-        if ($file !== '' && strpos($file, $plugin_path) === 0) {
+        if ('' !== $file && 0 === strpos($file, $plugin_path)) {
             return true;
         }
 
@@ -568,6 +751,12 @@ class Recovery
         return false;
     }
 
+    /**
+     * Dropin is wpopt.
+     *
+     * @param string $path Path.
+     * @return bool
+     */
     private static function dropin_is_wpopt(string $path): bool
     {
         if (!is_file($path)) {
@@ -579,6 +768,11 @@ class Recovery
         return strpos($contents, 'WP-Optimizer') !== false || strpos($contents, 'WPOPT_SUPPORTERS') !== false;
     }
 
+    /**
+     * Load server rules writer.
+     *
+     * @return bool
+     */
     private static function load_server_rules_writer(): bool
     {
         if (!class_exists('\WPOptimizer\modules\supporters\WP_Htaccess')) {
@@ -588,6 +782,11 @@ class Recovery
         return class_exists('\WPOptimizer\modules\supporters\WP_Htaccess');
     }
 
+    /**
+     * Load static direct access.
+     *
+     * @return bool
+     */
     private static function load_static_direct_access(): bool
     {
         if (!class_exists('\WPOptimizer\modules\supporters\StaticCacheDirectAccess')) {
@@ -597,6 +796,11 @@ class Recovery
         return class_exists('\WPOptimizer\modules\supporters\StaticCacheDirectAccess');
     }
 
+    /**
+     * Define recovery flag.
+     *
+     * @return void
+     */
     private static function define_recovery_flag(): void
     {
         if (!defined(self::RECOVERY_FLAG)) {
@@ -604,6 +808,11 @@ class Recovery
         }
     }
 
+    /**
+     * Get state.
+     *
+     * @return array
+     */
     private static function get_state(): array
     {
         $state = get_option(self::STATE_OPTION, array());
@@ -611,11 +820,23 @@ class Recovery
         return is_array($state) ? $state : array();
     }
 
+    /**
+     * Set state.
+     *
+     * @param array $state State.
+     * @return void
+     */
     private static function set_state(array $state): void
     {
         update_option(self::STATE_OPTION, $state, 'no');
     }
 
+    /**
+     * Format error.
+     *
+     * @param array $error Error.
+     * @return array
+     */
     private static function format_error(array $error): array
     {
         return array(
@@ -627,6 +848,12 @@ class Recovery
         );
     }
 
+    /**
+     * Normalize path.
+     *
+     * @param string $path Path.
+     * @return string
+     */
     private static function normalize_path(string $path): string
     {
         $real = realpath($path);

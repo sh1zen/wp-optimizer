@@ -1,4 +1,9 @@
 <?php
+/**
+ * Minify assets.
+ *
+ * @package WPOptimizer
+ */
 
 namespace WPOptimizer\modules\supporters;
 
@@ -12,6 +17,15 @@ final class Minify_Assets
 (?:[^"'<>]++|"[^"]*+"|'[^']*+')*+
 REGEX;
 
+    /**
+     * Rewrite.
+     *
+     * @param string   $html Html.
+     * @param array    $enabled Enabled.
+     * @param array    $combine Combine.
+     * @param callable $generated_url Generated url.
+     * @return string
+     */
     public static function rewrite(string $html, array $enabled, array $combine, callable $generated_url): string
     {
         $pattern = <<<'REGEX'
@@ -33,16 +47,16 @@ REGEX;
         while (preg_match($pattern, $html, $match, PREG_OFFSET_CAPTURE | PREG_UNMATCHED_AS_NULL, $offset)) {
             list($tag, $start) = $match[0];
             $offset = $start + strlen($tag);
-            if ($match['context'][0] !== null) {
-                if ($tag[1] === '/') {
+            if (null !== $match['context'][0]) {
+                if ('/' === $tag[1]) {
                     $context_depth = max(0, $context_depth - 1);
                 } elseif (substr($tag, -2) !== '/>' || stripos($tag, '<template') === 0) {
                     $context_depth++;
                 }
             }
 
-            $asset = $context_depth === 0 ? self::asset($match, $enabled, $combine) : null;
-            if ($run && (!$asset || $asset['signature'] === null || $run[0]['signature'] !== $asset['signature']
+            $asset = 0 === $context_depth ? self::asset($match, $enabled, $combine) : null;
+            if ($run && (!$asset || null === $asset['signature'] || $run[0]['signature'] !== $asset['signature']
                 || count($run) >= self::MAX_BUNDLE_FILES || strspn($html, " \t\r\n\f", $end, $start - $end) !== $start - $end
                 || in_array($asset['url'], array_column($run, 'url'), true))) {
                 self::rewrite_run($run, $generated_url, $updates);
@@ -66,14 +80,22 @@ REGEX;
         return implode('', $parts);
     }
 
-    /** Read attributes without matching lookalike text inside another attribute. */
+    /**
+     * Read attributes without matching lookalike text inside another attribute.
+     *
+     * @param array $match Match.
+     *
+     * @param array $enabled Enabled.
+     *
+     * @param array $combine Combine.
+     */
     private static function asset(array $match, array $enabled, array $combine): ?array
     {
-        $script = $match['script_attributes'][0] !== null;
+        $script = null !== $match['script_attributes'][0];
         $type = $script ? 'js' : 'css';
         $source = $script ? 'src' : 'href';
         list($markup, $offset) = $match[$script ? 'script_attributes' : 'link_attributes'];
-        if ($markup === null || !$enabled[$type]) { return null; }
+        if (null === $markup || !$enabled[$type]) { return null; }
         $pattern = <<<'REGEX'
 ~\G[\t\n\r\f ]+([^\t\n\r\f /<>=\x00"']+)(?:[\t\n\r\f ]*=[\t\n\r\f ]*("[^"]*"|'[^']*'|[^\t\n\r\f "'`=<>]+))?~
 REGEX;
@@ -92,7 +114,7 @@ REGEX;
             return null;
         }
         $url = self::attribute_value($attributes[$source][0] ?? null);
-        if ($url === '' || strpos($url, wps_core()->home_url) !== 0 || strpos($url, 'min') !== false
+        if ('' === $url || 0 !== strpos($url, wps_core()->home_url) || false !== strpos($url, 'min')
             || Compatibility::is_optimization_sensitive_asset($url)) { return null; }
 
         // A removed tag must have no independent execution or stylesheet behavior.
@@ -114,14 +136,28 @@ REGEX;
             'value_start' => $offset + $attributes[$source][1], 'value_length' => strlen($attributes[$source][0]));
     }
 
+    /**
+     * Attribute value.
+     *
+     * @param string|null $value Value.
+     * @return string
+     */
     private static function attribute_value(?string $value): string
     {
-        if ($value === null || $value === '') { return ''; }
-        if ($value[0] === '"' || $value[0] === "'") { $value = substr($value, 1, -1); }
+        if (null === $value || '' === $value) { return ''; }
+        if ('"' === $value[0] || "'" === $value[0]) { $value = substr($value, 1, -1); }
         return html_entity_decode($value, ENT_QUOTES | ENT_HTML5, 'UTF-8');
     }
 
-    /** Use a bundle when ready, or process its members separately if it is unsuitable. */
+    /**
+     * Use a bundle when ready, or process its members separately if it is unsuitable.
+     *
+     * @param array    $run Run.
+     *
+     * @param callable $generated_url Generated url.
+     *
+     * @param array    $updates Updates.
+     */
     private static function rewrite_run(array $run, callable $generated_url, array &$updates): void
     {
         if (count($run) > 1) {
@@ -131,7 +167,7 @@ REGEX;
                 $updates[] = array($run[0]['end'], $run[count($run) - 1]['end'], '');
                 return;
             }
-            if ($url === null) { return; }
+            if (null === $url) { return; }
         }
         foreach ($run as $asset) {
             $url = $generated_url(array($asset['url']), $asset['type']);
@@ -139,6 +175,13 @@ REGEX;
         }
     }
 
+    /**
+     * Url edit.
+     *
+     * @param array  $asset Asset.
+     * @param string $url Url.
+     * @return array
+     */
     private static function url_edit(array $asset, string $url): array
     {
         return array($asset['value_start'], $asset['value_start'] + $asset['value_length'], '"' . esc_url($url) . '"');

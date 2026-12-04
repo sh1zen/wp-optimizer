@@ -1,6 +1,10 @@
 <?php
+/**
+ * Regenerate the installed direct-cache reader with the current miss handling.
+ *
+ * @package WPOptimizer
+ */
 
-// Regenerate the installed direct-cache reader with the current miss handling.
 require_once WPOPT_SUPPORTERS . 'cache/staticcache_direct.class.php';
 
 if (!\WPOptimizer\modules\supporters\StaticCacheDirectAccess::refresh_installed_runtime()) {

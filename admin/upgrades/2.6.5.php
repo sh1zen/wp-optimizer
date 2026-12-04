@@ -1,8 +1,12 @@
 <?php
 /**
+ * 2 6 5.
+ *
  * @author    sh1zen
  * @copyright Copyright (C) 2026.
  * @license   http://www.gnu.org/licenses/gpl.html GNU/GPL
+ *
+ * @package WPOptimizer
  */
 
 global $wpdb;
@@ -14,7 +18,7 @@ $get_table_indexes = static function (string $table) use ($wpdb): array {
     foreach ($rows as $row) {
         $key_name = (string)($row['Key_name'] ?? '');
 
-        if ($key_name !== '') {
+        if ('' !== $key_name) {
             $indexes[$key_name] = true;
         }
     }

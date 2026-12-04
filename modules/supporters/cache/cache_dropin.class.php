@@ -1,4 +1,9 @@
 <?php
+/**
+ * Cache dropin.
+ *
+ * @package WPOptimizer
+ */
 
 namespace WPOptimizer\modules\supporters;
 
@@ -11,6 +16,13 @@ final class CacheDropIn
     private const MARKER = '// WP-Optimizer cache drop-in';
     private const LEGACY_OBJECT_MARKER = '// WP-Optimizer object cache drop-in';
 
+    /**
+     * Install.
+     *
+     * @param string $name Name.
+     * @param string $configuration Configuration.
+     * @return bool
+     */
     public static function install(string $name, string $configuration): bool
     {
         $path = self::path($name);
@@ -19,7 +31,7 @@ final class CacheDropIn
         }
 
         $staged = @tempnam(WP_CONTENT_DIR, '.wpopt-dropin-');
-        if ($staged === false) {
+        if (false === $staged) {
             return false;
         }
 
@@ -46,6 +58,12 @@ final class CacheDropIn
         }
     }
 
+    /**
+     * Remove.
+     *
+     * @param string $name Name.
+     * @return bool
+     */
     public static function remove(string $name): bool
     {
         $path = self::path($name);
@@ -58,6 +76,12 @@ final class CacheDropIn
         return true;
     }
 
+    /**
+     * Exists.
+     *
+     * @param string $path Path.
+     * @return bool
+     */
     private static function exists(string $path): bool
     {
         clearstatcache(true, $path);
@@ -65,16 +89,29 @@ final class CacheDropIn
         return is_link($path) || file_exists($path);
     }
 
+    /**
+     * Path.
+     *
+     * @param string $name Name.
+     * @return string
+     * @throws \InvalidArgumentException If the operation cannot be completed.
+     */
     private static function path(string $name): string
     {
-        if ($name !== self::OBJECT_CACHE && $name !== self::DATABASE) {
+        if (self::OBJECT_CACHE !== $name && self::DATABASE !== $name) {
             throw new \InvalidArgumentException('Unknown cache drop-in: ' . $name);
         }
 
         return WP_CONTENT_DIR . DIRECTORY_SEPARATOR . $name;
     }
 
-    /** Match the generated loader and the header of both current and legacy drop-ins. */
+    /**
+     * Match the generated loader and the header of both current and legacy drop-ins.
+     *
+     * @param string $name Name.
+     *
+     * @param string $path Path.
+     */
     private static function owns(string $name, string $path): bool
     {
         clearstatcache(true, $path);
@@ -83,7 +120,7 @@ final class CacheDropIn
         }
 
         $contents = @file_get_contents($path);
-        if ($contents === false) {
+        if (false === $contents) {
             return false;
         }
 
@@ -94,15 +131,21 @@ final class CacheDropIn
         }
 
         $legacy_include = "include_once('" . WPOPT_SUPPORTERS . 'cache/' . $name . "');";
-        $legacy_header = $name === self::OBJECT_CACHE
+        $legacy_header = self::OBJECT_CACHE === $name
             ? self::LEGACY_OBJECT_MARKER . "\n"
             : "defined('WPOPT_ADMIN_CACHE_DISABLED') || define('WPOPT_ADMIN_CACHE_DISABLED', ";
 
         return substr($contents, -strlen($legacy_include)) === $legacy_include
             && strpos($contents, "<?php\n\n" . $legacy_header) === 0
-            && ($name === self::OBJECT_CACHE || strpos($contents, "\ndefined('WPOPT_DB_CACHE_CONFIG') || define('WPOPT_DB_CACHE_CONFIG', ") !== false);
+            && (self::OBJECT_CACHE === $name || false !== strpos($contents, "\ndefined('WPOPT_DB_CACHE_CONFIG') || define('WPOPT_DB_CACHE_CONFIG', "));
     }
 
+    /**
+     * Include line.
+     *
+     * @param string $name Name.
+     * @return string
+     */
     private static function include_line(string $name): string
     {
         return 'include_once(' . var_export(WPOPT_SUPPORTERS . 'cache/' . $name, true) . ');';

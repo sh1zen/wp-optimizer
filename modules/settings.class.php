@@ -1,8 +1,12 @@
 <?php
 /**
+ * Settings.
+ *
  * @author    sh1zen
  * @copyright Copyright (C) 2024.
  * @license   http://www.gnu.org/licenses/gpl.html GNU/GPL
+ *
+ * @package WPOptimizer
  */
 
 namespace WPOptimizer\modules;
@@ -13,8 +17,16 @@ use WPS\core\Graphic;
 use WPS\core\List_Table;
 use WPS\modules\Module;
 
+/**
+ * Mod settings class.
+ */
 class Mod_Settings extends Module
 {
+    /**
+     * Name.
+     *
+     * @var string|null
+     */
     public static ?string $name = 'Settings';
 
     private const BACKUP_OPTION = 'wpopt_configuration_backups';
@@ -24,13 +36,29 @@ class Mod_Settings extends Module
     private const BACKUP_MAX_ENTRIES = 50;
 
 
+    /**
+     * Context.
+     *
+     * @var string
+     */
     protected string $context = 'wpopt';
 
+    /**
+     * Initialize the component.
+     *
+     * @return void
+     */
     protected function init(): void
     {
         add_filter('pre_update_option_wpopt', array($this, 'backup_before_wpopt_option_update'), 10, 3);
     }
 
+    /**
+     * Restricted access.
+     *
+     * @param string $context Context.
+     * @return bool
+     */
     public function restricted_access($context = ''): bool
     {
         switch ($context) {
@@ -44,6 +72,11 @@ class Mod_Settings extends Module
         }
     }
 
+    /**
+     * Actions.
+     *
+     * @return void
+     */
     public function actions(): void
     {
         if (!is_admin() || !current_user_can('manage_options')) {
@@ -95,7 +128,7 @@ class Mod_Settings extends Module
                     if (is_array($uploaded_file) && (int)($uploaded_file['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_OK) {
                         $tmp_name = (string)($uploaded_file['tmp_name'] ?? '');
 
-                        if ($tmp_name !== '' && is_uploaded_file($tmp_name)) {
+                        if ('' !== $tmp_name && is_uploaded_file($tmp_name)) {
                             $response = wps('wpopt')->moduleHandler->reset_modules(null, false);
                             $response = wps('wpopt')->settings->import((string)file_get_contents($tmp_name)) && $response;
                         }
@@ -133,6 +166,12 @@ class Mod_Settings extends Module
         });
     }
 
+    /**
+     * Redirect after action.
+     *
+     * @param bool $response Response.
+     * @return void
+     */
     private function redirect_after_action(bool $response): void
     {
         wp_safe_redirect(
@@ -147,6 +186,12 @@ class Mod_Settings extends Module
         exit;
     }
 
+    /**
+     * Handle the handler AJAX request.
+     *
+     * @param array $args Args.
+     * @return void
+     */
     public function ajax_handler($args = array()): void
     {
         if (($args['action'] ?? '') === 'reset_module') {
@@ -174,13 +219,21 @@ class Mod_Settings extends Module
         ));
     }
 
+    /**
+     * Backup before wpopt option update.
+     *
+     * @param mixed $value Value.
+     * @param mixed $old_value Old value.
+     * @param mixed $option Option.
+     * @return mixed
+     */
     public function backup_before_wpopt_option_update($value, $old_value, $option)
     {
         if (defined('WPOPT_RECOVERY_RUNNING') && WPOPT_RECOVERY_RUNNING) {
             return $value;
         }
 
-        if ($option !== 'wpopt' || maybe_serialize($value) === maybe_serialize($old_value)) {
+        if ('wpopt' !== $option || maybe_serialize($value) === maybe_serialize($old_value)) {
             return $value;
         }
 
@@ -191,6 +244,12 @@ class Mod_Settings extends Module
         return $value;
     }
 
+    /**
+     * Apply configuration lifecycle.
+     *
+     * @param array $settings Settings.
+     * @return bool
+     */
     private function apply_configuration_lifecycle(array $settings): bool
     {
         $response = wps('wpopt')->moduleHandler->activate_modules_for_settings($settings);
@@ -200,6 +259,12 @@ class Mod_Settings extends Module
         return $response;
     }
 
+    /**
+     * Create configuration backup.
+     *
+     * @param array|null $settings Settings.
+     * @return bool
+     */
     private function create_configuration_backup(?array $settings = null): bool
     {
         $settings = is_array($settings) ? $settings : wps('wpopt')->settings->get('', []);
@@ -221,11 +286,23 @@ class Mod_Settings extends Module
         return $this->update_configuration_backups($backups);
     }
 
+    /**
+     * Check whether it has recent configuration backup.
+     *
+     * @param array $backups Backups.
+     * @param int   $now Now.
+     * @return bool
+     */
     private function has_recent_configuration_backup(array $backups, int $now): bool
     {
         return !empty($backups) && (int)$backups[0]['created_at'] >= ($now - self::BACKUP_MIN_INTERVAL_SECONDS);
     }
 
+    /**
+     * Get configuration backups.
+     *
+     * @return array
+     */
     private function get_configuration_backups(): array
     {
         $backups = wps('wpopt')->options->get(self::BACKUP_OPTION, self::BACKUP_ITEM, self::BACKUP_CONTEXT, array(), false);
@@ -254,14 +331,26 @@ class Mod_Settings extends Module
         return $limited_backups;
     }
 
+    /**
+     * Limit configuration backups.
+     *
+     * @param array $backups Backups.
+     * @return array
+     */
     private function limit_configuration_backups(array $backups): array
     {
         return array_slice(array_values($backups), 0, self::BACKUP_MAX_ENTRIES);
     }
 
+    /**
+     * Get backup settings.
+     *
+     * @param string $backup_id Backup id.
+     * @return array|null
+     */
     private function get_backup_settings(string $backup_id): ?array
     {
-        if ($backup_id === '') {
+        if ('' === $backup_id) {
             return null;
         }
 
@@ -272,7 +361,7 @@ class Mod_Settings extends Module
 
             $decoded_settings = base64_decode((string)$backup['settings'], true);
 
-            if (!is_string($decoded_settings) || $decoded_settings === '') {
+            if (!is_string($decoded_settings) || '' === $decoded_settings) {
                 return null;
             }
 
@@ -284,9 +373,15 @@ class Mod_Settings extends Module
         return null;
     }
 
+    /**
+     * Delete configuration backup.
+     *
+     * @param string $backup_id Backup id.
+     * @return bool
+     */
     private function delete_configuration_backup(string $backup_id): bool
     {
-        if ($backup_id === '') {
+        if ('' === $backup_id) {
             return false;
         }
 
@@ -303,6 +398,12 @@ class Mod_Settings extends Module
         return $deleted && $this->update_configuration_backups($backups);
     }
 
+    /**
+     * Update configuration backups.
+     *
+     * @param array $backups Backups.
+     * @return bool
+     */
     private function update_configuration_backups(array $backups): bool
     {
         $backups = array_values($backups);
@@ -322,6 +423,11 @@ class Mod_Settings extends Module
         return wps('wpopt')->options->update(self::BACKUP_OPTION, self::BACKUP_ITEM, $backups, self::BACKUP_CONTEXT);
     }
 
+    /**
+     * Print footer.
+     *
+     * @return string
+     */
     protected function print_footer(): string
     {
         ob_start();
@@ -387,6 +493,11 @@ class Mod_Settings extends Module
         return ob_get_clean();
     }
 
+    /**
+     * Render configuration backups.
+     *
+     * @return string
+     */
     private function render_configuration_backups(): string
     {
         $backups = $this->get_configuration_backups();
@@ -416,6 +527,12 @@ class Mod_Settings extends Module
         return ob_get_clean();
     }
 
+    /**
+     * Render configuration backups table.
+     *
+     * @param array $backups Backups.
+     * @return string
+     */
     private function render_configuration_backups_table(array $backups): string
     {
         $rows = array();

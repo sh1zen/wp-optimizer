@@ -1,5 +1,10 @@
 <?php
-/** Load WP Optimizer's frontend engines and register their endpoints and workers. */
+/**
+ * Load WP Optimizer's frontend engines and register their endpoints and workers.
+ *
+ * @package WPOptimizer
+ */
+
 spl_autoload_register(static function (string $class): void {
     $prefix = 'WPOptimizerVendor\\Sabberworm\\CSS\\';
     if (strpos($class, $prefix) === 0) {

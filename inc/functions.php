@@ -1,8 +1,12 @@
 <?php
 /**
+ * Functions.
+ *
  * @author    sh1zen
  * @copyright Copyright (C) 2024.
  * @license   http://www.gnu.org/licenses/gpl.html GNU/GPL
+ *
+ * @package WPOptimizer
  */
 
 use WPS\core\CronActions;
@@ -10,6 +14,14 @@ use WPS\core\CronLock;
 use WPOptimizer\core\PluginInit;
 use WPOptimizer\modules\supporters\ImagesProcessor;
 
+/**
+ * Wpopt optimize image.
+ *
+ * @param string $path Path.
+ * @param bool   $replace Replace.
+ * @param array  $settings Settings.
+ * @return mixed
+ */
 function wpopt_optimize_image(string $path, bool $replace = true, array $settings = [])
 {
     if (!wps('wpopt')) {
@@ -31,7 +43,9 @@ function wpopt_optimize_image(string $path, bool $replace = true, array $setting
 
 /**
  * Optimize a folder and resume the packed job supplied by WordPress Cron.
+ *
  * @param string|array $path Folder path on public calls, or the stored Cron job.
+ * @param array        $settings Settings.
  */
 function wpopt_optimize_media_path($path, array $settings = []): bool
 {
@@ -48,7 +62,7 @@ function wpopt_optimize_media_path($path, array $settings = []): bool
     if (!is_string($path) || strpos($path, "\0") !== false || !is_array($settings)) {
         return false;
     }
-    if ($checkpoint !== null && (!is_array($checkpoint) || !is_string($checkpoint['root'] ?? null)
+    if (null !== $checkpoint && (!is_array($checkpoint) || !is_string($checkpoint['root'] ?? null)
         || !is_string($checkpoint['next'] ?? null) || !is_array($checkpoint['offsets'] ?? null))) {
         return false;
     }
@@ -73,7 +87,7 @@ function wpopt_optimize_media_path($path, array $settings = []): bool
             wps_log('Could not resume media folder optimization: ' . $error->getMessage(), 'cron', 'error');
             return false;
         }
-        if ($status === \WPOptimizer\modules\supporters\IPC_TIME_LIMIT) {
+        if (\WPOptimizer\modules\supporters\IPC_TIME_LIMIT === $status) {
             return CronActions::schedule_function($hook, $hook, time() + 30, [$path, $settings, $checkpoint]);
         }
 
@@ -81,7 +95,7 @@ function wpopt_optimize_media_path($path, array $settings = []): bool
         if ($options->get('status', 'optimization', 'media', '', false) === 'running') {
             $options->upsert('status', 'optimization', 'paused', 'media');
         }
-        return $status === \WPOptimizer\modules\supporters\IPC_SUCCESS;
+        return \WPOptimizer\modules\supporters\IPC_SUCCESS === $status;
     });
 
     // A library batch may own the lock when WordPress consumes a folder continuation.
@@ -90,6 +104,12 @@ function wpopt_optimize_media_path($path, array $settings = []): bool
         : $result;
 }
 
+/**
+ * Wpopt remove cron hooks.
+ *
+ * @param array $hooks Hooks.
+ * @return bool
+ */
 function wpopt_remove_cron_hooks(array $hooks): bool
 {
     $removed = false;
@@ -140,6 +160,11 @@ function wpopt_remove_cron_hooks(array $hooks): bool
     return true;
 }
 
+/**
+ * Wpopt cleanup media cron hooks.
+ *
+ * @return bool
+ */
 function wpopt_cleanup_media_cron_hooks(): bool
 {
     return wpopt_remove_cron_hooks(array(
@@ -149,6 +174,13 @@ function wpopt_cleanup_media_cron_hooks(): bool
     ));
 }
 
+/**
+ * Wpopt minify html.
+ *
+ * @param mixed $html Html.
+ * @param array $options Options.
+ * @return mixed
+ */
 function wpopt_minify_html($html, $options = [])
 {
     require_once WPOPT_SUPPORTERS . '/minifier/Minify.class.php';
@@ -159,6 +191,13 @@ function wpopt_minify_html($html, $options = [])
     return \WPOptimizer\modules\supporters\Minify_HTML::minify($html, $options);
 }
 
+/**
+ * Wpopt minify css.
+ *
+ * @param mixed $css Css.
+ * @param array $options Options.
+ * @return mixed
+ */
 function wpopt_minify_css($css, $options = [])
 {
     require_once WPOPT_SUPPORTERS . '/minifier/Minify.class.php';
@@ -167,6 +206,13 @@ function wpopt_minify_css($css, $options = [])
     return \WPOptimizer\modules\supporters\Minify_CSS::minify($css, $options);
 }
 
+/**
+ * Wpopt minify javascript.
+ *
+ * @param mixed $css Css.
+ * @param array $options Options.
+ * @return mixed
+ */
 function wpopt_minify_javascript($css, $options = [])
 {
     require_once WPOPT_SUPPORTERS . '/minifier/Minify.class.php';
@@ -175,6 +221,14 @@ function wpopt_minify_javascript($css, $options = [])
     return \WPOptimizer\modules\supporters\Minify_JS::minify($css, $options);
 }
 
+/**
+ * Wpopt record cache metric.
+ *
+ * @param string $layer Layer.
+ * @param string $outcome Outcome.
+ * @param int    $count Count.
+ * @return void
+ */
 function wpopt_record_cache_metric(string $layer, string $outcome, int $count = 1): void
 {
     if ($count < 1) {
@@ -192,19 +246,24 @@ function wpopt_record_cache_metric(string $layer, string $outcome, int $count = 
         );
     }
 
-    $layer = $layer === 'query' ? 'query' : 'db';
-    $outcome = $outcome === 'miss' ? 'miss' : 'hit';
+    $layer = 'query' === $layer ? 'query' : 'db';
+    $outcome = 'miss' === $outcome ? 'miss' : 'hit';
 
-    $GLOBALS['wpopt_request_cache_metrics'][$outcome === 'hit' ? 'cache_hits' : 'cache_misses'] += $count;
+    $GLOBALS['wpopt_request_cache_metrics']['hit' === $outcome ? 'cache_hits' : 'cache_misses'] += $count;
 
-    if ($layer === 'query') {
-        $GLOBALS['wpopt_request_cache_metrics'][$outcome === 'hit' ? 'query_cache_hits' : 'query_cache_misses'] += $count;
+    if ('query' === $layer) {
+        $GLOBALS['wpopt_request_cache_metrics']['hit' === $outcome ? 'query_cache_hits' : 'query_cache_misses'] += $count;
         return;
     }
 
-    $GLOBALS['wpopt_request_cache_metrics'][$outcome === 'hit' ? 'db_cache_hits' : 'db_cache_misses'] += $count;
+    $GLOBALS['wpopt_request_cache_metrics']['hit' === $outcome ? 'db_cache_hits' : 'db_cache_misses'] += $count;
 }
 
+/**
+ * Wpopt get request cache metrics.
+ *
+ * @return array
+ */
 function wpopt_get_request_cache_metrics(): array
 {
     $metrics = isset($GLOBALS['wpopt_request_cache_metrics']) && is_array($GLOBALS['wpopt_request_cache_metrics'])
@@ -233,6 +292,11 @@ function wpopt_get_request_cache_metrics(): array
     return $metrics;
 }
 
+/**
+ * Wpopt get activity log password encryption key.
+ *
+ * @return string
+ */
 function wpopt_get_activity_log_password_encryption_key(): string
 {
     static $key = null;
@@ -253,6 +317,12 @@ function wpopt_get_activity_log_password_encryption_key(): string
     return $key;
 }
 
+/**
+ * Wpopt encrypt activity log password.
+ *
+ * @param string $password Password.
+ * @return array
+ */
 function wpopt_encrypt_activity_log_password(string $password): array
 {
     $payload = [
@@ -310,6 +380,12 @@ function wpopt_encrypt_activity_log_password(string $password): array
     return $payload;
 }
 
+/**
+ * Wpopt decrypt activity log password.
+ *
+ * @param mixed $payload Payload.
+ * @return string
+ */
 function wpopt_decrypt_activity_log_password($payload): string
 {
     if (!is_array($payload)) {

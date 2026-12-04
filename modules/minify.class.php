@@ -1,8 +1,12 @@
 <?php
 /**
+ * Minify.
+ *
  * @author    sh1zen
  * @copyright Copyright (C) 2024.
  * @license   http://www.gnu.org/licenses/gpl.html GNU/GPL
+ *
+ * @package WPOptimizer
  */
 
 namespace WPOptimizer\modules;
@@ -22,13 +26,30 @@ use WPOptimizer\modules\supporters\Minify_JS;
  */
 class Mod_Minify extends Module
 {
+    /**
+     * Name.
+     *
+     * @var string|null
+     */
     public static ?string $name = 'Minify';
 
 
+    /**
+     * Context.
+     *
+     * @var string
+     */
     protected string $context = 'wpopt';
 
     private const ASSET_BUILD_HOOK = 'wpopt_minify_asset_build';
 
+    /**
+     * Cleanup.
+     *
+     * @param array $settings Settings.
+     * @param array $all_settings All settings.
+     * @return bool
+     */
     public function cleanup(array $settings = array(), array $all_settings = array()): bool
     {
         wp_clear_scheduled_hook(self::ASSET_BUILD_HOOK);
@@ -37,9 +58,15 @@ class Mod_Minify extends Module
         return true;
     }
 
+    /**
+     * Minify.
+     *
+     * @param mixed $buffer Buffer.
+     * @return mixed
+     */
     public function minify($buffer)
     {
-        if (Compatibility::should_bypass_optimization() || !UtilEnv::is_safe_buffering() or !$this->is_valid_buffer($buffer)) {
+        if (Compatibility::should_bypass_optimization() || !UtilEnv::is_safe_buffering() || !$this->is_valid_buffer($buffer)) {
             return $buffer;
         }
 
@@ -65,6 +92,9 @@ class Mod_Minify extends Module
     /**
      * Use ready output or enqueue a build. Null means pending and false means unavailable.
      *
+     * @param array  $urls Urls.
+     * @param string $type Type.
+     *
      * @return string|false|null
      */
     private function generated_url(array $urls, string $type)
@@ -72,7 +102,7 @@ class Mod_Minify extends Module
         $file = $this->asset_path($urls, $type);
         if (is_file($file)) {
             $url = UtilEnv::path_to_url($file, true);
-            return $url !== '' ? $url : false;
+            return '' !== $url ? $url : false;
         }
 
         $bundle = count($urls) > 1;
@@ -93,27 +123,53 @@ class Mod_Minify extends Module
         return null;
     }
 
-    /** Use ordered bundle keys and version the corrected CSS output. */
+    /**
+     * Use ordered bundle keys and version the corrected CSS output.
+     *
+     * @param array  $urls Urls.
+     *
+     * @param string $type Type.
+     */
     private function asset_path(array $urls, string $type): string
     {
         $key = count($urls) > 1 ? 'bundle|' . serialize($urls) : $urls[0];
-        return WPOPT_STORAGE . 'minify/' . $type . '/' . md5(($type === 'css' ? 'css-v2|' : '') . $key) . '.' . $type;
+        return WPOPT_STORAGE . 'minify/' . $type . '/' . md5(('css' === $type ? 'css-v2|' : '') . $key) . '.' . $type;
     }
 
+    /**
+     * Asset skip key.
+     *
+     * @param string $file File.
+     * @return string
+     */
     private function asset_skip_key(string $file): string
     {
         // Keep existing negative bundle records valid.
         return 'wpopt_minify_bundle_skip_' . basename($file);
     }
 
-    /** Apply the same source policy before scheduling and before reading. */
+    /**
+     * Apply the same source policy before scheduling and before reading.
+     *
+     * @param string $url Url.
+     *
+     * @param string $type Type.
+     */
     private function local_source(string $url, string $type): string
     {
         $file = FrontendAssets::local($url);
-        return $file !== '' && strtolower(pathinfo($file, PATHINFO_EXTENSION)) === $type
+        return '' !== $file && strtolower(pathinfo($file, PATHINFO_EXTENSION)) === $type
             && is_readable($file) ? $file : '';
     }
 
+    /**
+     * Report asset failure.
+     *
+     * @param array  $urls Urls.
+     * @param string $type Type.
+     * @param string $message Message.
+     * @return void
+     */
     private function report_asset_failure(array $urls, string $type, string $message): void
     {
         foreach ($urls as $url) {
@@ -125,6 +181,8 @@ class Mod_Minify extends Module
      * Resolve local input in Cron, lock without waiting, and publish complete output.
      *
      * @param string|string[] $original_url Source URL or ordered bundle members.
+     * @param string          $type Type.
+     * @throws \RuntimeException If the operation cannot be completed.
      */
     public function build_asset($original_url, string $type): void
     {
@@ -149,7 +207,7 @@ class Mod_Minify extends Module
                 throw new \RuntimeException('Generated asset directory unavailable');
             }
             $lock = fopen($file . '.lock', 'c');
-            if ($lock === false) { throw new \RuntimeException('Cannot open asset generation lock'); }
+            if (false === $lock) { throw new \RuntimeException('Cannot open asset generation lock'); }
             if (!flock($lock, LOCK_EX | LOCK_NB)) { return; }
             // Another worker may have published while this request resolved the source.
             clearstatcache(true, $file);
@@ -157,19 +215,19 @@ class Mod_Minify extends Module
             $parts = array();
             foreach ($urls as $url) {
                 $source = $this->local_source($url, $type);
-                if ($source === '') {
+                if ('' === $source) {
                     throw new \RuntimeException('Minification requires a readable local ' . $type . ' file');
                 }
                 $content = file_get_contents($source);
-                if ($content === false) { throw new \RuntimeException('Cannot read minification source'); }
+                if (false === $content) { throw new \RuntimeException('Cannot read minification source'); }
                 if ($bundle && $this->requires_separate_asset($content, $type)) {
                     set_transient($this->asset_skip_key($file), true, HOUR_IN_SECONDS);
                     return;
                 }
-                $parts[] = $type === 'js' ? Minify_JS::minify($content)
+                $parts[] = 'js' === $type ? Minify_JS::minify($content)
                     : Minify_CSS::minify($content, array('source_url' => $url));
             }
-            $data = implode($type === 'js' ? "\n;\n" : "\n", $parts);
+            $data = implode('js' === $type ? "\n;\n" : "\n", $parts);
             $temporary = $file . '.tmp';
             if (file_put_contents($temporary, $data, LOCK_EX) !== strlen($data) || !rename($temporary, $file)) {
                 throw new \RuntimeException('Cannot publish minified asset');
@@ -179,7 +237,7 @@ class Mod_Minify extends Module
             set_transient($this->asset_skip_key($file), true, HOUR_IN_SECONDS);
             $this->report_asset_failure($urls, $type, $error->getMessage());
         } finally {
-            if ($temporary !== '' && is_file($temporary)) { unlink($temporary); }
+            if ('' !== $temporary && is_file($temporary)) { unlink($temporary); }
             if (is_resource($lock)) {
                 flock($lock, LOCK_UN);
                 fclose($lock);
@@ -188,10 +246,16 @@ class Mod_Minify extends Module
         }
     }
 
-    /** Keep constructs whose behavior depends on a separate source file. */
+    /**
+     * Keep constructs whose behavior depends on a separate source file.
+     *
+     * @param string $content Content.
+     *
+     * @param string $type Type.
+     */
     private function requires_separate_asset(string $content, string $type): bool
     {
-        if ($type === 'css') {
+        if ('css' === $type) {
             return substr($content, 0, 3) === "\xEF\xBB\xBF" || preg_match('~@(?:import|namespace|charset)\b~i', $content);
         }
         return preg_match('~["\']use strict["\']|\b(?:currentScript|sourceURL|sourceMappingURL)\b|\bimport\s*\(|\bdocument\s*\.\s*(?:scripts|write(?:ln)?)\b|^#!~', $content) === 1;
@@ -199,6 +263,8 @@ class Mod_Minify extends Module
 
     /**
      * Returns true if given markup is considered valid/processable/optimizable.
+     *
+     * @param mixed $content Content.
      */
     private function is_valid_buffer($content): bool
     {
@@ -219,7 +285,7 @@ class Mod_Minify extends Module
         }
 
         // If it's not html, or if it's amp or contains xsl stylesheets we don't touch it.
-        if ($has_no_html_tag && !$has_html5_doctype || $is_amp_markup || $has_xsl_stylesheet || $has_noptimize_page) {
+        if (($has_no_html_tag && !$has_html5_doctype) || $is_amp_markup || $has_xsl_stylesheet || $has_noptimize_page) {
             $valid = false;
         }
 
@@ -230,7 +296,7 @@ class Mod_Minify extends Module
      * Returns true if given $content is considered to be AMP markup.
      * This is far from actual validation against AMP spec, but it'll do for now.
      *
-     * @param string $content Markup to check
+     * @param string $content Markup to check.
      * @return bool
      */
     private function is_amp_markup($content): bool
@@ -261,15 +327,26 @@ class Mod_Minify extends Module
         return false;
     }
 
+    /**
+     * Restricted access.
+     *
+     * @param string $context Context.
+     * @return bool
+     */
     public function restricted_access($context = ''): bool
     {
-        if ($context === 'settings') {
+        if ('settings' === $context) {
             return !current_user_can('manage_options');
         }
 
         return false;
     }
 
+    /**
+     * Check whether it has active minifiers.
+     *
+     * @return bool
+     */
     private function has_active_minifiers(): bool
     {
         return (bool)$this->option('html.active', false)
@@ -277,6 +354,11 @@ class Mod_Minify extends Module
             || (bool)$this->option('css.active', false);
     }
 
+    /**
+     * Initialize the component.
+     *
+     * @return void
+     */
     public function init(): void
     {
         if (!$this->has_active_minifiers()) {
@@ -298,6 +380,12 @@ class Mod_Minify extends Module
         );
     }
 
+    /**
+     * Setting fields.
+     *
+     * @param string $filter Filter.
+     * @return array
+     */
     protected function setting_fields($filter = ''): array
     {
         return $this->group_setting_fields(
@@ -318,6 +406,11 @@ class Mod_Minify extends Module
         );
     }
 
+    /**
+     * Print header.
+     *
+     * @return string
+     */
     protected function print_header(): string
     {
         return '';

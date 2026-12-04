@@ -1,4 +1,9 @@
 <?php
+/**
+ * Media directory walk.
+ *
+ * @package WPOptimizer
+ */
 
 namespace WPOptimizer\modules\supporters;
 
@@ -8,11 +13,38 @@ final class MediaDirectoryWalk
     public const ORPHAN_JOB = 'orphan-media-scanner';
     public const FOLDER_JOB = 'optimize-media-path';
     private const HEADER = "<?php exit; ?>\n";
+    /**
+     * Root.
+     *
+     * @var string
+     */
     private string $root;
+    /**
+     * Work.
+     *
+     * @var string
+     */
     private string $work;
+    /**
+     * Workspace directory.
+     *
+     * @var string
+     */
     private string $workspace_directory;
+    /**
+     * Sorted.
+     *
+     * @var bool
+     */
     private bool $sorted;
 
+    /**
+     * Set up the instance.
+     *
+     * @param string $root Root.
+     * @param string $job Job.
+     * @param bool   $sorted Sorted.
+     */
     public function __construct(string $root, string $job, bool $sorted = true)
     {
         $this->root = $root;
@@ -22,6 +54,12 @@ final class MediaDirectoryWalk
         $this->sorted = $sorted;
     }
 
+    /**
+     * Workspace.
+     *
+     * @param string $job Job.
+     * @return string
+     */
     private static function workspace(string $job): string
     {
         global $wpdb;
@@ -29,7 +67,11 @@ final class MediaDirectoryWalk
         return WP_CONTENT_DIR . '/.wpopt-media-walks/' . hash('sha256', DB_NAME . ':' . $wpdb->prefix . ':' . $job);
     }
 
-    /** Clear only the files owned by this site's walk. The job lock protects the workspace. */
+    /**
+     * Clear only the files owned by this site's walk. The job lock protects the workspace.
+     *
+     * @param string $job Job.
+     */
     public static function clear(string $job): bool
     {
         $work = self::workspace($job);
@@ -47,7 +89,12 @@ final class MediaDirectoryWalk
         return @rmdir($work);
     }
 
-    /** Walk from an existing checkpoint, accepting the old root-relative path as well. */
+    /**
+     * Walk from an existing checkpoint, accepting the old root-relative path as well.
+     *
+     * @param mixed $checkpoint Checkpoint.
+     * @throws \RuntimeException If the operation cannot be completed.
+     */
     public function entries($checkpoint): \Generator
     {
         $next = is_array($checkpoint) ? $checkpoint['next'] : $checkpoint;
@@ -59,6 +106,16 @@ final class MediaDirectoryWalk
         yield from $this->walk('', $next, $offsets, []);
     }
 
+    /**
+     * Walk.
+     *
+     * @param string $parent Parent.
+     * @param string $next Next.
+     * @param array  $offsets Offsets.
+     * @param array  $position Position.
+     * @return \Generator
+     * @throws \RuntimeException If the operation cannot be completed.
+     */
     private function walk(string $parent, string $next, array $offsets, array $position): \Generator
     {
         $directory = $this->root . $parent;
@@ -70,8 +127,8 @@ final class MediaDirectoryWalk
         }
         if (!is_file($manifest)) {
             $entries = @scandir($directory, SCANDIR_SORT_NONE);
-            if ($entries === false) {
-                if ($parent === '') {
+            if (false === $entries) {
+                if ('' === $parent) {
                     throw new \RuntimeException('Could not read the root media directory.');
                 }
                 return;
@@ -79,7 +136,7 @@ final class MediaDirectoryWalk
             if ($this->sorted) {
                 sort($entries, SORT_STRING);
             }
-            elseif ($next_entry !== '' && !in_array($next_entry, $entries, true)) {
+            elseif ('' !== $next_entry && !in_array($next_entry, $entries, true)) {
                 // A missing native-order manifest cannot supply an offset for a removed file.
                 $next_entry = $next_child = '';
             }
@@ -96,18 +153,18 @@ final class MediaDirectoryWalk
             if (!is_int($offset) || $offset < strlen(self::HEADER) || fseek($stream, $offset) !== 0) {
                 throw new \RuntimeException('Could not seek to the next media file.');
             }
-            $started = $this->sorted || $next_entry === '';
+            $started = $this->sorted || '' === $next_entry;
             while (!feof($stream)) {
                 $position[$parent] = ftell($stream);
                 $line = fgets($stream);
-                if ($line === false) {
+                if (false === $line) {
                     if (!feof($stream)) {
                         throw new \RuntimeException('Could not read a saved media path.');
                     }
                     break;
                 }
                 $entry = base64_decode(rtrim($line, "\r\n"), true);
-                if ($entry === false || $entry === '' || $entry === '.' || $entry === '..'
+                if (false === $entry || '' === $entry || '.' === $entry || '..' === $entry
                     || strpos($entry, '/') !== false || strpos($entry, "\0") !== false
                     || (DIRECTORY_SEPARATOR === '\\' && strpos($entry, '\\') !== false)) {
                     throw new \RuntimeException('Invalid entry in a media directory checkpoint.');
@@ -118,7 +175,7 @@ final class MediaDirectoryWalk
                 }
                 $relative = $parent . $entry;
                 $info = new \SplFileInfo($this->root . $relative);
-                if ($entry !== $next_entry || $next_child === '') {
+                if ($entry !== $next_entry || '' === $next_child) {
                     yield $relative => [$info, ['root' => $this->root, 'next' => $relative, 'offsets' => $position]];
                 }
                 if (!$info->isLink() && $info->isDir() && $this->root . $relative !== $this->workspace_directory) {
@@ -133,7 +190,16 @@ final class MediaDirectoryWalk
         @unlink($manifest);
     }
 
-    /** Publish a complete list before a checkpoint can reference any offsets in it. */
+    /**
+     * Publish a complete list before a checkpoint can reference any offsets in it.
+     *
+     * @param string $file File.
+     *
+     * @param string $manifest Manifest.
+     *
+     * @param array  $entries Entries.
+     * @throws \RuntimeException If the operation cannot be completed.
+     */
     private function write_entries(string $file, string $manifest, array $entries): void
     {
         $temporary = $file . '.tmp';
@@ -150,7 +216,7 @@ final class MediaDirectoryWalk
                 throw new \RuntimeException('Could not write the media directory listing.');
             }
             foreach ($entries as $entry) {
-                if ($entry !== '.' && $entry !== '..') {
+                if ('.' !== $entry && '..' !== $entry) {
                     $line = base64_encode($entry) . "\n";
                     if (fwrite($stream, $line) !== strlen($line)) {
                         throw new \RuntimeException('Could not write a media directory entry.');

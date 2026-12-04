@@ -1,4 +1,9 @@
 <?php
+/**
+ * Media statistics.
+ *
+ * @package WPOptimizer
+ */
 
 namespace WPOptimizer\modules\supporters;
 
@@ -13,6 +18,11 @@ final class MediaStatistics
     private const BATCH_SIZE = 500;
     private const COUNT_TTL = 300;
 
+    /**
+     * Register the hooks.
+     *
+     * @return void
+     */
     public static function register(): void
     {
         add_action('add_attachment', [self::class, 'invalidate_counts']);
@@ -21,23 +31,31 @@ final class MediaStatistics
         $old_deletions = [];
         add_action('delete_attachment', static function ($id, $post = null) use (&$old_deletions): void {
             global $wpdb;
-            if ($post === null) {
+            if (null === $post) {
                 $old_deletions[$wpdb->posts][$id] = true;
             }
         }, 10, 2);
         add_action('deleted_post', static function ($id, $post = null) use (&$old_deletions): void {
             global $wpdb;
-            if (($post && $post->post_type === 'attachment') || isset($old_deletions[$wpdb->posts][$id])) {
+            if (($post && 'attachment' === $post->post_type) || isset($old_deletions[$wpdb->posts][$id])) {
                 unset($old_deletions[$wpdb->posts][$id]);
                 self::invalidate_counts();
             }
         }, 10, 2);
     }
 
-    /** Invalidate only fields that can affect the library predicate. */
+    /**
+     * Invalidate only fields that can affect the library predicate.
+     *
+     * @param mixed $id Id.
+     *
+     * @param mixed $after After.
+     *
+     * @param mixed $before Before.
+     */
     public static function post_changed($id, $after, $before): void
     {
-        if (($before->post_type === 'attachment' || $after->post_type === 'attachment')
+        if (('attachment' === $before->post_type || 'attachment' === $after->post_type)
             && ($before->post_type !== $after->post_type || $before->post_mime_type !== $after->post_mime_type)) {
             self::invalidate_counts();
         }
@@ -57,6 +75,11 @@ final class MediaStatistics
         delete_transient(self::COUNTS);
     }
 
+    /**
+     * Library counts.
+     *
+     * @return array
+     */
     public static function library_counts(): array
     {
         global $wpdb;
@@ -99,7 +122,11 @@ final class MediaStatistics
         return [$total, $processed];
     }
 
-    /** Read the report or roll the Media panel's pending rows into its existing checkpoint. */
+    /**
+     * Read the report or roll the Media panel's pending rows into its existing checkpoint.
+     *
+     * @param bool $consolidate Consolidate.
+     */
     public static function sizes(bool $consolidate = false): array
     {
         $totals = [0, 0, 0];
@@ -163,6 +190,11 @@ final class MediaStatistics
         return $totals;
     }
 
+    /**
+     * Reset sizes.
+     *
+     * @return bool
+     */
     public static function reset_sizes(): bool
     {
         return CronLock::run('wpopt:media-stats', static function (): bool {

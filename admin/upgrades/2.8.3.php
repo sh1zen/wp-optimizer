@@ -1,8 +1,12 @@
 <?php
 /**
+ * 2 8 3.
+ *
  * @author    sh1zen
  * @copyright Copyright (C) 2026.
  * @license   http://www.gnu.org/licenses/gpl.html GNU/GPL
+ *
+ * @package WPOptimizer
  */
 
 global $wpdb;
@@ -38,7 +42,7 @@ $wpopt_283_get_table_indexes = static function (string $table) use ($wpdb): arra
     foreach ($rows as $row) {
         $key_name = (string)($row['Key_name'] ?? '');
 
-        if ($key_name !== '') {
+        if ('' !== $key_name) {
             $indexes[$key_name] = true;
         }
     }
@@ -69,7 +73,7 @@ $wpopt_283_add_index('idx_updated', 'INDEX `idx_updated` (`namespace`, `updated_
 $wpopt_283_entry_option = static function (string $namespace): string {
     $namespace = sanitize_key($namespace);
 
-    return $namespace === '' || $namespace === 'static' ? 'static_cache_entry' : "{$namespace}_cache_entry";
+    return '' === $namespace || 'static' === $namespace ? 'static_cache_entry' : "{$namespace}_cache_entry";
 };
 
 $wpopt_283_normalize_dependency_values = static function (array $values): array {
@@ -146,7 +150,7 @@ if (function_exists('wps') && isset(wps('wpopt')->options) && method_exists(wps(
                 $value = maybe_unserialize($row->value ?? '');
                 $entry = is_array($value) ? $value : array();
 
-                if ($cache_key === '' || empty($entry)) {
+                if ('' === $cache_key || empty($entry)) {
                     continue;
                 }
 

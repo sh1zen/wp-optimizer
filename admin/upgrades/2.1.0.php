@@ -1,8 +1,12 @@
 <?php
 /**
+ * 2 1 0.
+ *
  * @author    sh1zen
  * @copyright Copyright (C) 2024.
  * @license   http://www.gnu.org/licenses/gpl.html GNU/GPL
+ *
+ * @package WPOptimizer
  */
 
 WPS\core\UtilEnv::db_create(

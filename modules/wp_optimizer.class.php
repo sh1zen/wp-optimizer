@@ -1,8 +1,12 @@
 <?php
 /**
+ * Wp optimizer.
+ *
  * @author    sh1zen
  * @copyright Copyright (C) 2024.
  * @license   http://www.gnu.org/licenses/gpl.html GNU/GPL
+ *
+ * @package WPOptimizer
  */
 
 namespace WPOptimizer\modules;
@@ -17,8 +21,18 @@ use WPOptimizer\modules\supporters\WP_Htaccess;
 class Mod_WP_Optimizer extends Module
 {
 
+    /**
+     * Context.
+     *
+     * @var string
+     */
     protected string $context = 'wpopt';
 
+    /**
+     * Server conf hooks.
+     *
+     * @var array
+     */
     private array $server_conf_hooks = array(
         'srv_enhancements'  => array(
             'active' => false,
@@ -31,6 +45,13 @@ class Mod_WP_Optimizer extends Module
         ),
     );
 
+    /**
+     * Validate settings.
+     *
+     * @param mixed $input Input.
+     * @param bool  $filtering Filtering.
+     * @return array
+     */
     public function validate_settings($input, $filtering = false): array
     {
         $this->load_dependencies();
@@ -42,6 +63,13 @@ class Mod_WP_Optimizer extends Module
         return $new_valid;
     }
 
+    /**
+     * Cleanup.
+     *
+     * @param array $settings Settings.
+     * @param array $all_settings All settings.
+     * @return bool
+     */
     public function cleanup(array $settings = array(), array $all_settings = array()): bool
     {
         $this->load_dependencies();
@@ -50,6 +78,13 @@ class Mod_WP_Optimizer extends Module
         return $this->sync_server_rules($this->inactive_server_rules_settings());
     }
 
+    /**
+     * Activate.
+     *
+     * @param array $settings Settings.
+     * @param array $all_settings All settings.
+     * @return bool
+     */
     public function activate(array $settings = array(), array $all_settings = array()): bool
     {
         $this->load_dependencies();
@@ -57,6 +92,11 @@ class Mod_WP_Optimizer extends Module
         return $this->sync_server_rules(!empty($settings) ? $settings : $this->option());
     }
 
+    /**
+     * Inactive server rules settings.
+     *
+     * @return array
+     */
     private function inactive_server_rules_settings(): array
     {
         $settings = array();
@@ -68,6 +108,12 @@ class Mod_WP_Optimizer extends Module
         return $settings;
     }
 
+    /**
+     * Sync server rules.
+     *
+     * @param array $settings Settings.
+     * @return bool
+     */
     private function sync_server_rules(array $settings): bool
     {
         $htaccess = new WP_Htaccess($settings);
@@ -84,19 +130,35 @@ class Mod_WP_Optimizer extends Module
         return true;
     }
 
+    /**
+     * Load dependencies.
+     *
+     * @return void
+     */
     private function load_dependencies(): void
     {
         require_once WPOPT_SUPPORTERS . 'optisec/localConf.php';
     }
 
+    /**
+     * Restricted access.
+     *
+     * @param string $context Context.
+     * @return bool
+     */
     public function restricted_access($context = ''): bool
     {
-        if ($context === 'settings')
+        if ('settings' === $context)
             return !current_user_can('manage_options');
 
         return false;
     }
 
+    /**
+     * Initialize the component.
+     *
+     * @return void
+     */
     protected function init(): void
     {
         if (is_admin()) {
@@ -112,6 +174,11 @@ class Mod_WP_Optimizer extends Module
         $this->optimize();
     }
 
+    /**
+     * Optimize.
+     *
+     * @return void
+     */
     private function optimize(): void
     {
         if (is_admin() && $this->option('heartbeat.admin_control', true)) {
@@ -138,6 +205,12 @@ class Mod_WP_Optimizer extends Module
         }
     }
 
+    /**
+     * Control admin heartbeat.
+     *
+     * @param array $settings Settings.
+     * @return array
+     */
     public function control_admin_heartbeat(array $settings): array
     {
         $settings['interval'] = max(15, min(120, absint($this->option('heartbeat.admin_interval', 60))));
@@ -145,6 +218,11 @@ class Mod_WP_Optimizer extends Module
         return $settings;
     }
 
+    /**
+     * Print header.
+     *
+     * @return string
+     */
     protected function print_header(): string
     {
         $this->load_dependencies();
@@ -176,6 +254,12 @@ class Mod_WP_Optimizer extends Module
         return $header;
     }
 
+    /**
+     * Setting fields.
+     *
+     * @param string $filter Filter.
+     * @return array
+     */
     protected function setting_fields($filter = ''): array
     {
         return $this->group_setting_fields(
@@ -219,6 +303,11 @@ class Mod_WP_Optimizer extends Module
         );
     }
 
+    /**
+     * Infos.
+     *
+     * @return array
+     */
     protected function infos(): array
     {
         return [

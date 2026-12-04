@@ -1,11 +1,18 @@
 <?php
 /**
  * Multisite-aware uninstall helpers.
+ *
+ * @package WPOptimizer
  */
 
 use WPOptimizer\modules\supporters\MediaDirectoryWalk;
 use WPOptimizer\modules\supporters\MediaStatistics;
 
+/**
+ * Wpopt uninstall site ids.
+ *
+ * @return iterable
+ */
 function wpopt_uninstall_site_ids(): iterable
 {
     if (!is_multisite()) {
@@ -39,6 +46,12 @@ function wpopt_uninstall_site_ids(): iterable
     } while ($site_count === $batch_size);
 }
 
+/**
+ * Wpopt uninstall prefixed table name.
+ *
+ * @param string $table_name Table name.
+ * @return string
+ */
 function wpopt_uninstall_prefixed_table_name(string $table_name): string
 {
     global $wpdb;
@@ -50,6 +63,12 @@ function wpopt_uninstall_prefixed_table_name(string $table_name): string
     return $wpdb->prefix . $table_name;
 }
 
+/**
+ * Wpopt uninstall drop table.
+ *
+ * @param string $table_name Table name.
+ * @return void
+ */
 function wpopt_uninstall_drop_table(string $table_name): void
 {
     global $wpdb;
@@ -57,6 +76,11 @@ function wpopt_uninstall_drop_table(string $table_name): void
     $wpdb->query('DROP TABLE IF EXISTS `' . str_replace('`', '``', $table_name) . '`');
 }
 
+/**
+ * Wpopt uninstall current site data.
+ *
+ * @return void
+ */
 function wpopt_uninstall_current_site_data(): void
 {
     global $wpdb;
@@ -87,10 +111,15 @@ function wpopt_uninstall_current_site_data(): void
     }
 }
 
+/**
+ * Wpopt uninstall network data.
+ *
+ * @return void
+ */
 function wpopt_uninstall_network_data(): void
 {
     foreach (wpopt_uninstall_site_ids() as $site_id) {
-        $switched = is_multisite() && $site_id !== (int)get_current_blog_id();
+        $switched = is_multisite() && (int)get_current_blog_id() !== $site_id;
 
         if ($switched) {
             switch_to_blog($site_id);

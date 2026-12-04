@@ -1,4 +1,10 @@
 <?php
+/**
+ * Script timing.
+ *
+ * @package WPOptimizer
+ */
+
 namespace WPOptimizer\modules\supporters;
 
 use WPS\core\StringHelper;
@@ -6,12 +12,42 @@ use WPS\core\StringHelper;
 /** Native WordPress defer; opt-in background-script delay with dependency guards. */
 final class ScriptTiming
 {
+    /**
+     * Config.
+     *
+     * @var array
+     */
     private array $config;
+    /**
+     * Delayed.
+     *
+     * @var array
+     */
     private array $delayed = array();
+    /**
+     * Reasons.
+     *
+     * @var array
+     */
     private array $reasons = array();
+    /**
+     * Pending.
+     *
+     * @var array
+     */
     private array $pending = array();
+    /**
+     * Loader.
+     *
+     * @var bool
+     */
     private bool $loader = false;
 
+    /**
+     * Set up the instance.
+     *
+     * @param array $config Config.
+     */
     public function __construct(array $config)
     {
         $this->config = $config;
@@ -24,6 +60,11 @@ final class ScriptTiming
         add_action('shutdown', array($this, 'report'));
     }
 
+    /**
+     * Plan.
+     *
+     * @return void
+     */
     public function plan(): void
     {
         global $wp_version;
@@ -50,7 +91,7 @@ final class ScriptTiming
                 || StringHelper::contains_any($url, $this->config['exclude_urls']);
             if ($excluded[$handle]) { $reason = 'immediate: manual exclusion'; }
             elseif ($critical) { $reason = 'immediate: interactive infrastructure'; }
-            elseif (!empty($this->config['delay']) && $allow && $url !== '' && !in_array($handle, $scripts->done, true)) {
+            elseif (!empty($this->config['delay']) && $allow && '' !== $url && !in_array($handle, $scripts->done, true)) {
                 // Localized data is printed outside script_loader_tag. Never detach a potentially executable block.
                 $inline = implode("\n", array_merge((array)($script->extra['before'] ?? array()), (array)($script->extra['after'] ?? array())));
                 if (empty($script->extra['group']) || !empty($script->extra['data']) || !empty($script->extra['conditional']) || !empty($script->extra['strategy'])
@@ -95,11 +136,24 @@ final class ScriptTiming
         FrontendAssets::diagnostic('scripts', $this->reasons);
     }
 
+    /**
+     * Report.
+     *
+     * @return void
+     */
     public function report(): void
     {
         if ($this->reasons) { FrontendAssets::diagnostic('scripts', $this->reasons); }
     }
 
+    /**
+     * Tag.
+     *
+     * @param string $tag Tag.
+     * @param string $handle Handle.
+     * @param string $src Src.
+     * @return string
+     */
     public function tag(string $tag, string $handle, string $src): string
     {
         if (!class_exists('WP_HTML_Tag_Processor')) { return $tag; }
@@ -115,7 +169,7 @@ final class ScriptTiming
             return $tag;
         }
         $runtime = $this->loader ? '' : FrontendAssets::inline_runtime('script-delay.js', 'wps-delay-runtime');
-        if (!$this->loader && $runtime === '') {
+        if (!$this->loader && '' === $runtime) {
             $this->reasons[$handle] = 'immediate: delay runtime unavailable';
             return $tag;
         }
@@ -132,7 +186,7 @@ final class ScriptTiming
             $processor->set_attribute('data-wps-handle', $handle);
             $processor->set_attribute('data-wps-deps', implode(' ', wp_scripts()->registered[$handle]->deps));
             $url = $processor->get_attribute('src');
-            if ($url !== null) {
+            if (null !== $url) {
                 $processor->set_attribute('data-wps-src', $url);
                 $processor->remove_attribute('src');
             }

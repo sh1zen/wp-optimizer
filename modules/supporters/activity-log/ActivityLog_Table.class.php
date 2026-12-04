@@ -1,14 +1,18 @@
 <?php
 /**
+ * Activity log table.
+ *
  * @author    sh1zen
  * @copyright Copyright (C) 2024.
  * @license   http://www.gnu.org/licenses/gpl.html GNU/GPL
+ *
+ * @package WPOptimizer
  */
 
 namespace WPOptimizer\modules\supporters;
 
 if (!class_exists('WP_List_Table')) {
-    require_once(ABSPATH . 'wp-admin/includes/class-wp-list-table.php');
+    require_once ABSPATH . 'wp-admin/includes/class-wp-list-table.php';
 }
 
 use WPS\core\RequestActions;
@@ -23,10 +27,25 @@ use WPS\core\UtilEnv;
  */
 class ActivityLog extends \WPS\core\List_Table
 {
+    /**
+     * Settings.
+     *
+     * @var mixed
+     */
     private $settings;
 
+    /**
+     * Action hook.
+     *
+     * @var string
+     */
     private string $action_hook;
 
+    /**
+     * Set up the instance.
+     *
+     * @param array $args Args.
+     */
     public function __construct($args = array())
     {
         $this->modes = array(
@@ -57,6 +76,14 @@ class ActivityLog extends \WPS\core\List_Table
         add_filter('set-screen-option', array($this, 'set_screen_option'), 10, 3);
     }
 
+    /**
+     * Set screen option.
+     *
+     * @param mixed $status Status.
+     * @param mixed $option Option.
+     * @param mixed $value Value.
+     * @return mixed
+     */
     public function set_screen_option($status, $option, $value)
     {
         if ('edit_wpopt_logs_per_page' === $option)
@@ -65,6 +92,13 @@ class ActivityLog extends \WPS\core\List_Table
         return $status;
     }
 
+    /**
+     * Search box.
+     *
+     * @param mixed $text Text.
+     * @param mixed $input_id Input id.
+     * @return void
+     */
     public function search_box($text, $input_id)
     {
         $search_data = $this->get_search_term($_REQUEST);
@@ -79,6 +113,12 @@ class ActivityLog extends \WPS\core\List_Table
         <?php
     }
 
+    /**
+     * Extra tablenav.
+     *
+     * @param mixed $which Which.
+     * @return void
+     */
     public function extra_tablenav($which)
     {
         if ('top' !== $which) {
@@ -143,6 +183,11 @@ class ActivityLog extends \WPS\core\List_Table
         echo '</div>';
     }
 
+    /**
+     * Extra tablenav footer.
+     *
+     * @return void
+     */
     public function extra_tablenav_footer()
     {
         $actions = [
@@ -166,11 +211,24 @@ class ActivityLog extends \WPS\core\List_Table
         <?php
     }
 
+    /**
+     * Get action label.
+     *
+     * @param mixed $action Action.
+     * @return string
+     */
     public function get_action_label($action): string
     {
         return ucwords(str_replace('-', ' ', __($action, 'wp-optimizer')));
     }
 
+    /**
+     * Get filtered link.
+     *
+     * @param string $name Name.
+     * @param string $value Value.
+     * @return string
+     */
     private function get_filtered_link($name = '', $value = ''): string
     {
         $base_page_url = menu_page_url('wpopt-activitylog', false);
@@ -182,6 +240,12 @@ class ActivityLog extends \WPS\core\List_Table
         return add_query_arg($name, $value, $base_page_url);
     }
 
+    /**
+     * Get search term.
+     *
+     * @param mixed $request Request.
+     * @return string
+     */
     private function get_search_term($request): string
     {
         $search = $request['s'] ?? '';
@@ -193,6 +257,14 @@ class ActivityLog extends \WPS\core\List_Table
         return sanitize_text_field(wp_unslash((string)$search));
     }
 
+    /**
+     * Render filter link.
+     *
+     * @param string $name Name.
+     * @param mixed  $value Value.
+     * @param string $label Label.
+     * @return string
+     */
     private function render_filter_link(string $name, $value, string $label): string
     {
         return sprintf(
@@ -202,16 +274,34 @@ class ActivityLog extends \WPS\core\List_Table
         );
     }
 
+    /**
+     * Render plain text.
+     *
+     * @param string $value Value.
+     * @return string
+     */
     private function render_plain_text(string $value): string
     {
         return '<span>' . esc_html($value) . '</span>';
     }
 
+    /**
+     * Render serialized value.
+     *
+     * @param mixed $value Value.
+     * @return string
+     */
     private function render_serialized_value($value): string
     {
         return '<span>' . esc_html(var_export(maybe_unserialize($value), true)) . '</span>';
     }
 
+    /**
+     * Get failed login meta.
+     *
+     * @param mixed $value Value.
+     * @return array
+     */
     private function get_failed_login_meta($value): array
     {
         $user_data = maybe_unserialize($value);
@@ -235,6 +325,13 @@ class ActivityLog extends \WPS\core\List_Table
         return $user_data;
     }
 
+    /**
+     * Column default.
+     *
+     * @param mixed $item Item.
+     * @param mixed $column_name Column name.
+     * @return mixed
+     */
     public function column_default($item, $column_name)
     {
         $return = false;
@@ -243,13 +340,13 @@ class ActivityLog extends \WPS\core\List_Table
 
             case 'plugin':
             case 'attachments':
-                if ($column_name == 'meta') {
+                if ('meta' == $column_name) {
                     $return = $this->render_plain_text((string)$item->value);
                 }
                 break;
 
             case '404':
-                if ($column_name == 'meta') {
+                if ('meta' == $column_name) {
                     $value = esc_url((string)$item->value);
                     $return = sprintf('<a target="_blank" rel="noopener noreferrer" href="%s">%s</a>', $value, esc_html($value));
                 }
@@ -275,13 +372,13 @@ class ActivityLog extends \WPS\core\List_Table
                 break;
 
             case 'post':
-                if ($column_name == 'meta') {
+                if ('meta' == $column_name) {
                     $return = $this->render_filter_link('filter_object_id', $item->object_id, (string)$item->value);
                 }
                 break;
 
             case 'term':
-                if ($column_name == 'meta') {
+                if ('meta' == $column_name) {
                     $term_data = array_merge(['taxonomy' => '', 'name' => ''], (array)maybe_unserialize($item->value) ?: []);
                     $return = $this->render_filter_link('filter_object_id', $item->object_id, trim($term_data['taxonomy'] . ' > ' . $term_data['name'], ' >'));
                 }
@@ -330,6 +427,12 @@ class ActivityLog extends \WPS\core\List_Table
         return $return;
     }
 
+    /**
+     * Parse query.
+     *
+     * @param string $request Request.
+     * @return Query
+     */
     private function parse_query($request = ''): Query
     {
         if (empty($request)) {
@@ -394,9 +497,15 @@ class ActivityLog extends \WPS\core\List_Table
         return $query;
     }
 
+    /**
+     * Get items.
+     *
+     * @param bool $use_limit Use limit.
+     * @return mixed
+     */
     public function get_items($use_limit = false)
     {
-        // get requested order and other filters from _wp_http_referer
+        // get requested order and other filters from _wp_http_referer.
         parse_str(parse_url($_REQUEST['_wp_http_referer'] ?? '', PHP_URL_QUERY) ?: '', $request);
 
         $query = $this->parse_query($request)->output(ARRAY_A);
@@ -412,6 +521,11 @@ class ActivityLog extends \WPS\core\List_Table
         return $query->offset($offset)->action('select')->columns('*')->query();
     }
 
+    /**
+     * Prepare items.
+     *
+     * @return void
+     */
     public function prepare_items()
     {
         $query = $this->parse_query();
@@ -430,6 +544,11 @@ class ActivityLog extends \WPS\core\List_Table
         ));
     }
 
+    /**
+     * Get columns.
+     *
+     * @return mixed
+     */
     public function get_columns()
     {
         return array(
@@ -443,6 +562,11 @@ class ActivityLog extends \WPS\core\List_Table
         );
     }
 
+    /**
+     * Get sortable columns.
+     *
+     * @return mixed
+     */
     protected function get_sortable_columns()
     {
         return array(
@@ -454,11 +578,21 @@ class ActivityLog extends \WPS\core\List_Table
         );
     }
 
+    /**
+     * No items.
+     *
+     * @return void
+     */
     public function no_items()
     {
         _e('No Logs found.', 'wp-optimizer');
     }
 
+    /**
+     * Get hidden columns.
+     *
+     * @return array
+     */
     private function get_hidden_columns(): array
     {
         $columns = get_hidden_columns($this->screen);

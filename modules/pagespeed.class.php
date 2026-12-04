@@ -1,8 +1,12 @@
 <?php
 /**
+ * Pagespeed.
+ *
  * @author    sh1zen
  * @copyright Copyright (C) 2024.
  * @license   http://www.gnu.org/licenses/gpl.html GNU/GPL
+ *
+ * @package WPOptimizer
  */
 
 namespace WPOptimizer\modules;
@@ -20,11 +24,27 @@ use WPOptimizer\core\Compatibility;
  */
 class Mod_Pagespeed extends Module
 {
+    /**
+     * Name.
+     *
+     * @var string|null
+     */
     public static ?string $name = "PageSpeed";
 
 
+    /**
+     * Context.
+     *
+     * @var string
+     */
     protected string $context = 'wpopt';
 
+    /**
+     * Restricted access.
+     *
+     * @param string $context Context.
+     * @return bool
+     */
     public function restricted_access($context = ''): bool
     {
         switch ($context) {
@@ -37,6 +57,11 @@ class Mod_Pagespeed extends Module
         }
     }
 
+    /**
+     * Initialize the component.
+     *
+     * @return void
+     */
     public function init(): void
     {
         if (is_admin() || wp_doing_ajax() || wp_doing_cron() || (defined('REST_REQUEST') && REST_REQUEST)) {
@@ -71,6 +96,8 @@ class Mod_Pagespeed extends Module
 
     /**
      * Configure Core's speculation rules without re-enabling contexts Core has disabled.
+     *
+     * @param mixed $configuration Configuration.
      */
     public function configure_native_prefetch($configuration)
     {
@@ -103,9 +130,15 @@ class Mod_Pagespeed extends Module
         return false;
     }
 
+    /**
+     * Optimize html.
+     *
+     * @param mixed $buffer Buffer.
+     * @return mixed
+     */
     public function optimize_html($buffer)
     {
-        if (Compatibility::should_bypass_optimization() || !is_string($buffer) || $buffer === '' || !UtilEnv::is_safe_buffering()) {
+        if (Compatibility::should_bypass_optimization() || !is_string($buffer) || '' === $buffer || !UtilEnv::is_safe_buffering()) {
             return $buffer;
         }
 
@@ -160,6 +193,12 @@ class Mod_Pagespeed extends Module
         return $buffer;
     }
 
+    /**
+     * Setting fields.
+     *
+     * @param string $filter Filter.
+     * @return array
+     */
     protected function setting_fields($filter = ''): array
     {
         return $this->group_setting_fields(
@@ -211,6 +250,11 @@ class Mod_Pagespeed extends Module
         );
     }
 
+    /**
+     * Infos.
+     *
+     * @return array
+     */
     protected function infos(): array
     {
         return array(
@@ -230,6 +274,11 @@ class Mod_Pagespeed extends Module
         );
     }
 
+    /**
+     * Check whether it has enabled optimization.
+     *
+     * @return bool
+     */
     private function has_enabled_optimization(): bool
     {
         $defaults = array(
@@ -255,16 +304,35 @@ class Mod_Pagespeed extends Module
         return false;
     }
 
+    /**
+     * Check whether enabled.
+     *
+     * @param string $option Option.
+     * @param bool   $default Default.
+     * @return bool
+     */
     private function is_enabled(string $option, bool $default = false): bool
     {
         return (bool)$this->option($option, $default);
     }
 
+    /**
+     * List field.
+     *
+     * @param string $label Label.
+     * @param string $id Id.
+     * @return array
+     */
     private function list_field(string $label, string $id): array
     {
         return $this->setting_field($label, $id, 'textarea_array', array('value' => implode("\n", FrontendAssets::rules($this->option($id, array())))));
     }
 
+    /**
+     * Print header.
+     *
+     * @return string
+     */
     protected function print_header(): string
     {
         $markup = '<details><summary>' . esc_html__('Sampled public-page optimization diagnostics', 'wp-optimizer') . '</summary>';
@@ -275,6 +343,13 @@ class Mod_Pagespeed extends Module
         return $markup . '<p>' . esc_html__('Diagnostics update when results change, at most once per minute per feature. Purge page caches to process a fresh response after changing settings.', 'wp-optimizer') . '</p></details>';
     }
 
+    /**
+     * Add lazy loading.
+     *
+     * @param string $buffer Buffer.
+     * @param string $tag Tag.
+     * @return string
+     */
     private function add_lazy_loading(string $buffer, string $tag): string
     {
         return preg_replace_callback(
@@ -292,6 +367,12 @@ class Mod_Pagespeed extends Module
         );
     }
 
+    /**
+     * Add video lazy loading.
+     *
+     * @param string $buffer Buffer.
+     * @return string
+     */
     private function add_video_lazy_loading(string $buffer): string
     {
         return preg_replace_callback(
@@ -309,6 +390,12 @@ class Mod_Pagespeed extends Module
         );
     }
 
+    /**
+     * Add lazy font stylesheets.
+     *
+     * @param string $buffer Buffer.
+     * @return string
+     */
     private function add_lazy_font_stylesheets(string $buffer): string
     {
         return preg_replace_callback(
@@ -340,6 +427,12 @@ class Mod_Pagespeed extends Module
         );
     }
 
+    /**
+     * Force font display swap.
+     *
+     * @param string $buffer Buffer.
+     * @return string
+     */
     private function force_font_display_swap(string $buffer): string
     {
         if (stripos($buffer, '@font-face') === false) {
@@ -355,6 +448,12 @@ class Mod_Pagespeed extends Module
         );
     }
 
+    /**
+     * Force font display swap in css.
+     *
+     * @param string $css Css.
+     * @return string
+     */
     private function force_font_display_swap_in_css(string $css): string
     {
         $comment = '/\*[\s\S]*?\*/';
@@ -384,6 +483,12 @@ REGEX;
         );
     }
 
+    /**
+     * Add missing image dimensions.
+     *
+     * @param string $buffer Buffer.
+     * @return string
+     */
     private function add_missing_image_dimensions(string $buffer): string
     {
         return preg_replace_callback(
@@ -418,7 +523,7 @@ REGEX;
                     $insert .= ' height="' . absint($dimensions['height']) . '"';
                 }
 
-                if ($insert === '') {
+                if ('' === $insert) {
                     return $tag;
                 }
 
@@ -428,6 +533,12 @@ REGEX;
         );
     }
 
+    /**
+     * Extract attachment id.
+     *
+     * @param string $tag Tag.
+     * @return int
+     */
     private function extract_attachment_id(string $tag): int
     {
         if (preg_match('#\bwp-image-(\d+)\b#i', $tag, $matches)) {
@@ -441,6 +552,13 @@ REGEX;
         return 0;
     }
 
+    /**
+     * Resolve image dimensions.
+     *
+     * @param int    $attachment_id Attachment id.
+     * @param string $tag Tag.
+     * @return array
+     */
     private function resolve_image_dimensions(int $attachment_id, string $tag): array
     {
         $metadata = wp_get_attachment_metadata($attachment_id);
@@ -451,7 +569,7 @@ REGEX;
 
         $src_basename = $this->extract_image_src_basename($tag);
 
-        if ($src_basename !== '' && !empty($metadata['sizes']) && is_array($metadata['sizes'])) {
+        if ('' !== $src_basename && !empty($metadata['sizes']) && is_array($metadata['sizes'])) {
             foreach ($metadata['sizes'] as $size) {
                 if (!empty($size['file']) && basename((string)$size['file']) === $src_basename && !empty($size['width']) && !empty($size['height'])) {
                     return array(
@@ -472,6 +590,12 @@ REGEX;
         );
     }
 
+    /**
+     * Extract image src basename.
+     *
+     * @param string $tag Tag.
+     * @return string
+     */
     private function extract_image_src_basename(string $tag): string
     {
         if (!preg_match('#\bsrc=["\']([^"\']+)["\']#i', $tag, $matches)) {
@@ -480,16 +604,23 @@ REGEX;
 
         $path = wp_parse_url(html_entity_decode($matches[1]), PHP_URL_PATH);
 
-        if (!is_string($path) || $path === '') {
+        if (!is_string($path) || '' === $path) {
             return '';
         }
 
         return basename($path);
     }
 
+    /**
+     * Inject before head close.
+     *
+     * @param string $buffer Buffer.
+     * @param string $markup Markup.
+     * @return string
+     */
     private function inject_before_head_close(string $buffer, string $markup): string
     {
-        if ($markup === '') {
+        if ('' === $markup) {
             return $buffer;
         }
 
@@ -500,6 +631,11 @@ REGEX;
         return preg_replace('#</head>#i', $markup . "\n</head>", $buffer, 1);
     }
 
+    /**
+     * Page prefetching script.
+     *
+     * @return string
+     */
     private function page_prefetching_script(): string
     {
         return <<<'HTML'
