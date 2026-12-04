@@ -2,8 +2,8 @@
 Contributors: sh1zen
 Tags: cache, core web vitals, pagespeed, performance, image optimization
 Donate link: https://www.paypal.com/donate/?hosted_button_id=8G8VR4APG9JRU
-Requires at least: 5.0.0
-Tested up to: 7.2
+Requires at least: 6.1
+Tested up to: 7.1
 Requires PHP: 7.4
 Stable tag: 2.9.7
 License: GPLv2 or later

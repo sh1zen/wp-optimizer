@@ -7,7 +7,7 @@
  * Author URI: https://sh1zen.github.io/
  * Text Domain: wp-optimizer
  * Version: 2.9.7
- * Requires at least: 5.0.0
+ * Requires at least: 6.1
  * Requires PHP: 7.4
  */
 
