@@ -664,7 +664,7 @@ class Mod_Cron extends Module
     /**
      * Render summary.
      *
-     * @param array $summary Summary.
+     * @param array  $summary Summary.
      * @param string $date_format Date format.
      * @return string
      */

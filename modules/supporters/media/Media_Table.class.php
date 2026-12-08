@@ -92,7 +92,7 @@ class Media_Table extends \WPS\core\List_Table
         }
 
         $action = $_POST['action'] ?? '-1';
-        if ($action === '-1') {
+        if ('-1' === $action) {
             $action = $_POST['action2'] ?? '';
         }
         $action = is_string($action) ? sanitize_key(wp_unslash($action)) : '';
@@ -117,14 +117,14 @@ class Media_Table extends \WPS\core\List_Table
                 return false;
             }
             $media_id = filter_var($value, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
-            if ($media_id === false) {
+            if (false === $media_id) {
                 return false;
             }
             $media_ids[] = $media_id;
         }
 
         foreach ($media_ids as $media_id) {
-            ImagesProcessor::remove($media_id, $action === 'delete');
+            ImagesProcessor::remove($media_id, 'delete' === $action);
         }
 
         return true;

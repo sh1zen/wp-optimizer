@@ -270,7 +270,7 @@ class DB_List_Table extends \WPS\core\List_Table
 
         $sql = "SELECT TABLE_NAME, ENGINE, TABLE_ROWS, DATA_LENGTH, DATA_FREE FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA = '" . DB_NAME . "'";
 
-        if ($order_by !== '') {
+        if ('' !== $order_by) {
             $sql .= " ORDER BY {$order_by} {$order}";
         }
 

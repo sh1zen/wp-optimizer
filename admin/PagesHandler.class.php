@@ -1540,7 +1540,7 @@ class PagesHandler
             return;
         }
 
-        if ($route === 'page-test') {
+        if ('page-test' === $route) {
             PageTest::render();
             return;
         }

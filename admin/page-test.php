@@ -1,4 +1,9 @@
 <?php
+/**
+ * Page Test admin screen.
+ *
+ * @package WP_Optimizer
+ */
 
 if (!defined('ABSPATH')) {
     exit;

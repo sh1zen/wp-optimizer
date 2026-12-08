@@ -4225,9 +4225,9 @@ class Mod_Performance_Monitor extends Module
      */
     private function build_buckets(array $window): array
     {
-        $format = $window['bucket'] === 'hour' ? 'Y-m-d H:00:00' : 'Y-m-d 00:00:00';
-        $display_format = $window['bucket'] === 'hour' ? 'H:i' : 'd M';
-        $step = $window['bucket'] === 'hour' ? HOUR_IN_SECONDS : DAY_IN_SECONDS;
+        $format = 'hour' === $window['bucket'] ? 'Y-m-d H:00:00' : 'Y-m-d 00:00:00';
+        $display_format = 'hour' === $window['bucket'] ? 'H:i' : 'd M';
+        $step = 'hour' === $window['bucket'] ? HOUR_IN_SECONDS : DAY_IN_SECONDS;
 
         $now = time();
         $start = intdiv($now, $step) * $step - (($window['count'] - 1) * $step);

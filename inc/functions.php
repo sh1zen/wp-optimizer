@@ -16,6 +16,10 @@ use WPOptimizer\modules\supporters\ImagesProcessor;
 
 /**
  * Get the Unix timestamp of each local day start through tomorrow.
+ *
+ * @param int $days      Number of days.
+ * @param int $timestamp Reference timestamp.
+ * @return array
  */
 function wpopt_chart_day_boundaries(int $days, int $timestamp): array
 {
@@ -48,6 +52,10 @@ function wpopt_chart_day_boundaries(int $days, int $timestamp): array
 
 /**
  * Group stored UTC instants by site day without using the database session's time zone.
+ *
+ * @param array $days     Day boundaries.
+ * @param bool  $datetime Whether the column is a datetime.
+ * @return array
  */
 function wpopt_chart_day_case(array $days, bool $datetime): array
 {

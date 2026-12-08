@@ -1,5 +1,8 @@
 <?php
 /**
+ * Signed Page Test requests.
+ *
+ * @package WP_Optimizer
  * @author    sh1zen
  * @copyright Copyright (C) 2024.
  * @license   http://www.gnu.org/licenses/gpl.html GNU/GPL
@@ -19,8 +22,18 @@ final class PageTest
         'wpopt_page_test_signature' => true,
     );
 
+    /**
+     * Current test mode.
+     *
+     * @var string
+     */
     private static string $mode = '';
 
+    /**
+     * Register admin actions.
+     *
+     * @return void
+     */
     public static function register_admin_actions(): void
     {
         add_action('wp_ajax_wpopt_page_test_prepare', array(self::class, 'ajax_prepare'));
@@ -32,14 +45,14 @@ final class PageTest
     {
         $mode = self::$mode = self::get_request_mode();
 
-        if ($mode !== '') {
+        if ('' !== $mode) {
             self::register_runtime_headers($mode);
 
-            if ($mode === 'warmup') {
+            if ('warmup' === $mode) {
                 self::register_warmup_diagnostics(self::get_run_id());
             }
 
-            if ($mode === 'disabled') {
+            if ('disabled' === $mode) {
                 add_action('send_headers', static function (): void {
                     header('X-WP-Optimizer-Test: disabled-modules');
                 }, 0);
@@ -51,6 +64,11 @@ final class PageTest
         return true;
     }
 
+    /**
+     * Handle the prepare page test AJAX request.
+     *
+     * @return void
+     */
     public static function ajax_prepare(): void
     {
         if (!current_user_can('manage_options')) {
@@ -83,6 +101,11 @@ final class PageTest
         ));
     }
 
+    /**
+     * Handle the page test diagnostics AJAX request.
+     *
+     * @return void
+     */
     public static function ajax_diagnostics(): void
     {
         if (!current_user_can('manage_options')) {
@@ -115,6 +138,15 @@ final class PageTest
         ));
     }
 
+    /**
+     * Build test url.
+     *
+     * @param string $url Url.
+     * @param string $mode Mode.
+     * @param int    $expires Expires.
+     * @param string $run_id Run id.
+     * @return string
+     */
     private static function build_test_url(string $url, string $mode, int $expires, string $run_id): string
     {
         $test_url = add_query_arg(array(
@@ -127,11 +159,17 @@ final class PageTest
         return esc_url_raw(add_query_arg('wpopt_page_test_signature', $signature, $test_url));
     }
 
+    /**
+     * Normalize url.
+     *
+     * @param string $url Url.
+     * @return string
+     */
     private static function normalize_url(string $url): string
     {
         $url = trim($url);
 
-        if ($url === '') {
+        if ('' === $url) {
             return '';
         }
 
@@ -166,12 +204,17 @@ final class PageTest
         }
 
         $port = isset($parts['port']) ? ':' . absint($parts['port']) : '';
-        $path = isset($parts['path']) && $parts['path'] !== '' ? $parts['path'] : '/';
-        $query = isset($parts['query']) && $parts['query'] !== '' ? '?' . $parts['query'] : '';
+        $path = isset($parts['path']) && '' !== $parts['path'] ? $parts['path'] : '/';
+        $query = isset($parts['query']) && '' !== $parts['query'] ? '?' . $parts['query'] : '';
 
         return esc_url_raw($scheme . '://' . $parts['host'] . $port . $path . $query);
     }
 
+    /**
+     * Get request mode.
+     *
+     * @return string
+     */
     private static function get_request_mode(): string
     {
         foreach (array_keys(self::QUERY_ARGS) as $key) {
@@ -188,7 +231,7 @@ final class PageTest
         $expires = isset($_GET['wpopt_page_test_expires']) ? absint($_GET['wpopt_page_test_expires']) : 0;
         $signature = isset($_GET['wpopt_page_test_signature']) ? sanitize_text_field(wp_unslash($_GET['wpopt_page_test_signature'])) : '';
 
-        if ($expires < time() || $signature === '') {
+        if ($expires < time() || '' === $signature) {
             return '';
         }
 
@@ -201,9 +244,14 @@ final class PageTest
     /** Allow frontend engines to recognize the signed optimized phases. */
     public static function is_optimized_request(): bool
     {
-        return self::$mode === 'warmup' || self::$mode === 'active';
+        return 'warmup' === self::$mode || 'active' === self::$mode;
     }
 
+    /**
+     * Get run id.
+     *
+     * @return string
+     */
     private static function get_run_id(): string
     {
         $run_id = isset($_GET['wpopt_page_test_run']) ? sanitize_text_field(wp_unslash($_GET['wpopt_page_test_run'])) : '';
@@ -211,16 +259,34 @@ final class PageTest
         return self::is_valid_run_id($run_id) ? $run_id : '';
     }
 
+    /**
+     * Is valid run id.
+     *
+     * @param string $run_id Run id.
+     * @return bool
+     */
     private static function is_valid_run_id(string $run_id): bool
     {
         return (bool)preg_match('/^[a-f0-9-]{32,40}$/i', $run_id);
     }
 
+    /**
+     * Diagnostics key.
+     *
+     * @param string $run_id Run id.
+     * @return string
+     */
     private static function diagnostics_key(string $run_id): string
     {
         return 'wpopt_page_test_diag_' . md5($run_id);
     }
 
+    /**
+     * Register runtime headers.
+     *
+     * @param string $mode Mode.
+     * @return void
+     */
     private static function register_runtime_headers(string $mode): void
     {
         if (!function_exists('header_register_callback')) {
@@ -238,9 +304,15 @@ final class PageTest
         });
     }
 
+    /**
+     * Register warmup diagnostics.
+     *
+     * @param string $run_id Run id.
+     * @return void
+     */
     private static function register_warmup_diagnostics(string $run_id): void
     {
-        if ($run_id === '') {
+        if ('' === $run_id) {
             return;
         }
 
@@ -303,6 +375,13 @@ final class PageTest
         }, PHP_INT_MAX, 0);
     }
 
+    /**
+     * Store diagnostics.
+     *
+     * @param string $run_id Run id.
+     * @param array  $hook_samples Hook samples.
+     * @return void
+     */
     private static function store_diagnostics(string $run_id, array $hook_samples): void
     {
         global $wpdb;
@@ -326,6 +405,12 @@ final class PageTest
         ), 10 * MINUTE_IN_SECONDS);
     }
 
+    /**
+     * Extract slow queries.
+     *
+     * @param array $queries Queries.
+     * @return array
+     */
     private static function extract_slow_queries(array $queries): array
     {
         $rows = array();
@@ -349,6 +434,12 @@ final class PageTest
         return array_slice($rows, 0, 8);
     }
 
+    /**
+     * Extract duplicate queries.
+     *
+     * @param array $queries Queries.
+     * @return array
+     */
     private static function extract_duplicate_queries(array $queries): array
     {
         $groups = array();
@@ -392,6 +483,12 @@ final class PageTest
         return array_slice(array_values($groups), 0, 6);
     }
 
+    /**
+     * Normalize hook samples.
+     *
+     * @param array $hook_samples Hook samples.
+     * @return array
+     */
     private static function normalize_hook_samples(array $hook_samples): array
     {
         usort($hook_samples, static function (array $a, array $b): int {
@@ -401,6 +498,15 @@ final class PageTest
         return array_slice($hook_samples, 0, 10);
     }
 
+    /**
+     * Build suggestions.
+     *
+     * @param array $slow_queries Slow queries.
+     * @param array $duplicate_queries Duplicate queries.
+     * @param array $hooks Hooks.
+     * @param int   $total_queries Total queries.
+     * @return array
+     */
     private static function build_suggestions(array $slow_queries, array $duplicate_queries, array $hooks, int $total_queries): array
     {
         $suggestions = array();
@@ -440,6 +546,12 @@ final class PageTest
         return array_slice($suggestions, 0, 6);
     }
 
+    /**
+     * Normalize query signature.
+     *
+     * @param string $query Query.
+     * @return string
+     */
     private static function normalize_query_signature(string $query): string
     {
         $query = preg_replace("/'[^']*'/", '?', $query);
@@ -450,6 +562,13 @@ final class PageTest
         return strtolower(trim((string)$query));
     }
 
+    /**
+     * Trim sample text.
+     *
+     * @param string $text Text.
+     * @param int    $limit Limit.
+     * @return string
+     */
     private static function trim_sample_text(string $text, int $limit): string
     {
         $text = trim(preg_replace('/\s+/', ' ', $text));
@@ -461,6 +580,12 @@ final class PageTest
         return substr($text, 0, max(0, $limit - 3)) . '...';
     }
 
+    /**
+     * Count hook callbacks.
+     *
+     * @param string $hook_name Hook name.
+     * @return int
+     */
     private static function count_hook_callbacks(string $hook_name): int
     {
         global $wp_filter;
@@ -482,6 +607,13 @@ final class PageTest
         return $count;
     }
 
+    /**
+     * Sample hook callbacks.
+     *
+     * @param string $hook_name Hook name.
+     * @param int    $limit Limit.
+     * @return array
+     */
     private static function sample_hook_callbacks(string $hook_name, int $limit): array
     {
         global $wp_filter;
@@ -509,6 +641,12 @@ final class PageTest
         return $samples;
     }
 
+    /**
+     * Callback label.
+     *
+     * @param mixed $callback Callback.
+     * @return string
+     */
     private static function callback_label($callback): string
     {
         if (is_string($callback)) {
@@ -533,6 +671,11 @@ final class PageTest
         return 'Callback';
     }
 
+    /**
+     * Current url.
+     *
+     * @return string
+     */
     private static function current_url(): string
     {
         $host = isset($_SERVER['HTTP_HOST']) ? (string)wp_unslash($_SERVER['HTTP_HOST']) : (string)wp_parse_url(home_url(), PHP_URL_HOST);
@@ -541,6 +684,12 @@ final class PageTest
         return (is_ssl() ? 'https://' : 'http://') . $host . $request_uri;
     }
 
+    /**
+     * Signature subject.
+     *
+     * @param string $url Url.
+     * @return string
+     */
     private static function signature_subject(string $url): string
     {
         $unsigned_url = remove_query_arg('wpopt_page_test_signature', $url);
@@ -550,7 +699,7 @@ final class PageTest
             return '/';
         }
 
-        $path = isset($parts['path']) && $parts['path'] !== '' ? $parts['path'] : '/';
+        $path = isset($parts['path']) && '' !== $parts['path'] ? $parts['path'] : '/';
         $query_args = array();
 
         if (!empty($parts['query'])) {
@@ -561,6 +710,13 @@ final class PageTest
         return $path . (empty($query_args) ? '' : '?' . http_build_query($query_args, '', '&', PHP_QUERY_RFC3986));
     }
 
+    /**
+     * Signature.
+     *
+     * @param string $subject Subject.
+     * @param int    $expires Expires.
+     * @return string
+     */
     private static function signature(string $subject, int $expires): string
     {
         return hash_hmac('sha256', $expires . '|' . $subject, wp_salt('auth'));
@@ -573,6 +729,11 @@ final class PageTest
             && sanitize_key((string)wp_unslash($_GET['wpopt_page_test'])) === 'disabled';
     }
 
+    /**
+     * Render.
+     *
+     * @return void
+     */
     public static function render(): void
     {
         $script = UtilEnv::resolve_asset(WPOPT_ABSPATH, 'assets/page-test.js', wps_core()->online);
