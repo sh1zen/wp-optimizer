@@ -8,39 +8,7 @@
 use WPS\core\StringHelper;
 use WPS\core\UtilEnv;
 
-function wps_time($format = 'timestamp', $offset = 0, $zoned = true, $basetime = false)
-{
-    if ($format === 'zero') {
-        return '0000-00-00 00:00:00';
-    }
-
-    if (!$basetime) {
-        $basetime = time();
-    }
-
-    $time = $basetime + intval($offset);
-
-    if ('mysql' === $format) {
-        $format = 'Y-m-d H:i:s';
-    }
-
-    if ($zoned) {
-        $time += (int)(get_option('gmt_offset')) * HOUR_IN_SECONDS;
-    }
-
-    if ('timestamp' === $format || 'U' === $format) {
-        return $time;
-    }
-
-    return date($format, $time);
-}
-
-function wps_str_to_time(string $timestamp, $gmt = true): int
-{
-    $gmt_offset = $gmt ? (int)(get_option('gmt_offset')) * HOUR_IN_SECONDS : 0;
-
-    return (int)(strtotime($timestamp, time() + $gmt_offset) - $gmt_offset);
-}
+require_once __DIR__ . '/time.php';
 
 function wps_get_user($user): ?WP_User
 {
@@ -316,14 +284,6 @@ function wps_stringify_arguments(...$args): string
     }, ...$args);
 
     return implode(', ', $argumentStrings);
-}
-
-function wps_timestr2seconds($time = '')
-{
-    if (!$time or !preg_match("#^(\d{2}):(\d{2})#", "$time", $matches))
-        return 0;
-
-    return $matches[1] * HOUR_IN_SECONDS + $matches[2] * MINUTE_IN_SECONDS;
 }
 
 function wps_multi_mail($to, $subject, $message, $headers = [], $attachments = [])

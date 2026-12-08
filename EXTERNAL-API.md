@@ -129,7 +129,7 @@ The successful path resumes with `$flush_if_dirty = true`, so WP Optimizer perfo
 
 ### Media metadata lifecycle
 
-`wpopt_media_metadata_state_changed(bool $enabled)` fires after a successfully saved storage mode. Both enabled and disabled modes are managed by WP Optimizer. Unchanged modes and failed migrations do not emit a transition. Integrations should release competing metadata handlers when a mode is saved and check the `wpopt_media_metadata_enabled` option at startup; `null` means no mode has been selected.
+`wpopt_media_metadata_state_changed(bool $enabled)` fires when WP Optimizer saves a new requested storage mode. Data can still be moving in background batches when this hook fires. Integrations should release competing metadata handlers when the mode is saved and check `wpopt_media_metadata_enabled` at startup. A `null` value indicates an unconfigured site.
 
 `wpopt_media_metadata_invalidated(int $attachment_id)` fires after the plugin clears its metadata caches, including on migration cleanup or rollback. Consumers can invalidate their own derived caches. Treat this as invalidation, not proof that a write committed.
 

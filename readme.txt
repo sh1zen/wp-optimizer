@@ -5,7 +5,7 @@ Donate link: https://www.paypal.com/donate/?hosted_button_id=8G8VR4APG9JRU
 Requires at least: 5.0.0
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 2.9.6
+Stable tag: 2.9.7
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -49,7 +49,7 @@ If a **Google PageSpeed Insights** report flags a slow LCP, look at page caching
 * **Database cleanup.** Review and remove revisions, auto-drafts, spam, expired transients and orphaned metadata. You can also optimize selected tables and create or restore SQL backups.
 * **Autoload health.** Find large options that WordPress loads automatically and see how much space they take up. Review what each option does before changing its autoload setting. Make a database backup before deleting options or changing data you may need to restore.
 * **Media Cleaner.** Scan the Media Library or a selected uploads directory for potentially unused files. Review or ignore results before deleting anything, especially when themes or plugins refer to images outside the post editor.
-* **Media metadata.** The optional database media optimization moves attachment metadata to a dedicated table on compatible installations. Disabling the feature moves the metadata back to WordPress's standard storage.
+* **Media metadata.** The optional database media optimization uses resumable WordPress Cron batches to move attachment metadata to dedicated storage and return it to WordPress's standard storage.
 
 = Fit WP Optimizer into your existing setup =
 
@@ -319,16 +319,23 @@ The uninstall routine removes plugin options, scheduled media hooks and plugin d
 
 == Upgrade Notice ==
 
-= 2.9.6 =
+= 2.9.7 =
 
 Recommended update with compatibility improvements, Multisite enhancements, performance refinements and bug fixes.
 
 == Changelog ==
 
+= 2.9.7 =
+
+* Require a valid nonce for shared WPS AJAX requests.
+* Validate database sort fields and cache each sort order separately.
+* Validate permissions, nonce and selected IDs before processing bulk media actions.
+* Sanitize activity and mail export formats and preserve the return URL after saving settings.
+
 = 2.9.6 =
 
 * Added support for WordPress 7.2.
-* Added support to disable AI features if not usefull for you.
+* Added support to disable AI features if not usefully for you.
 * Improved caching performances and invalidation.
 * Improved core plugin performances.
 * Fixed schedule bug.

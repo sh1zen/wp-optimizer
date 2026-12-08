@@ -1089,7 +1089,7 @@ class Mod_Cache extends Module
             $trash_name .= '-blog-' . $blog_id;
         }
 
-        $destination = trailingslashit($trash_root) . $trash_name . '-' . gmdate('YmdHis') . '-' . wp_generate_password(8, false, false);
+        $destination = trailingslashit($trash_root) . $trash_name . '-' . wps_time('YmdHis') . '-' . wp_generate_password(8, false, false);
 
         if ($storage->detach($storage_group, $destination, $blog_id)) {
             $this->schedule_cache_trash_cleanup(10);
@@ -2875,7 +2875,7 @@ class Mod_Cache extends Module
                 'misses' => esc_html(number_format_i18n((int)$stats['misses'])),
                 'writes' => esc_html(number_format_i18n((int)$stats['writes'])),
                 'hit_ratio' => '<span class="wpopt-static-ratio">' . esc_html($this->format_static_rule_hit_ratio((int)$stats['hits'], (int)$stats['misses'])) . '</span>',
-                'last_activity' => $last_activity ? esc_html(wp_date(get_option('date_format') . ' ' . get_option('time_format'), $last_activity)) : esc_html__('Never', 'wp-optimizer'),
+                'last_activity' => $last_activity ? esc_html(wps_time(get_option('date_format') . ' ' . get_option('time_format'), 0, $last_activity, true)) : esc_html__('Never', 'wp-optimizer'),
                 'actions' => array(
                     'content' => $actions,
                     'class' => 'wpopt-static-row-actions',

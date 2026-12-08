@@ -131,7 +131,7 @@ class WPMails extends \WPS\core\List_Table
 
     private function get_filtered_link($name = '', $value = ''): string
     {
-        $base_page_url = wps_module_panel_url('wp_mail');
+        $base_page_url = wps_module_panel_url('wp_mail', '', 'wpopt');
 
         if (empty($name)) {
             return $base_page_url;
@@ -266,13 +266,16 @@ class WPMails extends \WPS\core\List_Table
 
             case 'sent_date':
 
-                $timestamp = strtotime($item->$column_name);
+                $local_time = wps_str_to_time((string)$item->sent_date);
+                $timestamp = empty($item->sent_date_gmt) || $item->sent_date_gmt === '0000-00-00 00:00:00'
+                    ? $local_time
+                    : wps_str_to_time($item->sent_date_gmt, false);
 
-                $return = sprintf('<strong>' . __('%s ago', 'wp-optimizer') . '</strong>', human_time_diff($timestamp, wps_time()));
+                $return = sprintf('<strong>' . __('%s ago', 'wp-optimizer') . '</strong>', human_time_diff($timestamp, time()));
 
-                $return .= '<br/><a href="' . esc_url($this->get_filtered_link('filter_date', (string)$item->$column_name)) . '">' . esc_html(wps_time(get_option('date_format'), 0, false, $timestamp)) . '</a>';
+                $return .= '<br/><a href="' . esc_url($this->get_filtered_link('filter_date', wps_time('d/m/Y', 0, $local_time))) . '">' . esc_html(wps_time(get_option('date_format'), 0, $local_time, true)) . '</a>';
 
-                $return .= '<br/>' . esc_html(wps_time(get_option('time_format'), 0, false, $timestamp));
+                $return .= '<br/>' . esc_html(wps_time(get_option('time_format'), 0, $local_time, true));
                 break;
 
             default:
@@ -329,8 +332,8 @@ class WPMails extends \WPS\core\List_Table
             if (!empty($start_time) && !empty($end_time)) {
 
                 $query->where([
-                    ['sent_date' => $start_time, 'compare' => '>'],
-                    ['sent_date' => $end_time, 'compare' => '<'],
+                    ['sent_date' => wps_time('mysql', 0, $start_time), 'compare' => '>='],
+                    ['sent_date' => wps_time('mysql', 0, $end_time), 'compare' => '<'],
                 ]);
             }
         }

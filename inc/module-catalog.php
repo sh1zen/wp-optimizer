@@ -14,7 +14,7 @@ return array(
         'modules_handler'     => array('name' => 'Modules Handler', 'scopes' => array('core-settings')),
         'pagespeed'           => array('name' => 'PageSpeed', 'scopes' => array('autoload', 'settings'), 'nav_icons' => array('settings' => 'pagespeed')),
         'performance_monitor' => array('name' => 'Performance Monitor', 'scopes' => array('autoload', 'admin-page', 'settings'), 'nav_icons' => array('settings' => 'pulse', 'tools' => 'chart')),
-        'settings'            => array('name' => 'Settings', 'scopes' => array('core-settings', 'admin', 'ajax')),
+        'settings'            => array('name' => 'Settings', 'scopes' => array('core-settings', 'admin', 'ajax'), 'resettable' => false),
         'tracking'            => array('name' => 'Tracking', 'scopes' => array('core-settings')),
         'widget'              => array('name' => 'Widget', 'scopes' => array('settings', 'admin'), 'nav_icons' => array('settings' => 'box')),
         'wp_customizer'       => array('name' => 'Wp Customizer', 'scopes' => array('settings', 'autoload'), 'nav_icons' => array('settings' => 'sliders')),

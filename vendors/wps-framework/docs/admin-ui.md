@@ -26,6 +26,19 @@ in the module catalog for the sections the module supports. The values are names
 from `assets/icons/wps-icons.svg`. Use distinct symbols when settings and tools
 are separate destinations within the same sidebar.
 
+Register the top-level WordPress menu slug with `wps_admin_menu_slugs`. Add one
+entry keyed by the plugin's WPS context. Use `wps_admin_menu_slug()` when
+registering the WordPress menu. WPS recognizes the registered menu slug and
+hidden pages prefixed by the context and a hyphen. Pass the context to
+`wps_module_panel_url()` when you build a module link outside a plugin screen.
+The helper returns `null` when it cannot infer a context.
+
+Use the `wps_{context}_core_settings_description` filter for custom text in
+the standalone settings header. Pass `activation_module` in the `wps()`
+registration to identify the module that stores activation settings. Set
+`resettable` to `false` in a catalog entry to protect a module from individual
+resets. WPS also protects the configured activation module.
+
 Option rows use the opaque panel surface, including standalone tool blocks that
 sit directly on the admin canvas. Structural page wrappers stay transparent.
 
@@ -33,10 +46,11 @@ Use `wps-app-form wps-app-surface` for an admin form that is a single panel.
 Put the fields in `wps-options` and pass `wrap_loose_fields => false` to
 `Graphic::generate_fields()`. Use `wps-app-form-actions` for visible actions.
 The form spans the available content width. Field controls share a column, then
-stack below their labels in narrow panels. Compact controls align to the end
-of the column, while text fields and dropdowns fill it. Standalone pages opt
-into vertical scrolling. Collections of field groups render their individual
-sections directly. Each named section keeps its own heading and surface.
+stack below their labels in narrow panels. Compact controls such as numeric
+steppers align to the end of the column. Text fields and dropdowns fill the
+column. Standalone pages opt into vertical scrolling. Collections of field groups
+render their individual sections directly. Each named section keeps its own
+heading and surface.
 
 Range fields use a native slider between decrement and increment buttons.
 Set `min`, `max` and `step` in `props` to define the allowed values. Use
@@ -58,10 +72,28 @@ automatically; failures offer a retry. Leaving with unsaved changes
 triggers the browser warning. Consumers with their own save endpoint can use
 `wps.createSaveFeedback(form, retryCallback)` and call the returned function with
 `(state, translatedText)`. Keep the persistence endpoint and validation in the
-consumer. Flexy SEO and Members Control level edits use this integration. The SEO
-settings module owns the `wpfs_autosave_core_settings` AJAX action; do not add
-another adapter or intercept
-the generic WPS action for these forms.
+consumer.
+
+Add `wps-admin-context-{context}` to the body class on the plugin's admin screens.
+Use `wps_localize()` to supply `{context}_ajax_nonce` and
+`{context}_settings_module` for shared autosave and module reset. Set
+`{context}_activation_module` to the registered activation module slug to save
+activation changes immediately. Supply a selector in `{context}_autosave_exclude`
+for forms or containers that use the plugin's own autosave handler.
+
+For the shared `wps` AJAX action, send the module in `mod`, its context in
+`modcontext`, the action in `modaction`, and the context nonce in `modnonce`.
+Use `modargs` for action arguments and `modform` for serialized form data.
+The dispatcher verifies the nonce before it loads the module.
+WordPress nonce fields also work when the request uses the same context nonce.
+Module access checks still apply.
+
+For regular settings forms, WordPress validates and issues the return redirect.
+WPS appends the saved panel fragment to that redirect and preserves the query
+parameters. Run `php -n tests/wps-admin-requests.php` from the CMS root to check
+the dispatcher, action links and return URL. Run
+`node --test tests/wps-admin-context.cjs` to check browser context, autosave
+and reset with an isolated plugin context.
 
 Use `wps.showToast(state, translatedText)` for transient action feedback. The
 framework owns the `wps-toast-host` and `.wps-toast` markup and the styles in
@@ -110,6 +142,10 @@ Run `node mini-test/wps-level-form.cjs` to check field alignment, scrolling,
 grouped sections, dropdowns and slider buttons in the shared admin forms.
 The headless Chrome check uses PHP 8 or newer and the same `PHP_BINARY` and
 `WPS_CHROME_BINARY` settings.
+
+Run `node tests/wps-admin-number-stepper.cjs` to check numeric stepper sizing and
+alignment in WP Optimizer, Flexy SEO and Members Control settings at desktop
+and mobile widths. Use the same `PHP_BINARY` and `WPS_CHROME_BINARY` settings.
 
 For WP Optimizer Page Test, run `php cms/tools/wpopt-page-test-regression.php` from
 the site root with the site's PHP runtime. Open the generated

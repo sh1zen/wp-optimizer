@@ -684,7 +684,6 @@ body.wps-app-nav-open {
 }
 
 .wps-admin-app .wps-app-content > .wps-app-panel > h1,
-.wps-admin-app .wps-app-content .wpopt-page-title,
 .wps-admin-app .wps-app-content .wps-header > h1 {
     display: none;
 }
@@ -976,7 +975,6 @@ body.wps-admin-screen .wps-admin-app .wps-header h1 {
 }
 
 body.wps-admin-screen .wps-admin-app .wps-app-content > .wps-app-panel > h1,
-body.wps-admin-screen .wps-admin-app .wps-app-content .wpopt-page-title,
 body.wps-admin-screen .wps-admin-app .wps-app-content .wps-header > h1 {
     display: none !important;
 }
@@ -2201,36 +2199,6 @@ wps-block {
     }
 }
 
-/* Plugin-specific WPS admin theme tokens. */
-.wps-app-wpopt {
-    --wps-border-color: #2271b1;
-    --wps-tabs-bg-selected: var(--wps-border-color);
-    --wps-accent: var(--wps-border-color);
-    --wps-accent-rgb: 34 113 177;
-}
-
-.wps-app-wpfs {
-    --wps-border-color: #168a45;
-    --wps-tabs-bg-selected: var(--wps-border-color);
-    --wps-accent: var(--wps-border-color);
-    --wps-accent-rgb: 22 138 69;
-    --wps-main-dark: #0f5132;
-    --wps-main-light: #f0fdf4;
-    --wps-admin-page-blue: var(--wps-border-color);
-    --wps-admin-page-blue-dark: var(--wps-main-dark);
-    --wps-admin-page-blue-light: #86efac;
-    --wps-admin-page-line: #d7eadf;
-    --wps-admin-page-ink: #173225;
-    --wps-admin-page-muted: #5f7168;
-}
-
-.wps-app-wpmc {
-    --wps-border-color: #d97706;
-    --wps-tabs-bg-selected: var(--wps-border-color);
-    --wps-accent: var(--wps-border-color);
-    --wps-accent-rgb: 217 119 6;
-}
-
 .wps-wrap block.wps {
     padding: 22px;
 }
@@ -2502,7 +2470,6 @@ body.wps-admin-screen .wps-wrap:not(.wps-home) .wps-ar-tabcontent > .wps-list-ta
 }
 
 .wps-wrap .tablenav .wps-button,
-.wps-wrap .tablenav .wpopt-btn,
 .wps-wrap .tablenav > .button,
 .wps-wrap .tablenav > .button-primary {
     min-height: 36px;
@@ -2514,7 +2481,6 @@ body.wps-admin-screen .wps-wrap:not(.wps-home) .wps-ar-tabcontent > .wps-list-ta
 }
 
 .wps-wrap .tablenav.bottom > .wps-button,
-.wps-wrap .tablenav.bottom > .wpopt-btn,
 .wps-wrap .tablenav.bottom > .button,
 .wps-wrap .tablenav.bottom > .button-primary {
     justify-self: start;
@@ -2523,7 +2489,6 @@ body.wps-admin-screen .wps-wrap:not(.wps-home) .wps-ar-tabcontent > .wps-list-ta
 }
 
 .wps-wrap .tablenav .wps-button.is-info,
-.wps-wrap .tablenav .wpopt-btn.is-info,
 .wps-wrap .tablenav > .button-primary {
     border-color: var(--wps-border-color);
     background: var(--wps-border-color);
@@ -3310,7 +3275,6 @@ body.wps-admin-screen .wps-wrap:not(.wps-home) .wps-ar-tabcontent > .wps-list-ta
     .wps-wrap .tablenav.bottom > .button,
     .wps-wrap .tablenav.bottom > .button-primary,
     .wps-wrap .tablenav.bottom > .wps-button,
-    .wps-wrap .tablenav.bottom > .wpopt-btn,
     .wps-wrap .tablenav.bottom .tablenav-pages {
         flex: 0 1 auto;
         min-width: 0;
@@ -3336,8 +3300,7 @@ body.wps-admin-screen .wps-wrap:not(.wps-home) .wps-ar-tabcontent > .wps-list-ta
     .wps-wrap .tablenav select,
     .wps-wrap .tablenav .button,
     .wps-wrap .tablenav .button-primary,
-    .wps-wrap .tablenav .wps-button,
-    .wps-wrap .tablenav .wpopt-btn {
+    .wps-wrap .tablenav .wps-button {
         width: 100%;
         max-width: none;
     }
@@ -3402,8 +3365,7 @@ body.wps-admin-screen .wps-wrap:not(.wps-home) .wps-ar-tabcontent > .wps-list-ta
 
     .wps-wrap .tablenav.bottom > .button,
     .wps-wrap .tablenav.bottom > .button-primary,
-    .wps-wrap .tablenav.bottom > .wps-button,
-    .wps-wrap .tablenav.bottom > .wpopt-btn {
+    .wps-wrap .tablenav.bottom > .wps-button {
         flex: 0 0 auto;
         width: auto;
         min-width: 132px;
@@ -3492,7 +3454,6 @@ body.wps-admin-screen .wps-wrap:not(.wps-home) .wps-ar-tabcontent > .wps-list-ta
     .wps-wrap .tablenav.bottom > .button,
     .wps-wrap .tablenav.bottom > .button-primary,
     .wps-wrap .tablenav.bottom > .wps-button,
-    .wps-wrap .tablenav.bottom > .wpopt-btn,
     .wps-wrap .tablenav.bottom .tablenav-pages {
         width: 100%;
         max-width: none;
@@ -3757,7 +3718,6 @@ body.wps-admin-screen .wps-wrap:not(.wps-home) .wps-ar-tabcontent > .wps-list-ta
     .tablenav.bottom > .button,
     .tablenav.bottom > .button-primary,
     .tablenav.bottom > .wps-button,
-    .tablenav.bottom > .wpopt-btn,
     .tablenav.bottom .tablenav-pages {
         width: 100%;
         max-width: none;
@@ -4171,8 +4131,7 @@ body.wps-admin-screen .wps-wrap:not(.wps-home) .wps-settings-section > .wps-row:
     overflow: visible;
 }
 
-.wps-module-reset-button,
-.wpopt-module-reset-button {
+.wps-module-reset-button {
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -4188,22 +4147,18 @@ body.wps-admin-screen .wps-wrap:not(.wps-home) .wps-settings-section > .wps-row:
 }
 
 .wps-module-reset-button:hover,
-.wps-module-reset-button:focus,
-.wpopt-module-reset-button:hover,
-.wpopt-module-reset-button:focus {
+.wps-module-reset-button:focus {
     border-color: #b54d33;
     background: #fde7de;
     color: #7a2f1f;
 }
 
-.wps-module-reset-button:disabled,
-.wpopt-module-reset-button:disabled {
+.wps-module-reset-button:disabled {
     cursor: wait;
     opacity: 0.65;
 }
 
-.wps-module-reset-button .dashicons,
-.wpopt-module-reset-button .dashicons {
+.wps-module-reset-button .dashicons {
     width: 18px;
     height: 18px;
     font-size: 18px;
@@ -5663,8 +5618,8 @@ body.wps-admin-screen .wps-admin-app .wps-wrap:not(.wps-home) > .wps-header h1 {
     font-weight: 800 !important;
 }
 
-body.wps-admin-screen .wps-admin-app :is(.wpopt-faq-content, .wpfs-faq-content),
-body.wps-admin-screen .wps-admin-app .wps-wrap:not(.wps-home) > block.wps > :is(.wpopt-faq-content, .wpfs-faq-content) {
+body.wps-admin-screen .wps-admin-app .wps-faq-content,
+body.wps-admin-screen .wps-admin-app .wps-wrap:not(.wps-home) > block.wps > .wps-faq-content {
     margin: 0 !important;
     padding: 0 !important;
 }

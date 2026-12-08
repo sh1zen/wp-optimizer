@@ -55,6 +55,7 @@ class Mod_WP_Mail extends Module
                     require_once WPOPT_SUPPORTERS . 'wp-mails/WPMails_Table.class.php';
 
                     $format = $_REQUEST['export-format'] ?? 'csv';
+                    $format = is_string($format) ? sanitize_key(wp_unslash($format)) : 'csv';
 
                     $table = new WPMails(['action_hook' => $this->action_hook, 'settings' => $this->option()]);
 
@@ -67,7 +68,7 @@ class Mod_WP_Mail extends Module
 
                     Query::getInstance()->tables(WPOPT_TABLE_LOG_MAILS)->action('TRUNCATE')->query();
 
-                    wp_safe_redirect(add_query_arg('message', 'wpopt-wpmails-data-erased', wps_module_panel_url('wp_mail')));
+                    wp_safe_redirect(add_query_arg('message', 'wpopt-wpmails-data-erased', wps_module_panel_url('wp_mail', '', 'wpopt')));
                     exit;
                     break;
             }
@@ -110,27 +111,17 @@ class Mod_WP_Mail extends Module
             'subject'          => StringHelper::sanitize_text($mail_info['subject']),
             'message'          => wp_kses($mail_info['message'], $allowed_html),
             'headers'          => implode(',', (array)$mail_info['headers']),
-            'sent_date'        => current_time('mysql', 0),
-            'sent_date_gmt'    => current_time('mysql', 1),
             'attachments_file' => implode(',', $attachedFiles),
-        ]);
+        ], time());
 
         return $original_mail_info;
     }
 
-    private function insert_mail_log(array $mail_log): bool
+    private function insert_mail_log(array $mail_log, int $sent_at): bool
     {
         global $wpdb;
 
-        $sent_timestamp = strtotime($mail_log['sent_date']);
-        $sent_gmt_timestamp = strtotime($mail_log['sent_date_gmt']);
-
         for ($attempt = 0; $attempt < 5; $attempt++) {
-            if ($attempt > 0) {
-                $mail_log['sent_date'] = date('Y-m-d H:i:s', $sent_timestamp + $attempt);
-                $mail_log['sent_date_gmt'] = date('Y-m-d H:i:s', $sent_gmt_timestamp + $attempt);
-            }
-
             $inserted = $wpdb->query(
                 $wpdb->prepare(
                     'INSERT IGNORE INTO `' . WPOPT_TABLE_LOG_MAILS . '`
@@ -140,8 +131,8 @@ class Mod_WP_Mail extends Module
                     $mail_log['subject'],
                     $mail_log['message'],
                     $mail_log['headers'],
-                    $mail_log['sent_date'],
-                    $mail_log['sent_date_gmt'],
+                    wps_time('mysql', $attempt, $sent_at),
+                    wps_utc_time('mysql', $sent_at + $attempt),
                     $mail_log['attachments_file']
                 )
             );
@@ -261,18 +252,27 @@ class Mod_WP_Mail extends Module
     {
         global $wpdb;
 
-        $days = max(1, $days);
-        $start_timestamp = strtotime('-' . ($days - 1) . ' days', current_time('timestamp'));
-        $start_date = wp_date('Y-m-d 00:00:00', $start_timestamp);
+        $boundaries = wpopt_chart_day_boundaries($days, time());
+        $last_day = array_key_last($boundaries);
+        $end = array_pop($boundaries);
+        $start = reset($boundaries);
+        [$bucket_sql, $arguments] = wpopt_chart_day_case($boundaries, true);
+        $legacy = "(sent_date_gmt IS NULL OR sent_date_gmt < '1000-01-01 00:00:00')";
 
         $rows = $wpdb->get_results(
             $wpdb->prepare(
-                'SELECT DATE(sent_date) AS bucket, COUNT(*) AS total
-                 FROM ' . WPOPT_TABLE_LOG_MAILS . '
-                 WHERE sent_date >= %s
-                 GROUP BY DATE(sent_date)
-                 ORDER BY bucket ASC',
-                $start_date
+                "SELECT CASE WHEN $legacy THEN DATE(sent_date) ELSE $bucket_sql END AS bucket, COUNT(*) AS total
+                 FROM " . WPOPT_TABLE_LOG_MAILS . "
+                 WHERE (sent_date_gmt >= %s AND sent_date_gmt < %s)
+                    OR ($legacy AND sent_date >= %s AND sent_date < %s)
+                 GROUP BY bucket
+                 ORDER BY bucket ASC",
+                array_merge($arguments, [
+                    wps_utc_time('mysql', $start),
+                    wps_utc_time('mysql', $end),
+                    array_key_first($boundaries) . ' 00:00:00',
+                    $last_day . ' 00:00:00',
+                ])
             ),
             ARRAY_A
         );
@@ -283,12 +283,10 @@ class Mod_WP_Mail extends Module
         }
 
         $series = array();
-        for ($i = 0; $i < $days; $i++) {
-            $timestamp = strtotime('+' . $i . ' days', $start_timestamp);
-            $bucket = wp_date('Y-m-d', $timestamp);
+        foreach ($boundaries as $bucket => $timestamp) {
             $series[] = array(
                 'bucket' => $bucket,
-                'label'  => wp_date('d M', $timestamp),
+                'label'  => wps_time('d M', 0, $timestamp, true),
                 'total'  => $indexed[$bucket] ?? 0,
             );
         }

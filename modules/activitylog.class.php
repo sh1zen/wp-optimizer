@@ -66,6 +66,7 @@ class Mod_ActivityLog extends Module
                     require_once WPOPT_SUPPORTERS . '/activity-log/ActivityLog_Table.class.php';
 
                     $format = $_REQUEST['export-format'] ?? 'csv';
+                    $format = is_string($format) ? sanitize_key(wp_unslash($format)) : 'csv';
 
                     $table = new ActivityLog(['action_hook' => $this->action_hook, 'settings' => $this->option()]);
 
@@ -733,17 +734,19 @@ class Mod_ActivityLog extends Module
     {
         global $wpdb;
 
-        $days = max(1, $days);
-        $start_timestamp = strtotime('-' . ($days - 1) . ' days', current_time('timestamp'));
+        $boundaries = wpopt_chart_day_boundaries($days, time());
+        $end = array_pop($boundaries);
+        $start = reset($boundaries);
+        [$bucket_sql, $arguments] = wpopt_chart_day_case($boundaries, false);
 
         $rows = $wpdb->get_results(
             $wpdb->prepare(
-                'SELECT DATE(FROM_UNIXTIME(time)) AS bucket, context, COUNT(*) AS total
-                 FROM ' . WPOPT_TABLE_ACTIVITY_LOG . '
-                 WHERE time >= %d
-                 GROUP BY DATE(FROM_UNIXTIME(time)), context
-                 ORDER BY bucket ASC, total DESC',
-                $start_timestamp
+                "SELECT $bucket_sql AS bucket, context, COUNT(*) AS total
+                 FROM " . WPOPT_TABLE_ACTIVITY_LOG . "
+                 WHERE time >= %d AND time < %d
+                 GROUP BY bucket, context
+                 ORDER BY bucket ASC, total DESC",
+                array_merge($arguments, [$start, $end])
             ),
             ARRAY_A
         );
@@ -774,9 +777,7 @@ class Mod_ActivityLog extends Module
         }
 
         $series = array();
-        for ($i = 0; $i < $days; $i++) {
-            $timestamp = strtotime('+' . $i . ' days', $start_timestamp);
-            $bucket = wp_date('Y-m-d', $timestamp);
+        foreach ($boundaries as $bucket => $timestamp) {
             $segments = array();
             $day_total = 0;
 
@@ -788,7 +789,7 @@ class Mod_ActivityLog extends Module
 
             $series[] = array(
                 'bucket'   => $bucket,
-                'label'    => wp_date('d M', $timestamp),
+                'label'    => wps_time('d M', 0, $timestamp, true),
                 'total'    => $day_total,
                 'segments' => $segments,
             );

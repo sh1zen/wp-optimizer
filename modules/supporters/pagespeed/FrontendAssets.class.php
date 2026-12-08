@@ -3,7 +3,7 @@ namespace WPOptimizer\modules\supporters;
 
 use WPS\core\UtilEnv;
 use WPS\core\StringHelper;
-use WPOptimizer\core\PluginInit;
+use WPOptimizer\core\PageTest;
 
 /** Shared asset policy for WP Optimizer's frontend engines. */
 final class FrontendAssets
@@ -61,8 +61,8 @@ final class FrontendAssets
     {
         // Personalized/query-string pages never share a generated result.
         $uri = wp_unslash($_SERVER['REQUEST_URI'] ?? '/');
-        if (PluginInit::is_optimized_page_test()) {
-            $uri = remove_query_arg(array_keys(PluginInit::PAGE_TEST_QUERY_ARGS), $uri);
+        if (PageTest::is_optimized_request()) {
+            $uri = remove_query_arg(array_keys(PageTest::QUERY_ARGS), $uri);
         }
         return self::absolute($uri, home_url('/'));
     }
@@ -71,8 +71,8 @@ final class FrontendAssets
     {
         return !is_admin() && !is_user_logged_in() && !is_preview() && !is_feed()
             && ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET'
-            && !is_404() && (empty($_GET) || (PluginInit::is_optimized_page_test()
-                && !array_diff_key($_GET, PluginInit::PAGE_TEST_QUERY_ARGS)));
+            && !is_404() && (empty($_GET) || (PageTest::is_optimized_request()
+                && !array_diff_key($_GET, PageTest::QUERY_ARGS)));
     }
 
     public static function rules($value): array

@@ -1826,7 +1826,7 @@ body.wpopt-deactivation-dialog-open {
     box-shadow: 0 6px 14px rgb(15 44 82 / 10%);
 }
 
-.wps-ar-tabcontent.wpopt-tab-animate[aria-hidden="false"] {
+.wps-ar-tabcontent.wps-tab-animate[aria-hidden="false"] {
     animation: wpopt-tab-enter 220ms ease both;
 }
 
@@ -6556,4 +6556,18 @@ body.wps-admin-screen .wpopt-core-settings-page .wpopt-configuration-backups-act
     .wps-wrap .wpopt-mail-log-form table.wp-list-table .column-sent_date {
         width: 132px;
     }
+}
+
+.wps-app-wpopt {
+    --wps-border-color: var(--wpopt-accent);
+    --wps-tabs-bg-selected: var(--wps-border-color);
+    --wps-accent: var(--wps-border-color);
+    --wps-accent-rgb: var(--wpopt-accent-rgb);
+}
+
+body.wps-admin-screen .wps-admin-ui.wps-admin-app .wpopt-media-preflight-notice::before {
+    border-color: var(--wps-btn-neutral-border);
+    border-radius: var(--wps-radius-sm);
+    background: var(--wps-bg-primary);
+    box-shadow: none;
 }

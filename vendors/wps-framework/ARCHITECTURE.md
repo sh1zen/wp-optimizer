@@ -1,10 +1,89 @@
+# Framework layout
+
+Load [the framework](loader.php) to initialize shared services in WordPress.
+The [cache loader](cache-loader.php) loads the cache, storage and their
+dependencies before WordPress starts. Use these entry points from the theme
+and plugins.
+
+| Directory | Responsibility |
+| --- | --- |
+| `admin/` | AJAX dispatch, settings, shared translations, forms and tables |
+| `content/` | Image processing and text helpers |
+| `cron/` | Recurring events, module schedules and job locks |
+| `diagnostics/` | Logging, performance measurement and error handler state |
+| `environment/` | Environment helpers and PHP and WordPress compatibility |
+| `http/` | Request actions, URL and server rewrite rules, and HTML buffering |
+| `runtime/` | Context registration, service registration and module lifecycle |
+| `storage/` | Cache, filesystem access, option persistence and database queries |
+
+# Context configuration
+
+Start a registration with `wps_register()` and set the context name and
+components. Complete it with `configure()`.
+
+```php
+wps_register()
+    ->set_name('example')
+    ->set_table('example_options')
+    ->configure();
+```
+
+`configure()` registers the context and initializes its components. Fetch
+the configured instance with `wps('example')`. A table enables Options and
+its cache dependency. Use `set_module_catalog()` for a file and
+`set_module_catalog_data()` for an in-memory catalog. Set a catalog before
+enabling cron with `set_cron_settings_path()`.
+
+`wps_wrapper` owns the registration and component settings. Component setup
+and multisite reinitialization read the same properties.
+
 # Admin workspace
 
 `Graphic::render_admin_app()` owns the workspace shell and navigation markup.
 `assets/css/admin-ui.css` owns the layout, dashboard components and single-panel
 forms. Plugins provide the palette values, page content, icons and actions.
-Module catalog entries own their sidebar symbols
-for both initial markup and navigation updates. See [shared admin UI](docs/admin-ui.md).
+Plugins register their admin menu slugs, settings copy and AJAX module names.
+Module catalog entries own their sidebar icons and reset policy. Plugins choose
+which module stores activation state. The settings and module handlers use that
+module's slug for the option key, lifecycle changes and navigation updates.
+See [shared admin UI](docs/admin-ui.md).
+
+# Translations
+
+WPS owns shared source messages in the `wps` gettext domain. Consuming
+plugins register their messages or generated lookup with
+`wps_register_translation()`. The framework gettext filter resolves the
+registration for the active context and uses the plugin's WordPress language
+pack. Shared PHP views and script labels use the same lookup.
+See [translation and release workflow](docs/translations.md).
+
+# Database queries
+
+[`Query`](storage/Query.class.php) builds SQL for the theme and plugins. WordPress
+`wpdb` prepares bound values and executes each statement. Query keeps the
+compiled SQL until a builder method changes the statement. Pass one entry per
+projection when requesting a single result from the builder. A wildcard or
+multiple projections return a row.
+
+Use a flat map for column names and values. Put each predicate descriptor in a
+list when using its default comparison. In a join, use the regular table name
+or declare an alias in the table expression. An explicit SQL statement keeps
+its text when you call `recompile()`.
+
+The compiler emits grouping, sort, and pagination clauses for `SELECT`.
+Use `where_unquoted()` to add a group of trusted SQL expressions. Use
+`placeholders()` to bind values in the most recent explicit SQL predicate.
+
+An empty inclusion list matches no rows. An empty exclusion list adds no
+filter. An explicit `update()` requires a condition. For bulk inserts, Query
+orders values by the insert column list and emits `DEFAULT` for missing cells
+in rows built with `insert()`.
+
+# Error reporting
+
+`wps_error_handler()` filters errors by component and deduplicates online email
+reports. The caller supplies the report recipient in the `recipient` entry of
+the tracking context. Omit it to use the handler without sending email.
 
 # String matching
 
@@ -24,6 +103,38 @@ The same lookup serves WP Optimizer's shared layer-settings validator.
 group deletion keeps entries newer than the ID acknowledged by the caller.
 WP Optimizer owns the checkpoint for its aggregated media statistics.
 
+# Time
+
+The full framework loader and the early cache loader both load
+[the time functions](functions/time.php) before consumers. Use `wps_time()`
+to format a date in the active site's time zone. The third argument sets the
+base Unix timestamp. The site's time zone applies at the requested instant,
+including daylight saving time and fractional offsets. The `timestamp` and
+`U` formats return integers with the site's offset added. The formatter uses
+UTC when the site options or time zone are unavailable.
+
+Use `wps_utc_time()` when a stored field or output format requires UTC.
+Use `time()` for current Unix seconds used by cache expiry and scheduling.
+Both paths skip WordPress options.
+
+Pass true as the fourth argument to `wps_time()` to apply WordPress locale names and the
+WordPress date filter to display dates. Use the same zone through
+`wps_timezone()` when parsing a site-local time.
+
+Use `wps_str_to_time()` for stored date strings that must become Unix seconds.
+Use `wps_format_datetime()` to display stored strings in the site time zone.
+Select UTC input explicitly for UTC columns. A saved local time during a repeated
+hour lacks the original offset unless the record also contains the UTC time.
+Use `wps_timestr2seconds()` to convert a duration in hours and minutes to seconds.
+
+# WordPress compatibility
+
+The full framework loader includes [the WordPress polyfills](environment/wp_polyfill.php)
+before it loads framework services. Each declaration checks whether WordPress
+already provides the function. The fallbacks supply raw metadata reads before
+WordPress 5.5, inline script tags and image size reads before 5.7, and login
+screen detection before 6.1.
+
 # Cron ownership
 
 WordPress owns recurrence and event dispatch. `CronActions` owns WPS scheduling
@@ -38,9 +149,9 @@ The cache loader exposes Cache, Storage and their file helpers for WordPress's
 early object-cache bootstrap. The full framework loader shares these classes and
 initializes WPS services when the plugin or theme loads.
 
-`Cache.class.php` owns request memory, hit/miss counters, object cloning,
+[`Cache`](storage/Cache.class.php) owns request memory, hit/miss counters, object cloning,
 context and multisite group names, persistence exclusions and disk fallback.
-`Storage.class.php` owns durable entries under `WP_CONTENT_DIR`. Cache creates
+[`Storage`](storage/Storage.class.php) owns durable entries under `WP_CONTENT_DIR`. Cache creates
 a disk-only Storage instance on demand; Storage's internal Cache has its own
 disk fallback disabled to keep the dependency acyclic.
 

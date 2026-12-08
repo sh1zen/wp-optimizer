@@ -314,9 +314,9 @@ class ActivityLog extends \WPS\core\List_Table
             case 'time':
                 $return = sprintf('<strong>' . __('%s ago', 'wp-optimizer') . '</strong>', human_time_diff($item->time, time()));
 
-                $return .= '<br/><a href="' . esc_url($this->get_filtered_link('filter_date', wp_date('d/m/Y', $item->time))) . '">' . esc_html(date_i18n(get_option('date_format'), $item->time)) . '</a>';
+                $return .= '<br/><a href="' . esc_url($this->get_filtered_link('filter_date', wps_time('d/m/Y', 0, $item->time))) . '">' . esc_html(wps_time(get_option('date_format'), 0, $item->time, true)) . '</a>';
 
-                $return .= '<br/>' . esc_html(date_i18n(get_option('time_format'), $item->time));
+                $return .= '<br/>' . esc_html(wps_time(get_option('time_format'), 0, $item->time, true));
                 break;
 
             case 'meta':
@@ -374,7 +374,7 @@ class ActivityLog extends \WPS\core\List_Table
             if (!empty($start_time) && !empty($end_time)) {
 
                 $query->where([
-                    ['time' => $start_time, 'compare' => '>'],
+                    ['time' => $start_time, 'compare' => '>='],
                     ['time' => $end_time, 'compare' => '<'],
                 ]);
             }

@@ -78,7 +78,7 @@ class Mod_Database extends Module
 
         $this->set_tables_list_request($settings['list_request'] ?? array());
 
-        $table_list_obj = new DB_List_Table(wps_module_panel_url("database", "db-tables"));
+        $table_list_obj = new DB_List_Table(wps_module_panel_url("database", "db-tables", 'wpopt'));
 
         list($message, $status) = $table_list_obj->prepare_items();
 
@@ -89,7 +89,7 @@ class Mod_Database extends Module
         }
 
         ?>
-        <form class="wps-list-table-form wpopt-db-tables-form" method="post" action="<?php echo wps_module_panel_url("database", "db-tables"); ?>">
+        <form class="wps-list-table-form wpopt-db-tables-form" method="post" action="<?php echo wps_module_panel_url("database", "db-tables", 'wpopt'); ?>">
             <?php $this->display_list_table_on_panel_url($table_list_obj, 'database', 'db-tables'); ?>
         </form>
         <?php
@@ -112,7 +112,7 @@ class Mod_Database extends Module
         ?>
         <form class="wpopt-ajax-db" method="post" data-module="<?php echo $this->slug ?>"
               data-nonce="<?php echo wp_create_nonce('wpopt-ajax-nonce') ?>"
-              action="<?php echo wps_module_panel_url("database", "db-runsql"); ?>">
+              action="<?php echo wps_module_panel_url("database", "db-runsql", 'wpopt'); ?>">
             <div>
                 <strong><?php _e('Separate multiple queries with "<u>; (semicolon)</u>"', 'wp-optimizer'); ?></strong><br/>
                 <p style="color: green;"><?php _e('Use only INSERT, UPDATE, REPLACE, DELETE, CREATE and ALTER statements.', 'wp-optimizer'); ?></p>
@@ -187,7 +187,7 @@ class Mod_Database extends Module
         <section>
             <form class="wpopt-ajax-db wpopt-db-backup-table-form" method="post" data-module="<?php echo $this->slug ?>"
                   data-nonce="<?php echo wp_create_nonce('wpopt-ajax-nonce') ?>"
-                  action="<?php echo wps_module_panel_url('database', 'db-backup'); ?>">
+                  action="<?php echo wps_module_panel_url('database', 'db-backup', 'wpopt'); ?>">
                 <?php wp_nonce_field('wpopt-db-backup-manage'); ?>
                 <input type="hidden" name="wpopt-db-do" value="db-manage-backup">
 
@@ -195,7 +195,7 @@ class Mod_Database extends Module
             </form>
             <form class="wpopt-ajax-db wpopt-db-backup-form" method="post" data-module="<?php echo $this->slug ?>"
                   data-nonce="<?php echo wp_create_nonce('wpopt-ajax-nonce') ?>"
-                  action="<?php echo wps_module_panel_url('database', 'db-backup'); ?>">
+                  action="<?php echo wps_module_panel_url('database', 'db-backup', 'wpopt'); ?>">
                 <h3><?php _e('Backup Database', 'wp-optimizer'); ?></h3>
                 <?php echo $this->render_database_backup_summary_panel($file_mods_disabled); ?>
             </form>
@@ -262,7 +262,7 @@ class Mod_Database extends Module
                     'number' => esc_html(number_format_i18n($count)),
                     'checksum' => '<code>' . esc_html(md5($database_file)) . '</code>',
                     'file' => esc_html($display_name),
-                    'created' => esc_html(get_date_from_gmt(date('Y-m-d H:i:s', filemtime($database_file)))),
+                    'created' => esc_html(wps_time('mysql', 0, filemtime($database_file))),
                     'size' => esc_html(size_format($file_size)),
                     'actions' => $this->render_database_backup_file_actions(basename($database_file), $file_mods_disabled),
                 );
@@ -1012,7 +1012,7 @@ class Mod_Database extends Module
                     <p><?php _e('This tool removes unnecessary data and optimizes tables to improve site performance.', 'wp-optimizer'); ?></p>
                     <small><?php echo sprintf(__('Details show up to %s items for each check.', 'wp-optimizer'), number_format_i18n($this->ajax_limit)); ?></small>
                 </div>
-                <a class="wps wps-button wpopt-btn is-neutral" href="<?php echo esc_url(wps_module_panel_url('database', 'db-backup')); ?>">
+                <a class="wps wps-button wpopt-btn is-neutral" href="<?php echo esc_url(wps_module_panel_url('database', 'db-backup', 'wpopt')); ?>">
                     <span class="dashicons dashicons-shield-alt"></span><?php _e('Create backup now', 'wp-optimizer'); ?>
                 </a>
             </div>
@@ -1130,7 +1130,7 @@ class Mod_Database extends Module
                     <p><?php _e('Disabling autoload on required options can cause extra database queries or broken plugin/theme behavior. Deleting an option can permanently remove configuration, scheduled data, licenses, cache state or serialized settings. Create a database backup before changing anything you are not sure about.', 'wp-optimizer'); ?></p>
                 </div>
             </div>
-            <form class="wps-list-table-form wpopt-db-options-form" method="get" action="<?php echo esc_url(wps_module_panel_url("database", "db-options")); ?>">
+            <form class="wps-list-table-form wpopt-db-options-form" method="get" action="<?php echo esc_url(wps_module_panel_url("database", "db-options", 'wpopt')); ?>">
                 <input type="hidden" name="page" value="<?php echo esc_attr(wps_admin_menu_slug($this->context)); ?>"/>
                 <input type="hidden" name="wps-page" value="module-database"/>
                 <?php echo $this->render_options_table_controls($request, $total_items, $total_pages, $current_page); ?>
@@ -1337,13 +1337,13 @@ class Mod_Database extends Module
             }
         }
 
-        return add_query_arg($args, wps_module_panel_url('database', 'db-options'));
+        return add_query_arg($args, wps_module_panel_url('database', 'db-options', 'wpopt'));
     }
 
     private function display_list_table_on_panel_url(\WP_List_Table $table, string $module, string $panel): void
     {
         $original_request_uri = $_SERVER['REQUEST_URI'] ?? '';
-        $_SERVER['REQUEST_URI'] = $this->get_admin_request_uri(wps_module_panel_url($module, $panel));
+        $_SERVER['REQUEST_URI'] = $this->get_admin_request_uri(wps_module_panel_url($module, $panel, 'wpopt'));
 
         try {
             $table->display();
@@ -1444,14 +1444,17 @@ class Mod_Database extends Module
 
     protected function setting_fields($filter = ''): array
     {
+        $media = MediaMetadata::bootstrap();
+        $migration_status = $media->migrating() ? '<p class="description">' .
+            esc_html__('Media metadata migration is pending or in progress.', 'wp-optimizer') . '</p>' : '';
         return $this->group_setting_fields(
             $this->group_setting_fields(
                 $this->setting_field(__('DB Media Optimization', 'wp-optimizer'), false, 'separator', ['icon' => 'database']),
                 $this->setting_field(__('Optimize media metadata storage?', 'wp-optimizer'), 'media_optimization.enabled', 'checkbox', [
                     'default_value' => false,
-                    'value' => MediaMetadata::bootstrap()->enabled(),
+                    'value' => $media->enabled(),
                     'risk' => 'warning',
-                    'after' => '<p class="description">' . esc_html__('Warning: enabling or disabling this feature migrates media metadata and may be slow on large databases. Wait for the operation to finish. Disabling moves the data back to postmeta, including changes made while enabled.', 'wp-optimizer') . '</p>',
+                    'after' => '<p class="description">' . esc_html__('Enable or disable this feature to queue a background migration in WordPress Cron. Disabling returns the current media metadata to postmeta.', 'wp-optimizer') . '</p>' . $migration_status,
                 ])
             ),
             $this->group_setting_fields(

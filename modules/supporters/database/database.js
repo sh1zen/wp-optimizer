@@ -62,9 +62,9 @@
             wps.ajaxHandler({
                 action: 'wpopt',
                 mod: 'database',
-                mod_action: $element.data('action'),
-                mod_nonce: $element.data('nonce'),
-                mod_args: $element.data('args'),
+                modaction: $element.data('action'),
+                modnonce: $element.data('nonce'),
+                modargs: $element.data('args'),
                 use_loading: $loading_target,
                 callback: callback_fn
             });
@@ -95,9 +95,9 @@
 
             wps.ajaxHandler({
                 mod: 'database',
-                mod_action: 'render_panel',
-                mod_nonce: $lazy.data('nonce'),
-                mod_args: args,
+                modaction: 'render_panel',
+                modnonce: $lazy.data('nonce'),
+                modargs: args,
                 use_loading: $panel,
                 callback: function (res, status) {
                     $lazy.data('loading', false);
@@ -161,9 +161,9 @@
 
             wps.ajaxHandler({
                 mod: 'database',
-                mod_action: 'render_panel',
-                mod_nonce: nonce,
-                mod_args: args,
+                modaction: 'render_panel',
+                modnonce: nonce,
+                modargs: args,
                 use_loading: $panel,
                 callback: function (res, status) {
                     if (status === 'success' && res && res.html) {
@@ -559,10 +559,10 @@
             wps.ajaxHandler({
                 use_loader: $this,
                 mod: 'database',
-                mod_action: action,
-                mod_nonce: $this.data('nonce'),
-                mod_args: $submitter.data('args'),
-                mod_form: $this.serialize(),
+                modaction: action,
+                modnonce: $this.data('nonce'),
+                modargs: $submitter.data('args'),
+                modform: $this.serialize(),
                 callback: function (res, status) {
 
                     wp.heartbeat.suspend = false;

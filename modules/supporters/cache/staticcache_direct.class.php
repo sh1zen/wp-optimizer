@@ -12,6 +12,9 @@ use WPS\core\Settings;
 use WPS\core\Storage;
 use WPS\core\UtilEnv;
 use WPOptimizer\core\Compatibility;
+use WPOptimizer\core\PageTest;
+
+require_once dirname(__DIR__, 3) . '/inc/PageTest.class.php';
 
 class StaticCacheDirectAccess
 {
@@ -747,7 +750,8 @@ class StaticCacheDirectAccess
     private static function script_source(string $sites_path): string
     {
         return "<?php\n\nconst WPOPT_STATIC_DIRECT_SITES_PATH = " . var_export($sites_path, true) . ";\n"
-            . 'const WPOPT_STATIC_DIRECT_INDEX_PREFIX = ' . var_export(Storage::PHP_RECORD_PREFIX, true) . ";\n" . <<<'PHP'
+            . 'const WPOPT_STATIC_DIRECT_INDEX_PREFIX = ' . var_export(Storage::PHP_RECORD_PREFIX, true) . ";\n"
+            . 'const WPOPT_STATIC_DIRECT_PAGE_TEST_ARGS = ' . var_export(PageTest::QUERY_ARGS, true) . ";\n" . <<<'PHP'
 
 const WPOPT_STATIC_DIRECT_DEFAULT_USER_SCOPE = 'not_logged_in';
 const WPOPT_STATIC_DIRECT_DEFAULT_STATUS_POLICY = array('2xx', '4xx', '5xx');
@@ -870,45 +874,19 @@ function wpopt_static_direct_request_path(array $config): string
     return trim($path, '/');
 }
 
-function wpopt_static_direct_query_string(array $config): ?string
+function wpopt_static_direct_query_string(array $config, array $args): ?string
 {
-    $query_string = (string)($_SERVER['QUERY_STRING'] ?? '');
-    if ($query_string === '') {
-        return '';
-    }
-
-    parse_str($query_string, $args);
     if (isset($args['s']) || isset($args['preview'])) {
         return null;
     }
-
     if (empty($config['cache_query_args'])) {
         return '';
     }
 
-    unset($args['s'], $args['preview'], $args['wpopt_page_test'], $args['wpopt_page_test_expires'], $args['wpopt_page_test_run'], $args['wpopt_page_test_signature']);
-    if (empty($args)) {
-        return '';
-    }
-
+    $args = array_diff_key($args, WPOPT_STATIC_DIRECT_PAGE_TEST_ARGS);
     ksort($args);
 
     return http_build_query($args, '', '&', PHP_QUERY_RFC3986);
-}
-
-function wpopt_static_direct_is_page_test_disabled(): bool
-{
-    $query_string = (string)($_SERVER['QUERY_STRING'] ?? '');
-    if ($query_string === '') {
-        return false;
-    }
-
-    parse_str($query_string, $args);
-    $mode = isset($args['wpopt_page_test']) && is_scalar($args['wpopt_page_test'])
-        ? (string)$args['wpopt_page_test']
-        : '';
-
-    return $mode === 'disabled';
 }
 
 function wpopt_static_direct_logged_in_allowed(array $config): bool
@@ -1122,7 +1100,8 @@ if (empty($config['enabled']) || ($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'GET'
     wpopt_static_direct_fallback($config);
 }
 
-if (wpopt_static_direct_is_page_test_disabled()) {
+parse_str((string)($_SERVER['QUERY_STRING'] ?? ''), $query_args);
+if (($query_args['wpopt_page_test'] ?? '') === 'disabled') {
     wpopt_static_direct_fallback($config);
 }
 
@@ -1148,7 +1127,7 @@ if (wpopt_static_direct_is_automatically_excluded($config, $request_path)) {
     wpopt_static_direct_fallback($config);
 }
 
-$query_string = wpopt_static_direct_query_string($config);
+$query_string = wpopt_static_direct_query_string($config, $query_args);
 if ($query_string === null || !wpopt_static_direct_rules_allow($config, $request_path)) {
     wpopt_static_direct_fallback($config);
 }

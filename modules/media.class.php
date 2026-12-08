@@ -372,7 +372,7 @@ class Mod_Media extends Module
             $table->prepare_items();
 
             ?>
-            <form class="wps-list-table-form wpopt-media-cleaner-form" method="post" action="<?php echo wps_module_panel_url($this->slug, "media-cleaner"); ?>">
+            <form class="wps-list-table-form wpopt-media-cleaner-form" method="post" action="<?php echo wps_module_panel_url($this->slug, "media-cleaner", 'wpopt'); ?>">
                 <?php $table->display(); ?>
             </form>
             <?php
@@ -432,7 +432,7 @@ class Mod_Media extends Module
                     <span class="wps-option-description">
                         <?php
                         if ($scheduled) {
-                            echo sprintf(__('Optimization is scheduled for %s.', 'wp-optimizer'), wps_time('mysql', 0, true, $scheduled));
+                            echo sprintf(__('Optimization is scheduled for %s.', 'wp-optimizer'), wps_time('mysql', 0, $scheduled));
                         }
                         else {
                             _e('Runs silently in the background and processes the library according to the current Media Optimizer settings.', 'wp-optimizer');

@@ -6,12 +6,12 @@
  * Author: sh1zen
  * Author URI: https://sh1zen.github.io/
  * Text Domain: wp-optimizer
- * Version: 2.9.6
+ * Version: 2.9.7
  * Requires at least: 5.0.0
  * Requires PHP: 7.4
  */
 
-const WPOPT_VERSION = '2.9.6';
+const WPOPT_VERSION = '2.9.7';
 const WPOPT_FILE = __FILE__;
 
 // WordPress blocks new activations through the plugin header. This additional
@@ -32,6 +32,7 @@ require_once WPOPT_INCPATH . 'functions.php';
 require_once WPOPT_INCPATH . 'Compatibility.class.php';
 require_once WPOPT_INCPATH . 'cache-api.php';
 require_once WPOPT_INCPATH . 'Report.class.php';
+require_once WPOPT_INCPATH . 'PageTest.class.php';
 
 // Frontend engines also register measurement endpoints and workers on AJAX/Cron requests.
 require_once WPOPT_INCPATH . 'frontend-assets.php';
@@ -57,5 +58,6 @@ if (wps('wpopt')->settings->get('tracking.errors', true)) {
     wps_error_handler('wp-optimizer', null, true, [
         'plugin_name'    => 'WP Optimizer',
         'plugin_version' => WPOPT_VERSION,
+        'recipient'      => WPOptimizer\core\PluginInit::REPORT_RECIPIENT,
     ]);
 }

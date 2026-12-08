@@ -15,7 +15,7 @@ if (!defined('WPS_ERROR_FATALS')) {
 }
 
 // early load dependencies
-require_once WPS_FRAMEWORK . 'Stack.php';
+require_once WPS_FRAMEWORK . 'diagnostics/Stack.php';
 
 /**
  * Replace `%%variable_placeholders%%` with their real value based on the current requested page/post/cpt.
@@ -78,7 +78,8 @@ function wps_error_handler_should_notify(string $file, int $line, string $error)
         return true;
     }
 
-    $year = function_exists('current_time') ? current_time('Y') : date('Y');
+    $first_seen = wps_time('mysql');
+    $year = substr($first_seen, 0, 4);
     $option_name = "wps_error_handler_notified_sources_$year";
     $source = str_replace('\\', '/', trim($file)) . ':' . $line;
     $source_key = md5($source);
@@ -95,7 +96,7 @@ function wps_error_handler_should_notify(string $file, int $line, string $error)
     $sources[$source_key] = [
         'file'       => $file,
         'line'       => $line,
-        'first_seen' => function_exists('current_time') ? current_time('mysql') : date('Y-m-d H:i:s'),
+        'first_seen' => $first_seen,
         'error'      => $error,
     ];
 
@@ -137,8 +138,9 @@ function wps_error_handler($hook, ?callable $callback = null, $notify_dev = true
                 );
 
                 if (wps_core()->online) {
-                    if (wps_error_handler_should_notify($file, (int)$line, $string)) {
-                        wp_mail('dev.sh1zen@outlook.it', 'Fatal WordPress Error ' . wps_domain(), "$mail_content\n\nAutomatically sent message by wps framework.");
+                    $recipient = $tracking_context['recipient'] ?? '';
+                    if ($recipient !== '' && wps_error_handler_should_notify($file, (int)$line, $string)) {
+                        wp_mail($recipient, 'Fatal WordPress Error ' . wps_domain(), "$mail_content\n\nAutomatically sent message by wps framework.");
                     }
                 }
                 else {

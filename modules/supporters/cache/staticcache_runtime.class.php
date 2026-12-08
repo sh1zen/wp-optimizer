@@ -11,6 +11,7 @@ use WPS\core\Disk;
 use WPS\core\Rewriter;
 use WPS\core\Settings;
 use WPS\core\Storage;
+use WPOptimizer\core\PageTest;
 
 require_once __DIR__ . '/staticcache_direct.class.php';
 
@@ -23,14 +24,7 @@ class StaticCache extends Cache_Dispatcher
     private const USER_SCOPES = array('both', 'logged_in', 'not_logged_in');
     private const STATUS_CACHE_GROUPS = array('2xx', '3xx', '4xx', '5xx');
     private const DEFAULT_STATUS_CACHE_POLICY = array('2xx', '4xx', '5xx');
-    private const QUERY_ARG_EXCLUSIONS = array(
-        'preview',
-        's',
-        'wpopt_page_test',
-        'wpopt_page_test_expires',
-        'wpopt_page_test_run',
-        'wpopt_page_test_signature',
-    );
+    private const QUERY_ARG_EXCLUSIONS = array('preview' => true, 's' => true) + PageTest::QUERY_ARGS;
 
     private string $static_rule_id = '';
     private string $static_request_path = '';
@@ -189,7 +183,7 @@ class StaticCache extends Cache_Dispatcher
         $user_scope = $this->get_user_scope();
         $is_logged_in = is_user_logged_in();
 
-        if ($this->request_is_page_test_disabled()) {
+        if (PageTest::bypasses_static_cache()) {
             $this->mark_not_cacheable('page_test_disabled');
         }
         elseif ($this->request_policy()->has_no_cache_cookie(true)) {
@@ -244,12 +238,6 @@ class StaticCache extends Cache_Dispatcher
         return self::DEFAULT_USER_SCOPE;
     }
 
-    private function request_is_page_test_disabled(): bool
-    {
-        return isset($_GET['wpopt_page_test'])
-            && sanitize_key((string)wp_unslash($_GET['wpopt_page_test'])) === 'disabled';
-    }
-
     private function request_policy(): CacheRequestPolicy
     {
         if (!$this->request_policy) {
@@ -265,12 +253,12 @@ class StaticCache extends Cache_Dispatcher
             return '';
         }
 
-        return '|' . CacheRequestPolicy::normalized_query_string(self::QUERY_ARG_EXCLUSIONS);
+        return '|' . CacheRequestPolicy::normalized_query_string(array_keys(self::QUERY_ARG_EXCLUSIONS));
     }
 
     private function get_admin_query_cache_fragment(): string
     {
-        $query_string = CacheRequestPolicy::normalized_query_string(self::QUERY_ARG_EXCLUSIONS);
+        $query_string = CacheRequestPolicy::normalized_query_string(array_keys(self::QUERY_ARG_EXCLUSIONS));
 
         return $query_string === '' ? '' : '|admin-query:' . $query_string;
     }
@@ -397,7 +385,7 @@ class StaticCache extends Cache_Dispatcher
             return '';
         }
 
-        return CacheRequestPolicy::normalized_query_string(self::QUERY_ARG_EXCLUSIONS);
+        return CacheRequestPolicy::normalized_query_string(array_keys(self::QUERY_ARG_EXCLUSIONS));
     }
 
     private function send_debug_header(string $status, string $reason = ''): void

@@ -126,7 +126,7 @@ class Mod_WP_Info extends Module
                 __("OS", 'wp-optimizer')                   => PHP_OS,
                 __("Server", 'wp-optimizer')               => $_SERVER["SERVER_SOFTWARE"],
                 __('Server Document Root', 'wp-optimizer') => $_SERVER['DOCUMENT_ROOT'],
-                __('Server Date/Time', 'wp-optimizer')     => mysql2date(sprintf(__('%s @ %s', 'wp-optimizer'), get_option('date_format'), get_option('time_format')), current_time('mysql')),
+                __('Server Date/Time', 'wp-optimizer')     => wps_time(sprintf(__('%s @ %s', 'wp-optimizer'), get_option('date_format'), get_option('time_format')), 0, false, true),
                 __('Server Load', 'wp-optimizer')          => $this->server_load(),
                 __('Web Server Info', 'wp-optimizer')      => $_SERVER['SERVER_SOFTWARE'],
                 __('User Agent', 'wp-optimizer')           => $_SERVER['HTTP_USER_AGENT'],

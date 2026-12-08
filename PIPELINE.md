@@ -1,5 +1,16 @@
 # Performance processing
 
+## Admin registration
+
+The plugin bootstrap registers the menu slug, settings header text, activation
+module and scheduling settings path. The module catalog declares scopes,
+sidebar icons and reset policy. The admin page handler supplies the settings
+AJAX configuration. Shared WPS helpers use these registrations to build links,
+run activation changes and update the sidebar.
+
+The bootstrap configures WPS with `wps_register()` and stores the result
+under the `wpopt` context.
+
 ## WordPress AI
 
 WP Customizer reads its saved checkbox during module autoload, before WordPress initializes connectors on `init`. When selected, it marks the built-in AI API unavailable through `wp_supports_ai` and skips the AI provider credential handoff. WordPress still initializes its non-AI connectors.
@@ -8,10 +19,14 @@ WP Customizer reads its saved checkbox during module autoload, before WordPress 
 
 WordPress owns translation discovery, locale selection and language-pack loading.
 Plugin gettext calls use the literal `wp-optimizer` domain, matching the plugin
-header and WordPress.org slug. The first lookup uses the installed pack in
-`WP_LANG_DIR/plugins/wp-optimizer-<locale>.mo` through WordPress's native
-just-in-time loader. An unavailable pack leaves source text visible. Translations
-are managed through translate.wordpress.org.
+header and WordPress.org slug. WordPress's native just-in-time loader finds
+the installed pack in the global plugins language directory. An unavailable
+pack leaves source text visible. Translations are managed through
+translate.wordpress.org.
+
+Shared WPS messages use the generated translator in
+`inc/wps-translations.php`, so they use the same domain and language packs
+as WP Optimizer.
 
 Plugin schema upgrades run during startup. The same request normalizes module
 settings at `init`, when translated field labels can be resolved.
@@ -22,7 +37,8 @@ The WPS error handler checks PHP's active `error_reporting()` mask before callba
 notification bookkeeping, mail/log output or forwarding to an earlier handler.
 Warnings suppressed with `@`, including concurrent cache-file deletion failures,
 do not enter tracking. Reportable errors retain the component filter, notification
-deduplication and handler chain.
+deduplication and handler chain. WP Optimizer supplies the report recipient
+when it registers the handler.
 
 ## Storage publication
 
@@ -141,6 +157,10 @@ Scheduled age cleanup removes superseded snapshots.
 
 ## Database maintenance
 
+The admin table list accepts the sortable columns shown in the header and the
+two SQL sort directions. It caches results by page, page size, column and
+direction. A table maintenance action invalidates the table list cache.
+
 Both backup writers stage output in the backup directory and publish a nonempty
 file by rename. A failed write preserves any previously published file. The
 `mysqldump` writer uses WordPress's parsed host, port and socket, and requires a
@@ -166,7 +186,31 @@ and keeps the newest matching record. Manual cleanup reports duplicate groups
 and can reuse its completed result in the AJAX response. Scheduled cleanup
 reports deleted rows.
 
+### Media metadata migration
+
+Saving the Database module's media metadata setting records the requested mode
+and queues a site-specific WordPress Cron event. The worker rereads the pending
+direction under the mode lock before each transaction. It processes up to 128
+attachment IDs per transaction and up to eight batches per invocation, checking
+its five-second time budget between batches. It schedules a continuation before
+processing. Plugin initialization can requeue a missing event.
+
+The source rows that remain identify the next batch. A bounded index walk also
+adopts legacy projection-only data. Each transaction copies current raw values
+and metadata IDs, then removes the corresponding source rows. A failed batch
+rolls back and can be retried. Changing direction updates the same job, so the
+next batch uses the latest setting. WordPress metadata writes and batch moves
+share the mode row lock. Transaction and mixed-storage reads bypass the plugin's
+database query cache. Committed moves advance the relevant query-cache table
+revisions according to the cache configuration and invalidate the affected
+attachments' metadata caches. See the [media metadata guide](docs/media-metadata.md).
+
 ## Recurring optimizations
+
+The Cron dashboard displays and parses event dates in the active site's time
+zone through WPS Framework. It rejects a local time skipped by a clock change.
+When the submitted local minute matches the event, it keeps the original Unix
+timestamp, including its seconds and offset during a repeated hour.
 
 When enhanced Cron is enabled, WP Optimizer replaces the default WordPress Cron
 hook. On `shutdown` it reads the last attempt and calls `spawn_cron()` when the
@@ -180,6 +224,20 @@ the lock when the batch returns or throws, and process exit releases it after an
 interruption. On a cron request, an enabled schedule with a missing event is
 restored from its settings after custom recurrences are registered. An overdue
 event remains eligible for execution. The dashboard reads the current lock state.
+
+The schedule uses the site's time zone to interpret the saved execution time.
+Cron Manager converts each submitted local date and time to Unix seconds before
+it schedules the event. It rejects nonexistent local times. Saving an event
+with its displayed minute preserves its original timestamp. The dashboard and
+Cron Manager format the stored occurrence with `wps_time()`.
+
+## Daily mail and activity charts
+
+The charts use the active WordPress time zone to calculate the start and end of
+each local day. The database groups activity Unix timestamps and mail UTC
+dates against those boundaries. A mail record without a UTC date uses its
+stored local date. Each chart uses a range from the start of the day up to the
+start of the next day.
 
 ## Media processing
 
@@ -199,8 +257,11 @@ against the attachment's current paths. Directory listings are captured when
 opened. The checkpoint stores the next root-relative path and offsets into the
 active listings under the WordPress content directory. The scanner accepts
 earlier path-only checkpoints. Pause keeps progress. Reset clears progress and
-results, and completion clears the checkpoint. Bulk deletion revalidates the
-selected result, its image extension, its location in uploads and current
+results, and completion clears the checkpoint. Bulk actions verify the
+administrator capability and form nonce, then validate all selected IDs before
+processing the batch. Ignore removes the result from the list and keeps the file.
+Bulk deletion revalidates the selected result, its image extension, its location
+in uploads and current
 attachment references, including derivatives and backups.
 
 Folder optimization keeps the filesystem's sibling order. Its Cron event
@@ -409,12 +470,30 @@ The options autoload summary reads autoload count/bytes and total count/bytes
 with one conditional aggregate over the options table. Empty tables yield four
 integer zeros.
 
-## Frontend diagnostics
+## Page Test
+
+The admin route delegates to `PageTest`. The class renders the view in
+`admin/page-test.php` and loads `assets/page-test.js` on that route. The
+prepare AJAX action checks permissions and the nonce, then signs test URLs
+for the selected site page. Each URL expires after five minutes.
+
+The browser measures the baseline, loads the ordinary URL once, runs the
+diagnostic warmup, reads the report, and measures the active configuration.
+During plugin initialization, `PageTest` verifies the signed request before
+it can bypass module setup or register diagnostics. Warmup collects hooks
+and database queries. The shutdown action stores the report in a transient
+for ten minutes. The diagnostics AJAX action returns the report by run ID.
+
+The PHP page cache uses the baseline request marker for cache bypass.
+The standalone direct reader embeds the same list of test arguments during
+generation. It reads the baseline marker before WordPress loads.
 
 Signed Page Test warmup and active requests use the ordinary page identity
 for Used CSS, script timing and LCP. The frontend eligibility check ignores
 the verified test arguments and still applies the ordinary request rules,
 including the exclusion for any other query arguments.
+
+## Frontend diagnostics
 
 `FrontendAssets::diagnostic()` emits the live diagnostic action for every call.
 It stores only changed details, sampling at most once per minute per feature.

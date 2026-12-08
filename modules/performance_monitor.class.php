@@ -7,8 +7,6 @@
 
 namespace WPOptimizer\modules;
 
-use DateTimeImmutable;
-use DateTimeZone;
 use WPS\core\CronActions;
 use WPS\core\Graphic;
 use WPS\core\List_Table;
@@ -337,7 +335,7 @@ class Mod_Performance_Monitor extends Module
                 case 'reset_history':
                     $this->clear_performance_history();
 
-                    Rewriter::getInstance(wps_module_panel_url($this->slug))->add_query_args(array(
+                    Rewriter::getInstance(wps_module_panel_url($this->slug, '', 'wpopt'))->add_query_args(array(
                         'message' => 'wpopt-performance-history-reset',
                     ))->redirect();
                     break;
@@ -498,8 +496,8 @@ class Mod_Performance_Monitor extends Module
             'memory_usage'     => memory_get_usage(true),
             'query_count'      => function_exists('get_num_queries') ? get_num_queries() : 0,
             'is_slow'          => $is_slow_request ? 1 : 0,
-            'created_at'       => current_time('mysql'),
-            'created_at_gmt'   => current_time('mysql', true),
+            'created_at'       => wps_time('mysql'),
+            'created_at_gmt'   => wps_utc_time('mysql'),
         );
         // Only keep the request-history row when an enabled feature really needs that shared row.
         $persist_request_row = ($this->is_overview_panel_enabled() || $component_profile_json !== '') && $should_persist_request;
@@ -1006,7 +1004,7 @@ class Mod_Performance_Monitor extends Module
 
         foreach ($recent as $row) {
             $rows[] = array(
-                'time' => esc_html(mysql2date('d M Y H:i', $row['created_at'])),
+                'time' => esc_html(wps_format_datetime('d M Y H:i', $row['created_at'], true, true)),
                 'type' => esc_html($this->humanize_type($row['request_type'])),
                 'group' => '<code title="' . esc_attr($row['request_uri']) . '">' . esc_html($row['request_label']) . '</code>',
                 'method' => esc_html($row['request_method']),
@@ -1141,7 +1139,7 @@ class Mod_Performance_Monitor extends Module
             <block class="wps wpopt-perf-table">
                 <h3><?php _e('Maintenance', 'wp-optimizer'); ?></h3>
                 <p><?php echo esc_html(__('Only the latest 24 hours are kept. Older performance and slow-query records are removed automatically.', 'wp-optimizer')); ?></p>
-                <form method="post" action="<?php echo esc_url(wps_module_panel_url($this->slug)); ?>" class="wpopt-perf-actions">
+                <form method="post" action="<?php echo esc_url(wps_module_panel_url($this->slug, '', 'wpopt')); ?>" class="wpopt-perf-actions">
                     <?php RequestActions::nonce_field($this->action_hook); ?>
                     <?php echo RequestActions::get_action_button($this->action_hook, 'reset_history', __('Reset history', 'wp-optimizer'), 'wps wps-button wpopt-btn is-danger'); ?>
                     <a class="wps wps-button wpopt-btn is-info" href="<?php echo esc_url(wps_module_setting_url('wpopt', $this->slug)); ?>"><?php _e('Open settings', 'wp-optimizer'); ?></a>
@@ -1878,7 +1876,7 @@ class Mod_Performance_Monitor extends Module
 
     private function get_monitor_from_gmt(): string
     {
-        return gmdate('Y-m-d H:i:s', time() - $this->get_monitor_window()['seconds']);
+        return wps_utc_time('mysql', time() - $this->get_monitor_window()['seconds']);
     }
 
     private function get_monitor_snapshot(array $sections = array()): array
@@ -2271,7 +2269,7 @@ class Mod_Performance_Monitor extends Module
         }
 
         $metrics = $this->get_cumulative_cache_metrics();
-        $now = current_time('mysql');
+        $now = wps_time('mysql');
 
         $metrics['db_cache_hits'] += $request_metrics['db_cache_hits'];
         $metrics['db_cache_misses'] += $request_metrics['db_cache_misses'];
@@ -3323,24 +3321,20 @@ class Mod_Performance_Monitor extends Module
 
     private function build_buckets(array $window): array
     {
-        $timezone = new DateTimeZone('UTC');
         $format = $window['bucket'] === 'hour' ? 'Y-m-d H:00:00' : 'Y-m-d 00:00:00';
         $display_format = $window['bucket'] === 'hour' ? 'H:i' : 'd M';
         $step = $window['bucket'] === 'hour' ? HOUR_IN_SECONDS : DAY_IN_SECONDS;
 
         $now = time();
-        $start = $window['bucket'] === 'hour'
-            ? strtotime(gmdate('Y-m-d H:00:00', $now - (($window['count'] - 1) * HOUR_IN_SECONDS)))
-            : strtotime(gmdate('Y-m-d 00:00:00', $now - (($window['count'] - 1) * DAY_IN_SECONDS)));
+        $start = intdiv($now, $step) * $step - (($window['count'] - 1) * $step);
 
         $bucket_keys = array();
         $labels = array();
 
         for ($i = 0; $i < $window['count']; $i++) {
             $timestamp = $start + ($i * $step);
-            $date = (new DateTimeImmutable('@' . $timestamp))->setTimezone($timezone);
-            $bucket_keys[] = $date->format($format);
-            $labels[] = wp_date($display_format, $timestamp);
+            $bucket_keys[] = wps_utc_time($format, $timestamp);
+            $labels[] = wps_time($display_format, 0, $timestamp, true);
         }
 
         return array($bucket_keys, $labels);
@@ -3464,11 +3458,11 @@ class Mod_Performance_Monitor extends Module
     private function render_cache_summary_card(array $summary): string
     {
         $display_format = trim(get_option('date_format') . ' ' . get_option('time_format'));
-        $started_at = !empty($summary['started_at']) && function_exists('mysql2date')
-            ? mysql2date($display_format, (string)$summary['started_at'], true)
+        $started_at = !empty($summary['started_at'])
+            ? wps_format_datetime($display_format, (string)$summary['started_at'], true, true)
             : '';
-        $updated_at = !empty($summary['updated_at']) && function_exists('mysql2date')
-            ? mysql2date($display_format, (string)$summary['updated_at'], true)
+        $updated_at = !empty($summary['updated_at'])
+            ? wps_format_datetime($display_format, (string)$summary['updated_at'], true, true)
             : '';
 
         ob_start();
@@ -4018,7 +4012,7 @@ class Mod_Performance_Monitor extends Module
             <div><span><?php _e('Duration', 'wp-optimizer'); ?></span><strong><?php echo esc_html($this->format_ms($row['max_ms'])); ?></strong></div>
             <div><span><?php _e('Fingerprint', 'wp-optimizer'); ?></span><strong><?php echo esc_html($this->short_label((string)$row['sql_signature'], 12)); ?></strong></div>
             <div><span><?php _e('Captured', 'wp-optimizer'); ?></span><strong><?php echo number_format_i18n((int)$row['hits']); ?></strong></div>
-            <div><span><?php _e('Observed', 'wp-optimizer'); ?></span><strong><?php echo esc_html(!empty($row['observed_at']) ? mysql2date('d M Y H:i', $row['observed_at']) : __('Unavailable', 'wp-optimizer')); ?></strong></div>
+            <div><span><?php _e('Observed', 'wp-optimizer'); ?></span><strong><?php echo esc_html(!empty($row['observed_at']) ? wps_format_datetime('d M Y H:i', $row['observed_at'], true, true) : __('Unavailable', 'wp-optimizer')); ?></strong></div>
         </div>
         <div class="wpopt-perf-slow-meta">
             <div class="wpopt-perf-slow-section">

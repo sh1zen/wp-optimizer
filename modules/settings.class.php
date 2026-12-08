@@ -211,7 +211,7 @@ class Mod_Settings extends Module
         }
 
         array_unshift($backups, array(
-            'id'         => gmdate('YmdHis', $now) . '-' . strtolower(wp_generate_password(8, false, false)),
+            'id'         => wps_time('YmdHis', 0, $now) . '-' . strtolower(wp_generate_password(8, false, false)),
             'created_at' => $now,
             'settings'   => base64_encode(serialize($settings)),
         ));
@@ -446,7 +446,7 @@ class Mod_Settings extends Module
             <?php
 
             $rows[] = array(
-                'date' => '<strong>' . esc_html(wp_date(get_option('date_format') . ' ' . get_option('time_format'), $created_at)) . '</strong><code>' . esc_html((string)$backup['id']) . '</code>',
+                'date' => '<strong>' . esc_html(wps_time(get_option('date_format') . ' ' . get_option('time_format'), 0, $created_at, true)) . '</strong><code>' . esc_html((string)$backup['id']) . '</code>',
                 'age' => esc_html(sprintf(__('%s ago', 'wp-optimizer'), human_time_diff($created_at, time()))),
                 'actions' => ob_get_clean(),
             );

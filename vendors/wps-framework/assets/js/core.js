@@ -74,22 +74,22 @@
 
         ajaxHandler(options) {
             options = wps.parse_args({
-                mod: 'none', mod_context: '', mod_action: 'none', mod_nonce: '', mod_args: '', mod_form: '',
+                mod: 'none', modcontext: '', modaction: 'none', modnonce: '', modargs: '', modform: '',
                 use_loading: false, callback: null
             }, options);
 
-            if (!options.mod_context) {
-                options.mod_context = wps.currentAdminContext();
+            if (!options.modcontext) {
+                options.modcontext = wps.currentAdminContext();
             }
 
-            wps.semaphore.lock(options.mod_action);
+            wps.semaphore.lock(options.modaction);
             if (options.use_loading) options.use_loading.addClass("wps-loader");
 
             $.ajax({
                 url: ajaxurl, type: "GET", dataType: "json", global: false, cache: false,
                 data: {
-                    action: 'wps', mod: options.mod, mod_context: options.mod_context, mod_action: options.mod_action,
-                    mod_nonce: options.mod_nonce, mod_args: options.mod_args, mod_form: options.mod_form
+                    action: 'wps', mod: options.mod, modcontext: options.modcontext, modaction: options.modaction,
+                    modnonce: options.modnonce, modargs: options.modargs, modform: options.modform
                 },
                 complete(jqXHR) {
                     if (typeof options.callback === "function") {
@@ -98,7 +98,7 @@
                         setTimeout(() => options.callback(res.data, res.status), 100);
                     }
                     if (options.use_loading) options.use_loading.removeClass("wps-loader");
-                    wps.semaphore.release(options.mod_action);
+                    wps.semaphore.release(options.modaction);
                 }
             });
         }
@@ -117,7 +117,7 @@
         addNotice(response, status) {
             const $this = $(this);
             let text = response.text || response;
-            if (typeof text !== 'string') text = wps.locale.get(status, 'Request processed.');
+            if (typeof text !== 'string') text = wps.locale.get(status, wps.locale.get('request_processed', 'Request processed.'));
             $this.append(`<p class="${status}">${text}</p>`);
             if (response.list) {
                 const fragment = document.createDocumentFragment();
@@ -151,7 +151,7 @@
 
                 action = wps.parse_args({
                     key: index === 0 ? 'confirm' : 'action_' + index,
-                    label: index === 0 ? this._label('confirmLabel') : 'Action',
+                    label: index === 0 ? this._label('confirmLabel') : wps.locale.get('popup_actionLabel', 'Action'),
                     className: '',
                     style: 'secondary',
                     close: true,
@@ -402,15 +402,12 @@
 (function ($) {
     let $window, $body, media_uploader;
     let wpsAutosaveNonce = null;
+    let settingsModule = "";
 
     wps.currentAdminContext = function () {
-        const body = document.body;
-
-        if (body?.classList.contains("wpopt-admin-screen")) return "wpopt";
-        if (body?.classList.contains("wpfs-admin-screen")) return "wpfs";
-        if (body?.classList.contains("wpmc-admin-screen")) return "wpmc";
-
-        return "";
+        const prefix = "wps-admin-context-";
+        const contextClass = Array.from(document.body?.classList || []).find(name => name.startsWith(prefix));
+        return contextClass ? contextClass.slice(prefix.length) : "";
     };
 
     function ensureToastHost() {
@@ -807,9 +804,12 @@
     function initWpsAutosaveForm(form) {
         const $form = $(form);
 
-        if (!wpsAutosaveNonce) return;
+        if (!wpsAutosaveNonce || !settingsModule) return;
         if ($form.data("wps-autosave-init")) return;
-        if ($form.closest(".wpfs-core-settings-page, .wpfs-breadcrumbs-page, .wpfs-settings-page").length) return;
+
+        const adminContext = wps.currentAdminContext();
+        const exclude = wps.locale.get(adminContext + "_autosave_exclude", "");
+        if (exclude && $form.closest(exclude).length) return;
 
         $form.data("wps-autosave-init", true);
 
@@ -817,7 +817,8 @@
         let timer = null;
         let inFlight = false;
         let queued = false;
-        const isModulesHandlerForm = $form.find("input[name='option_panel'][value='settings-modules_handler']").length > 0;
+        const activationModule = wps.locale.get(adminContext + "_activation_module", "");
+        const isActivationForm = activationModule && $form.find("input[name='option_panel']").val() === "settings-" + activationModule;
 
         const $submit = $form.find(".wps-submit");
         $submit.find("input[type='submit'], button[type='submit'], .button-primary").remove();
@@ -849,18 +850,16 @@
             setSaveState('saving', wps.locale.get('autosave_saving', 'Saving changes…'));
 
             wps.ajaxHandler({
-                mod: "settings",
-                mod_action: "autosave_settings",
-                mod_nonce: wpsAutosaveNonce,
-                mod_form: snapshot,
+                mod: settingsModule,
+                modaction: "autosave_settings",
+                modnonce: wpsAutosaveNonce,
+                modform: snapshot,
                 callback(data, state) {
                     inFlight = false;
 
                     if (state === "success") {
                         lastSaved = snapshot;
-                        if (data?.module === "modules_handler") {
-                            wpsRefreshDynamicNav(data.nav_update);
-                        }
+                        wpsRefreshDynamicNav(data?.nav_update);
                         setSaveState($form.serialize() === lastSaved ? 'saved' : 'pending',
                             wps.locale.get($form.serialize() === lastSaved ? 'autosave_saved' : 'autosave_pending',
                                 $form.serialize() === lastSaved ? 'All changes saved' : 'Unsaved changes'));
@@ -883,7 +882,7 @@
 
         const scheduleSave = function (event) {
             setSaveState('pending', wps.locale.get('autosave_pending', 'Unsaved changes'));
-            if (isModulesHandlerForm && event.type === "change") {
+            if (isActivationForm && event.type === "change") {
                 clearTimeout(timer);
                 doSave();
                 return;
@@ -901,13 +900,13 @@
     }
 
     function initWpsModuleReset() {
-        $(document).on("click", "[data-wps-module-reset], [data-wpopt-module-reset]", function (event) {
+        $(document).on("click", "[data-wps-module-reset]", function (event) {
             event.preventDefault();
 
-            if (!wpsAutosaveNonce) return;
+            if (!wpsAutosaveNonce || !settingsModule) return;
 
             const $button = $(this);
-            const moduleSlug = String($button.data("wps-module-reset") || $button.data("wpopt-module-reset") || "");
+            const moduleSlug = String($button.data("wps-module-reset") || "");
             const moduleName = String($button.data("module-name") || moduleSlug);
 
             if (!moduleSlug || $button.prop("disabled")) return;
@@ -923,10 +922,10 @@
                 $button.prop("disabled", true).addClass("is-running");
 
                 wps.ajaxHandler({
-                    mod: "settings",
-                    mod_action: "reset_module",
-                    mod_nonce: wpsAutosaveNonce,
-                    mod_args: {module: moduleSlug},
+                    mod: settingsModule,
+                    modaction: "reset_module",
+                    modnonce: wpsAutosaveNonce,
+                    modargs: {module: moduleSlug},
                     callback(data, state) {
                         $button.prop("disabled", false).removeClass("is-running");
 
@@ -1009,9 +1008,9 @@
         const $panel = $("#" + panelId);
         if (!$panel.length) return;
 
-        $panel.removeClass("wpopt-tab-animate");
+        $panel.removeClass("wps-tab-animate");
         window.requestAnimationFrame(function () {
-            $panel.addClass("wpopt-tab-animate");
+            $panel.addClass("wps-tab-animate");
         });
     }
 
@@ -1274,6 +1273,7 @@
         externalizeWpsAppTabs(document);
         const adminContext = wps.currentAdminContext();
         wpsAutosaveNonce = adminContext ? wps.locale.get(adminContext + "_ajax_nonce", "") : "";
+        settingsModule = adminContext ? wps.locale.get(adminContext + "_settings_module", "") : "";
         const hadServerNoticeToast = initServerNoticeToasts();
         if (!hadServerNoticeToast) {
             showPendingSaveFeedbackFallback();
@@ -1287,7 +1287,7 @@
             const btn = $(this);
             if (!media_uploader) {
                 media_uploader = wp.media({
-                    title: 'Upload media',
+                    title: wps.locale.get('upload_media', 'Upload media'),
                     library: {type: btn.data('type') || 'image'},
                     multiple: false
                 }).on('select', function () {
@@ -1362,14 +1362,14 @@
                 wps.ajaxHandler({
                     use_loader: $body,
                     mod: $this.data('mod') || $this.data('module'),
-                    mod_action: $this.data('action'),
-                    mod_nonce: $this.data('nonce'),
-                    mod_args: wps.parse_args($this.data('args') || {}, e_args),
+                    modaction: $this.data('action'),
+                    modnonce: $this.data('nonce'),
+                    modargs: wps.parse_args($this.data('args') || {}, e_args),
                     callback(res) {
-                        res = res || {title: 'Error', body: 'Parsing response error.'};
+                        res = res || {title: wps.locale.get('error', 'Error'), body: wps.locale.get('parsing_response_error', 'Parsing response error.')};
                         wps.ui.popup.render({
                             title: res.title || 'Notice',
-                            body: typeof res === 'string' ? res : (res.body || 'Something went wrong.'),
+                            body: typeof res === 'string' ? res : (res.body || wps.locale.get('unexpected_error', 'Something went wrong.')),
                             size: 'small'
                         });
                     }

@@ -46,22 +46,25 @@ if ( function_exists('wp_cache_init') && ! $wp_object_cache ) {
     wp_cache_init();
 }
 
-wps(
-    'wpopt',
-    [
-        'module_catalog' => WPOPT_INCPATH . 'module-catalog.php',
-        'table_name'     => "wp_wpopt",
-    ],
-    [
-        'cache'         => true,
-        'storage'       => true,
-        'settings'      => true,
-        'cron'          => true,
-        'ajax'          => true,
-        'moduleHandler' => true,
-        'options'       => true
-    ]
-);
+wps_register()
+    ->set_name('wpopt')
+    ->set_table('wp_wpopt')
+    ->set_module_catalog(WPOPT_INCPATH . 'module-catalog.php')
+    ->set_activation_module('modules_handler')
+    ->set_cron_settings_path('cron')
+    ->enable_storage()
+    ->enable_ajax()
+    ->configure();
+
+wps_register_translation(require __DIR__ . '/wps-translations.php', 'wp-optimizer', 'wpopt');
+
+add_filter('wps_admin_menu_slugs', static function (array $slugs): array {
+    $slugs['wpopt'] = 'wp-optimizer';
+    return $slugs;
+});
+add_filter('wps_wpopt_core_settings_description', static function (): string {
+    return __('Manage global modules, cron, telemetry, import and export tools.', 'wp-optimizer');
+});
 
 define('WPOPT_DEBUG', !wps_core()->online);
 

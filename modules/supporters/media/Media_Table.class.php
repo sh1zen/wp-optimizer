@@ -66,30 +66,47 @@ class Media_Table extends \WPS\core\List_Table
 
     public static function process_bulk_action()
     {
-        if (!empty($_REQUEST['filter_action'])) {
+        if (!empty($_POST['filter_action'])) {
             return false;
         }
 
-        if (!isset($_POST['_wpnonce']) or !isset($_REQUEST['action'])) {
+        $action = $_POST['action'] ?? '-1';
+        if ($action === '-1') {
+            $action = $_POST['action2'] ?? '';
+        }
+        $action = is_string($action) ? sanitize_key(wp_unslash($action)) : '';
+
+        if (!in_array($action, ['delete', 'ignore'], true)) {
             return false;
         }
 
-        $action = $_REQUEST['action'];
-
-        if (in_array($action, ['delete', 'ignore'])) {
-
-            if (!wp_verify_nonce($_POST['_wpnonce'], 'bulk-media')) {
-                wp_die('Security check failed!');
-            }
-
-            foreach ($_POST['bulk-media'] as $media) {
-                ImagesProcessor::remove(absint($media), $action === 'delete');
-            }
-
-            return true;
+        $nonce = $_POST['_wpnonce'] ?? '';
+        if (!current_user_can('manage_options') || !is_string($nonce)
+            || !wp_verify_nonce(sanitize_text_field(wp_unslash($nonce)), 'bulk-media')) {
+            wp_die(esc_html__('Security check failed!', 'wp-optimizer'));
         }
 
-        return false;
+        if (empty($_POST['bulk-media']) || !is_array($_POST['bulk-media'])) {
+            return false;
+        }
+
+        $media_ids = [];
+        foreach (wp_unslash($_POST['bulk-media']) as $value) {
+            if (!is_string($value) && !is_int($value)) {
+                return false;
+            }
+            $media_id = filter_var($value, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+            if ($media_id === false) {
+                return false;
+            }
+            $media_ids[] = $media_id;
+        }
+
+        foreach ($media_ids as $media_id) {
+            ImagesProcessor::remove($media_id, $action === 'delete');
+        }
+
+        return true;
     }
 
     public function set_items($items)
@@ -164,7 +181,7 @@ class Media_Table extends \WPS\core\List_Table
             case 'size':
                 return size_format(absint($item['value'][$column_name]));
             case 'cdate':
-                return wp_date("Y-m-d H:i:s", $item['value']['time']);
+                return wps_time("Y-m-d H:i:s", 0, $item['value']['time']);
             default:
                 return print_r($item, true);
         }

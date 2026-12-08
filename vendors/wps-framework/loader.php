@@ -5,12 +5,15 @@
  * @license   http://www.gnu.org/licenses/gpl.html GNU/GPL
  */
 
+// phpcs:disable WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table names come from plugin constants, $wpdb properties or quoted identifiers, and every value is bound with placeholders or cast to int.
+
 use WPS\core\Utility;
 use WPS\core\wps_wrapper;
 
 const WPS_FRAMEWORK = __DIR__ . '/';
 const WPS_ADDON_PATH = WPS_FRAMEWORK . 'addon/';
 
+require_once WPS_FRAMEWORK . 'functions/time.php';
 require_once WPS_FRAMEWORK . 'conf.php';
 
 require_once WPS_FRAMEWORK . 'environment/php_polyfill/loader.php';
@@ -18,35 +21,35 @@ require_once WPS_FRAMEWORK . 'environment/wp_polyfill.php';
 
 require_once WPS_FRAMEWORK . 'functions/autoload.php';
 
-require_once WPS_FRAMEWORK . 'wps_wrapper.php';
+require_once WPS_FRAMEWORK . 'runtime/wps_wrapper.php';
 
-require_once WPS_FRAMEWORK . 'Query.class.php';
-require_once WPS_FRAMEWORK . 'RequestActions.class.php';
-require_once WPS_FRAMEWORK . 'CronActions.class.php';
-require_once WPS_FRAMEWORK . 'CronLock.class.php';
-require_once WPS_FRAMEWORK . 'Ajax.class.php';
+require_once WPS_FRAMEWORK . 'storage/Query.class.php';
+require_once WPS_FRAMEWORK . 'http/RequestActions.class.php';
+require_once WPS_FRAMEWORK . 'cron/CronActions.class.php';
+require_once WPS_FRAMEWORK . 'cron/CronLock.class.php';
+require_once WPS_FRAMEWORK . 'admin/Ajax.class.php';
 require_once WPS_FRAMEWORK . 'cache-loader.php';
-require_once WPS_FRAMEWORK . 'TextReplacer.class.php';
-require_once WPS_FRAMEWORK . 'Utility.class.php';
-require_once WPS_FRAMEWORK . 'Rewriter.class.php';
-require_once WPS_FRAMEWORK . 'Images.php';
+require_once WPS_FRAMEWORK . 'content/TextReplacer.class.php';
+require_once WPS_FRAMEWORK . 'runtime/Utility.class.php';
+require_once WPS_FRAMEWORK . 'http/Rewriter.class.php';
+require_once WPS_FRAMEWORK . 'content/Images.php';
 
-require_once WPS_FRAMEWORK . 'Services.class.php';
-require_once WPS_FRAMEWORK . 'HtmlOutputBuffer.class.php';
-require_once WPS_FRAMEWORK . 'Stack.php';
-require_once WPS_FRAMEWORK . 'Debug.class.php';
-require_once WPS_FRAMEWORK . 'Settings.class.php';
-require_once WPS_FRAMEWORK . 'Options.class.php';
+require_once WPS_FRAMEWORK . 'runtime/Services.class.php';
+require_once WPS_FRAMEWORK . 'http/HtmlOutputBuffer.class.php';
+require_once WPS_FRAMEWORK . 'diagnostics/Stack.php';
+require_once WPS_FRAMEWORK . 'diagnostics/Debug.class.php';
+require_once WPS_FRAMEWORK . 'admin/Settings.class.php';
+require_once WPS_FRAMEWORK . 'storage/Options.class.php';
 
-require_once WPS_FRAMEWORK . 'CronForModules.php';
+require_once WPS_FRAMEWORK . 'cron/CronForModules.php';
 
-require_once WPS_FRAMEWORK . 'Graphic.class.php';
-require_once WPS_FRAMEWORK . 'wp-table.class.php';
+require_once WPS_FRAMEWORK . 'admin/Graphic.class.php';
+require_once WPS_FRAMEWORK . 'admin/wp-table.class.php';
 
-require_once WPS_FRAMEWORK . 'RuleUtil.php';
-require_once WPS_FRAMEWORK . 'PerformanceMeter.class.php';
-require_once WPS_FRAMEWORK . 'Module.class.php';
-require_once WPS_FRAMEWORK . 'ModuleHandler.class.php';
+require_once WPS_FRAMEWORK . 'http/RuleUtil.php';
+require_once WPS_FRAMEWORK . 'diagnostics/PerformanceMeter.class.php';
+require_once WPS_FRAMEWORK . 'runtime/Module.class.php';
+require_once WPS_FRAMEWORK . 'runtime/ModuleHandler.class.php';
 
 \WPS\core\Debug::initialize();
 
@@ -72,30 +75,24 @@ function wps_loaded(string $context = 'wps', $module = null): bool
     return $loaded != false;
 }
 
-function wps(string $context = 'wps', $args = false, $components = [])
+function wps(string $context = 'wps')
 {
-    static $cached = [];
-
-    if ($context == 'dump') {
-        return array_keys($cached);
+    if ($context === 'dump') {
+        return wps_wrapper::registered_names();
     }
 
-    if ($args or !empty($components)) {
-
-        if (!isset($cached[$context]) or !is_object($cached[$context])) {
-            $cached[$context] = new wps_wrapper($context, $args, $components);
-            $cached[$context]->setup();
-        }
-        else {
-            $cached[$context]->update_components($components, $args);
-        }
-    }
-    elseif (!isset($cached[$context])) {
+    $wrapper = wps_wrapper::registered($context);
+    if ($wrapper === null) {
         wps_debug_log("WPS Framework >> object '$context' not defined");
         return false;
     }
 
-    return $cached[$context];
+    return $wrapper;
+}
+
+function wps_register(): wps_wrapper
+{
+    return new wps_wrapper();
 }
 
 /**
@@ -108,19 +105,14 @@ function wps_core(): Utility
 
 function wps_init(): void
 {
-    wps(
-        'wps',
-        [
-            'table_name' => "wps_core",
-        ],
-        [
-            'services' => true,
-            'cache'    => true,
-            'options'  => true,
-            'settings' => true,
-            'storage'  => true
-        ]
-    );
+    if (wps_wrapper::registered('wps') === null) {
+        wps_register()
+            ->set_name('wps')
+            ->set_table('wps_core')
+            ->enable_services()
+            ->enable_storage()
+            ->configure();
+    }
 
     wps_maybe_upgrade('wps', WPS_VERSION, __DIR__ . '/upgrades/');
 }
@@ -144,3 +136,5 @@ function wps_uninstall(): bool
 }
 
 wps_init();
+
+// phpcs:enable WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQL.InterpolatedNotPrepared

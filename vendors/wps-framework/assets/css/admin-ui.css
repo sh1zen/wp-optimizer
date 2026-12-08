@@ -193,7 +193,7 @@ body.wps-admin-screen .wps-admin-ui.wps-admin-app .wps-options .wps-row > .wps-v
     max-width: 100%;
     margin-left: 0;
 }
-body.wps-admin-screen .wps-admin-ui.wps-admin-app .wps-options .wps-value > :is(input.wps:not([type="checkbox"], [type="range"]), textarea.wps, select, .wps-dropdown, .wps-number-stepper) {
+body.wps-admin-screen .wps-admin-ui.wps-admin-app .wps-options .wps-value > :is(input.wps:not([type="checkbox"], [type="range"]), textarea.wps, select, .wps-dropdown) {
     box-sizing: border-box;
     width: 100%;
     min-width: 0;
@@ -328,7 +328,7 @@ body.wps-admin-screen :is(.wps-admin-ui.wps-admin-app, .wps-wrap:not(.wps-home))
     max-width: 100%;
     margin: 0;
 }
-body.wps-admin-screen :is(.wps-admin-ui.wps-admin-app, .wps-wrap:not(.wps-home)) .wps-app-form .wps-value > :is(input.wps:not([type="checkbox"]), textarea.wps, .wps-dropdown, .wps-number-stepper) {
+body.wps-admin-screen :is(.wps-admin-ui.wps-admin-app, .wps-wrap:not(.wps-home)) .wps-app-form .wps-value > :is(input.wps:not([type="checkbox"]), textarea.wps, .wps-dropdown) {
     box-sizing: border-box;
     width: 100%;
     min-width: 0;
@@ -665,17 +665,11 @@ body.wps-admin-screen .wps-admin-ui.wps-admin-app .wps-import-dropzone-icon {
 }
 body.wps-admin-screen .wps-admin-ui.wps-admin-app .wps-import-dropzone-copy strong { font-weight: 600 !important; }
 body.wps-admin-screen .wps-admin-ui.wps-admin-app .wps-field-label { display: inline; font-weight: inherit; color: inherit; }
-body.wps-admin-screen .wps-admin-ui.wps-admin-app :is(notice.wps, .wpopt-media-preflight-notice) {
+body.wps-admin-screen .wps-admin-ui.wps-admin-app notice.wps {
     border-color: var(--wps-line-color) !important;
     border-radius: var(--wps-radius-sm) !important;
     background: var(--wps-panel-bg) !important;
     box-shadow: none !important;
-}
-body.wps-admin-screen .wps-admin-ui.wps-admin-app .wpopt-media-preflight-notice::before {
-    border-color: var(--wps-btn-neutral-border);
-    border-radius: var(--wps-radius-sm);
-    background: var(--wps-bg-primary);
-    box-shadow: none;
 }
 
 @media (max-width: 960px) {

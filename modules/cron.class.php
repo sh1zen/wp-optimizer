@@ -18,6 +18,7 @@ class Mod_Cron extends Module
     protected string $context = 'wpopt';
 
     private const ACTION_NONCE = 'wpopt-cron-manager-action';
+    private const DATETIME_INPUT_FORMAT = 'Y-m-d\TH:i';
 
     private bool $cron_modules_loaded = false;
 
@@ -110,7 +111,9 @@ class Mod_Cron extends Module
         $this->handle_cron_request();
 
         $search = $this->get_request_text('s');
-        $events = $this->get_cron_events($search);
+        $now = time();
+        $date_format = get_option('date_format') . ' ' . get_option('time_format');
+        $events = $this->get_cron_events($search, $now);
         $summary = $this->get_event_summary($events);
         $schedules = wp_get_schedules();
         $custom_schedules = $this->get_custom_schedules();
@@ -118,11 +121,11 @@ class Mod_Cron extends Module
         <section class="wps-wrap wpopt-cron-manager">
             <div class="wpopt-cron-summary-block">
                 <?php settings_errors('wpopt-cron-manager'); ?>
-                <?php echo $this->render_summary($summary); ?>
+                <?php echo $this->render_summary($summary, $date_format); ?>
             </div>
 
             <div class="wpopt-cron-events-block">
-                <?php echo $this->render_events_table($events, $schedules, $search); ?>
+                <?php echo $this->render_events_table($events, $schedules, $search, $date_format, $now); ?>
             </div>
 
             <?php echo $this->render_create_event_modal($schedules); ?>
@@ -196,7 +199,7 @@ class Mod_Cron extends Module
     private function create_event(): void
     {
         $hook = $this->sanitize_hook((string)wp_unslash($_POST['event_hook'] ?? ''));
-        $timestamp = $this->parse_local_datetime((string)wp_unslash($_POST['event_timestamp'] ?? ''));
+        $timestamp = $this->parse_local_datetime(wp_unslash($_POST['event_timestamp'] ?? ''));
         $recurrence = sanitize_key(wp_unslash($_POST['event_recurrence'] ?? 'single'));
         $args = $this->parse_json_args((string)wp_unslash($_POST['event_args'] ?? ''), $valid_args);
 
@@ -281,7 +284,7 @@ class Mod_Cron extends Module
             return;
         }
 
-        $new_timestamp = $this->parse_local_datetime((string)wp_unslash($_POST['new_timestamp'] ?? ''));
+        $new_timestamp = $this->parse_local_datetime(wp_unslash($_POST['new_timestamp'] ?? ''), $event['timestamp']);
         $new_recurrence = sanitize_key(wp_unslash($_POST['new_recurrence'] ?? 'single'));
         $new_hook = $this->sanitize_hook((string)wp_unslash($_POST['new_hook'] ?? $event['hook']));
         $raw_new_args = (string)wp_unslash($_POST['new_args'] ?? '');
@@ -427,12 +430,11 @@ class Mod_Cron extends Module
         wp_schedule_event($event['timestamp'], $event['schedule'], $event['hook'], $event['args']);
     }
 
-    private function get_cron_events(string $search = ''): array
+    private function get_cron_events(string $search, int $now): array
     {
         $crons = (array)_get_cron_array();
         $events = array();
         $search = strtolower(trim($search));
-        $now = time();
 
         foreach ($crons as $timestamp => $hooks) {
             $timestamp = (int)$timestamp;
@@ -495,7 +497,7 @@ class Mod_Cron extends Module
         return $summary;
     }
 
-    private function render_summary(array $summary): string
+    private function render_summary(array $summary, string $date_format): string
     {
         $next_event = $summary['next_event'];
 
@@ -1587,7 +1589,7 @@ class Mod_Cron extends Module
         <div class="wpopt-cron-health">
             <span class="wpopt-cron-badge <?php echo $summary['due'] ? 'is-warn' : 'is-ok'; ?>"><?php echo $summary['due'] ? esc_html__('Some events are overdue', 'wp-optimizer') : esc_html__('No overdue events', 'wp-optimizer'); ?></span>
             <span class="wpopt-cron-badge <?php echo $summary['missing_callbacks'] ? 'is-bad' : 'is-ok'; ?>"><?php echo $summary['missing_callbacks'] ? esc_html__('Callbacks need attention', 'wp-optimizer') : esc_html__('Callbacks loaded', 'wp-optimizer'); ?></span>
-            <span class="wpopt-cron-badge"><?php echo $next_event ? esc_html(sprintf(__('Next: %s', 'wp-optimizer'), $this->format_datetime($next_event['timestamp']))) : esc_html__('No upcoming event', 'wp-optimizer'); ?></span>
+            <span class="wpopt-cron-badge"><?php echo $next_event ? esc_html(sprintf(__('Next: %s', 'wp-optimizer'), wps_time($date_format, 0, $next_event['timestamp'], true))) : esc_html__('No upcoming event', 'wp-optimizer'); ?></span>
         </div>
         <?php
         return ob_get_clean();
@@ -1595,8 +1597,6 @@ class Mod_Cron extends Module
 
     private function render_event_form(array $schedules): string
     {
-        $default_time = $this->format_datetime_input(time() + HOUR_IN_SECONDS);
-
         ob_start();
         ?>
         <form method="POST" class="wpopt-cron-form-grid">
@@ -1608,7 +1608,7 @@ class Mod_Cron extends Module
             </label>
             <label>
                 <?php _e('First run', 'wp-optimizer'); ?>
-                <input type="datetime-local" name="event_timestamp" value="<?php echo esc_attr($default_time); ?>" required>
+                <input type="datetime-local" name="event_timestamp" value="<?php echo esc_attr(wps_time(self::DATETIME_INPUT_FORMAT, HOUR_IN_SECONDS)); ?>" required>
             </label>
             <label>
                 <?php _e('Recurrence', 'wp-optimizer'); ?>
@@ -1645,7 +1645,7 @@ class Mod_Cron extends Module
         return ob_get_clean();
     }
 
-    private function render_events_table(array $events, array $schedules, string $search): string
+    private function render_events_table(array $events, array $schedules, string $search, string $date_format, int $now): string
     {
         ob_start();
         ?>
@@ -1672,13 +1672,17 @@ class Mod_Cron extends Module
                 <div class="wpopt-cron-empty"><?php _e('No cron events found.', 'wp-optimizer'); ?></div>
             <?php endif; ?>
             <?php foreach ($events as $event): ?>
+                <?php $relative_time = sprintf(
+                    $event['is_due'] ? __('%s overdue', 'wp-optimizer') : __('in %s', 'wp-optimizer'),
+                    human_time_diff(min($now, $event['timestamp']), max($now, $event['timestamp']))
+                ); ?>
                 <details class="wpopt-cron-event-row <?php echo $event['is_due'] ? 'is-due' : ''; ?>">
                     <summary class="wpopt-cron-event-summary">
                         <span class="wpopt-cron-row-icon dashicons dashicons-calendar-alt" aria-hidden="true"></span>
                         <div class="wpopt-cron-time">
                             <span class="wpopt-cron-cell-label"><?php _e('Next run', 'wp-optimizer'); ?></span>
-                            <strong><?php echo esc_html($this->format_datetime($event['timestamp'])); ?></strong>
-                            <small><?php echo esc_html($this->format_relative_time($event['timestamp'])); ?></small>
+                            <strong><?php echo esc_html(wps_time($date_format, 0, $event['timestamp'], true)); ?></strong>
+                            <small><?php echo esc_html($relative_time); ?></small>
                         </div>
                         <div>
                             <span class="wpopt-cron-cell-label"><?php _e('Hook', 'wp-optimizer'); ?></span>
@@ -1708,7 +1712,7 @@ class Mod_Cron extends Module
                             <?php echo $this->render_event_identity_fields($event); ?>
                             <div class="wpopt-cron-control is-date">
                                 <label><?php _e('Next run', 'wp-optimizer'); ?></label>
-                                <input type="datetime-local" name="new_timestamp" value="<?php echo esc_attr($this->format_datetime_input($event['timestamp'])); ?>">
+                                <input type="datetime-local" name="new_timestamp" value="<?php echo esc_attr(wps_time(self::DATETIME_INPUT_FORMAT, 0, $event['timestamp'])); ?>">
                             </div>
                             <div class="wpopt-cron-control is-schedule">
                                 <label><?php _e('Recurrence', 'wp-optimizer'); ?></label>
@@ -1923,23 +1927,21 @@ class Mod_Cron extends Module
         return array_keys($value) === range(0, count($value) - 1);
     }
 
-    private function parse_local_datetime(string $value): int
+    private function parse_local_datetime($value, int $original = 0): int
     {
-        $value = trim(sanitize_text_field($value));
-
-        if ('' === $value) {
+        if (!is_string($value) || !preg_match('/\A\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2})?\z/', $value)) {
             return 0;
         }
 
-        try {
-            $timezone = function_exists('wp_timezone') ? wp_timezone() : new \DateTimeZone(wp_timezone_string() ?: 'UTC');
-            $datetime = new \DateTimeImmutable($value, $timezone);
-            return $datetime->getTimestamp();
+        $format = strlen($value) === 16 ? self::DATETIME_INPUT_FORMAT : self::DATETIME_INPUT_FORMAT . ':s';
+
+        // An unchanged minute can represent two instants or hide the event's seconds.
+        if ($original > 0 && wps_time($format, 0, $original) === $value) {
+            return $original;
         }
-        catch (\Exception $exception) {
-            $timestamp = strtotime($value);
-            return $timestamp ? (int)$timestamp : 0;
-        }
+
+        $timestamp = wps_str_to_time($value);
+        return $timestamp > 0 && wps_time($format, 0, $timestamp) === $value ? $timestamp : 0;
     }
 
     private function sanitize_hook(string $hook): string
@@ -1961,27 +1963,6 @@ class Mod_Cron extends Module
         }
 
         return sanitize_text_field(wp_unslash((string)$value));
-    }
-
-    private function format_datetime(int $timestamp): string
-    {
-        return wp_date(get_option('date_format') . ' ' . get_option('time_format'), $timestamp);
-    }
-
-    private function format_datetime_input(int $timestamp): string
-    {
-        return wp_date('Y-m-d\TH:i', $timestamp);
-    }
-
-    private function format_relative_time(int $timestamp): string
-    {
-        $now = time();
-
-        if ($timestamp <= $now) {
-            return sprintf(__('%s overdue', 'wp-optimizer'), human_time_diff($timestamp, $now));
-        }
-
-        return sprintf(__('in %s', 'wp-optimizer'), human_time_diff($now, $timestamp));
     }
 
     private function format_schedule_label(array $event, array $schedules): string

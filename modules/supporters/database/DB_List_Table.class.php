@@ -235,21 +235,23 @@ class DB_List_Table extends \WPS\core\List_Table
     {
         global $wpdb;
 
-        if ($data = wps('wpopt')->options->get("{$per_page}.{$current_page}", "get_tables_data", "cache", false)) {
+        $order_by = $_GET['orderby'] ?? '';
+        $order_by = is_string($order_by) ? sanitize_key(wp_unslash($order_by)) : '';
+        $sort_columns = array('table_name', 'table_rows', 'data_length', 'data_free', 'engine');
+        $order_by = in_array($order_by, $sort_columns, true) ? $order_by : '';
+        $order = $_GET['order'] ?? '';
+        $order = $order_by && is_string($order) && sanitize_key(wp_unslash($order)) === 'desc' ? 'DESC' : 'ASC';
+
+        $options = wps('wpopt')->options;
+        $cache_key = "{$per_page}.{$current_page}.{$order_by}.{$order}";
+        if ($data = $options->get($cache_key, 'get_tables_data', 'cache', false)) {
             return $data;
         }
 
         $sql = "SELECT TABLE_NAME, ENGINE, TABLE_ROWS, DATA_LENGTH, DATA_FREE FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA = '" . DB_NAME . "'";
 
-        if (!empty($_GET['orderby'])) {
-
-            $order_by = esc_sql($_GET['orderby']);
-
-            if (in_array($order_by, array("table_name", "table_rows", "data_length", "data_free", "engine"))) {
-                $order = empty($_GET['order']) ? "ASC" : esc_sql($_GET['order']);
-
-                $sql .= " ORDER BY {$order_by} {$order}";
-            }
+        if ($order_by !== '') {
+            $sql .= " ORDER BY {$order_by} {$order}";
         }
 
         $sql .= " LIMIT $per_page";
@@ -286,7 +288,7 @@ class DB_List_Table extends \WPS\core\List_Table
             );
         }
 
-        wps('wpopt')->options->update("{$per_page}.{$current_page}", "get_tables_data", $items_to_display, 'cache', DAY_IN_SECONDS);
+        $options->update($cache_key, 'get_tables_data', $items_to_display, 'cache', DAY_IN_SECONDS);
 
         return $items_to_display;
     }

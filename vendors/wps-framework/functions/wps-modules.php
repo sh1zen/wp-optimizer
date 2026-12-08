@@ -5,7 +5,16 @@
  * @license   http://www.gnu.org/licenses/gpl.html GNU/GPL
  */
 
+use WPS\core\Translations;
 use WPS\core\UtilEnv;
+
+require_once dirname(__DIR__) . '/admin/Translations.class.php';
+
+/** @param string|callable $message A source string or a lazy catalog lookup. */
+function wps_register_translation($message, string $domain, string $context = ''): void
+{
+    Translations::register($message, $domain, $context);
+}
 
 function wps_admin_enqueue_scripts(): void
 {
@@ -18,21 +27,31 @@ function wps_admin_enqueue_scripts(): void
     wp_register_script('vendor-wps-js', $script_asset['url'], ['jquery'], wps_core()->debug ? time() : ($script_asset['version'] ?: WPS_VERSION));
 
     wps_localize([
-        'text_close_warning' => 'Are you sure you want to leave?',
-        'popup_alertTitle'   => __('Notice'),
-        'popup_confirmTitle' => __('Confirm action'),
-        'popup_confirmLabel' => __('Confirm'),
-        'popup_cancelLabel'  => __('Cancel'),
-        'popup_closeLabel'   => __('Close'),
-        'wps_reset_module_confirm' => __('Reset %s to factory settings? Current module settings will be overwritten and the cleanup pipeline will run.'),
-        'wps_reset_module_success' => __('Module reset completed.'),
-        'wps_reset_module_failed'  => __('Module reset failed.'),
-        'autosave_pending'  => __('Unsaved changes'),
-        'autosave_saving'   => __('Saving changes…'),
-        'autosave_saved'    => __('All changes saved'),
-        'autosave_failed'   => __('Changes could not be saved. Please retry.'),
-        'autosave_retry'    => __('Retry save'),
-        'save_unconfirmed'  => __('Settings submitted. Save could not be confirmed.'),
+        'text_close_warning' => __('Are you sure you want to leave?', 'wps'),
+        'popup_alertTitle'   => __('Notice', 'wps'),
+        'popup_confirmTitle' => __('Confirm action', 'wps'),
+        'popup_confirmLabel' => __('Confirm', 'wps'),
+        'popup_cancelLabel'  => __('Cancel', 'wps'),
+        'popup_closeLabel'   => __('Close', 'wps'),
+        'popup_actionLabel'  => __('Action', 'wps'),
+        /* translators: %s: Module name */
+        'wps_reset_module_confirm' => __('Reset %s to factory settings? Current module settings will be overwritten and the cleanup pipeline will run.', 'wps'),
+        'wps_reset_module_success' => __('Module reset completed.', 'wps'),
+        'wps_reset_module_failed'  => __('Module reset failed.', 'wps'),
+        'autosave_pending'  => __('Unsaved changes', 'wps'),
+        'autosave_saving'   => __('Saving changes…', 'wps'),
+        'autosave_saved'    => __('All changes saved', 'wps'),
+        'autosave_failed'   => __('Changes could not be saved. Please retry.', 'wps'),
+        'autosave_retry'    => __('Retry save', 'wps'),
+        'save_unconfirmed'  => __('Settings submitted. Save could not be confirmed.', 'wps'),
+        'load_section_failed'        => __('Unable to load this section.', 'wps'),
+        'load_option_preview_failed' => __('Unable to load option preview.', 'wps'),
+        'invalid_request'            => __('Invalid request.', 'wps'),
+        'upload_media'               => __('Upload media', 'wps'),
+        'error'                      => __('Error', 'wps'),
+        'request_processed'          => __('Request processed.', 'wps'),
+        'unexpected_error'           => __('Something went wrong.', 'wps'),
+        'parsing_response_error'     => __('Parsing response error.', 'wps'),
     ]);
 }
 
@@ -50,26 +69,26 @@ function wps_admin_enqueue_ui(): void
 }
 
 
-function wps_module_panel_url($module = '', $panel = ''): ?string
+function wps_module_panel_url($module = '', $panel = '', ?string $context = null): ?string
 {
-    $context = wps_current_admin_context();
-    $route = $module ? "module-$module" : 'dashboard';
-    $fragment = $panel ? "#$panel" : '';
+    $context = $context ?? wps_current_admin_context();
+    if ($context === '') {
+        return null;
+    }
 
-    return admin_url('admin.php?' . http_build_query([
-            'page'     => wps_admin_menu_slug($context),
-            'wps-page' => $route,
-        ]) . $fragment);
+    return wps_admin_route_url($context, $module ? "module-$module" : 'dashboard', [], $panel ? (string)$panel : '');
 }
 
 function wps_module_setting_url($context, $panel = ''): ?string
 {
-    $route = $panel ? "module-setting-$panel" : 'setting-modules_handler';
+    if ($panel) {
+        return wps_admin_route_url($context, "module-setting-$panel");
+    }
 
-    return admin_url('admin.php?' . http_build_query([
-        'page'     => wps_admin_menu_slug($context),
-        'wps-page' => $route,
-    ]));
+    $module_handler = wps($context)->moduleHandler ?? null;
+    $activation_module = $module_handler ? $module_handler->get_activation_module() : '';
+
+    return wps_admin_route_url($context, $activation_module !== '' ? "setting-$activation_module" : 'dashboard');
 }
 
 function wps_admin_route_url(string $context, string $route = 'dashboard', array $args = [], string $fragment = ''): string
@@ -84,28 +103,37 @@ function wps_admin_route_url(string $context, string $route = 'dashboard', array
 
 function wps_admin_menu_slug(string $context): string
 {
-    $slugs = [
-        'wpopt' => 'wp-optimizer',
-        'wpfs'  => 'wp-flexyseo',
-        'wpmc'  => 'members-control',
-    ];
+    $slugs = apply_filters('wps_admin_menu_slugs', []);
 
     return $slugs[$context] ?? $context;
 }
 
 function wps_current_admin_context(): string
 {
-    $page = isset($_GET['page']) ? sanitize_key(wp_unslash($_GET['page'])) : '';
-
-    if ($page === 'wp-flexyseo' || str_starts_with($page, 'wpfs-')) {
-        return 'wpfs';
+    if (!is_string($_GET['page'] ?? null)) {
+        return '';
     }
 
-    if ($page === 'members-control' || str_starts_with($page, 'wpmc-')) {
-        return 'wpmc';
+    $page = sanitize_key(wp_unslash($_GET['page']));
+    if ($page === '') {
+        return '';
     }
 
-    return 'wpopt';
+    $slugs = apply_filters('wps_admin_menu_slugs', []);
+    $context = array_search($page, $slugs, true);
+    if ($context !== false) {
+        return (string)$context;
+    }
+
+    $prefix = $page;
+    while (($separator = strrpos($prefix, '-')) !== false) {
+        $prefix = substr($prefix, 0, $separator);
+        if (isset($slugs[$prefix])) {
+            return $prefix;
+        }
+    }
+
+    return (string)apply_filters('wps_admin_page_context', '', $page);
 }
 
 function wps_run_upgrade($context, $version, $path): void

@@ -1,0 +1,53 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - '**'
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Publish GitHub Release
+    if: ${{ !github.event.deleted }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: Check out sources
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Package WordPress plugin
+        shell: pwsh
+        run: |
+          $archive = Join-Path $env:RUNNER_TEMP wp-optimizer.zip
+          git archive --format=zip --prefix=wp-optimizer/ "--output=$archive" HEAD -- . `
+            ':(exclude,top).github' ':(exclude,top).gitattributes' ':(exclude,top).gitignore'
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: pwsh
+        run: |
+          $archive = Join-Path $env:RUNNER_TEMP wp-optimizer.zip
+          $tag = $env:GITHUB_REF_NAME
+          $version = $tag -replace '^v(?=[0-9])', ''
+          $readme = Get-Content -LiteralPath readme.txt -Raw -Encoding utf8 -ErrorAction Stop
+          $changelogPattern = '(?ms)^== Changelog ==[ \t]*\r?\n(?<entries>.*?)(?=^== |\z)'
+          $entries = [regex]::Match($readme, $changelogPattern).Groups['entries'].Value
+          $versionPattern = '(?ms)^= ' + [regex]::Escape($version) + ' =[ \t]*\r?\n(?<notes>.*?)(?=^= |\z)'
+          $notes = [regex]::Match($entries, $versionPattern).Groups['notes'].Value.Trim()
+          if (-not $notes) {
+            Write-Host 'No matching release notes in readme.txt. Publishing without release notes.'
+          }
+
+          $notesFile = Join-Path $env:RUNNER_TEMP wp-optimizer-release-notes.md
+          [IO.File]::WriteAllText($notesFile, $notes)
+          gh release create --repo $env:GITHUB_REPOSITORY --verify-tag --notes-file $notesFile `
+            --title "WP Optimizer $tag" '--' $tag $archive
