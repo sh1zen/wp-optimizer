@@ -1,3 +1,9 @@
+/**
+ * @author    sh1zen
+ * @copyright Copyright (C) 2026.
+ * @license   http://www.gnu.org/licenses/gpl.html GNU/GPL
+ */
+
 #toplevel_page_wp-optimizer .wp-submenu .wpopt-admin-tools-heading {
     display: flex;
     align-items: center;
@@ -63,4 +69,33 @@
     margin-right: 12px;
     margin-left: 0;
     content: '\2039';
+}
+
+/* WP Optimizer features on the Dashboard and post screens. */
+.wpopt-dashboard-widgets #wpopt_folder_sizes .inside,
+.wpopt-dashboard-widgets #wpopt_root_sizes .inside {
+    margin: 0;
+    padding: 0;
+}
+
+.wpopt-dash-widget tbody tr:hover {
+    background-color: #cde9ff;
+}
+
+.wpopt-dashboard-widgets .alternate {
+    font-weight: bold;
+}
+
+.wpopt-dashboard-widgets #wpopt_folder_sizes .dashboard-widget-control-form,
+.wpopt-dashboard-widgets #wpopt_root_sizes .dashboard-widget-control-form {
+    padding: 5px 0 20px 20px;
+}
+
+.wpopt-dashboard-widget-cache-note {
+    margin-left: 23px;
+}
+
+.categorydiv .fc-search-field,
+.inline-edit-categories .fc-search-field {
+    width: 100%;
 }

@@ -1,7 +1,7 @@
 <?php
 /**
  * @author    sh1zen
- * @copyright Copyright (C) 2024.
+ * @copyright Copyright (C) 2026.
  * @license   http://www.gnu.org/licenses/gpl.html GNU/GPL
  */
 
@@ -267,9 +267,7 @@ class WPMails extends \WPS\core\List_Table
             case 'sent_date':
 
                 $local_time = wps_str_to_time((string)$item->sent_date);
-                $timestamp = empty($item->sent_date_gmt) || $item->sent_date_gmt === '0000-00-00 00:00:00'
-                    ? $local_time
-                    : wps_str_to_time($item->sent_date_gmt, false);
+                $timestamp = wps_str_to_time($item->sent_date_gmt, false);
 
                 $return = sprintf('<strong>' . __('%s ago', 'wp-optimizer') . '</strong>', human_time_diff($timestamp, time()));
 

@@ -1,7 +1,7 @@
 <?php
 /**
  * @author    sh1zen
- * @copyright Copyright (C) 2024.
+ * @copyright Copyright (C) 2026.
  * @license   http://www.gnu.org/licenses/gpl.html GNU/GPL
  */
 
@@ -11,6 +11,10 @@ use WPS\core\Graphic;
 use WPS\core\List_Table;
 use WPS\core\UtilEnv;
 use WPS\modules\Module;
+
+use function WPOptimizer\core\mysql_usage;
+
+require_once __DIR__ . '/supporters/database/mysql-usage.php';
 
 class Mod_WP_Info extends Module
 {
@@ -117,6 +121,7 @@ class Mod_WP_Info extends Module
         global $wpdb;
 
         $plugins = $this->get_plugins();
+        $mysql_usage = mysql_usage($wpdb);
 
         $settings = array(
             "Server" => array(
@@ -153,8 +158,8 @@ class Mod_WP_Info extends Module
                 __("Database Host", 'wp-optimizer')             => DB_HOST,
                 __("Database Password", 'wp-optimizer')         => (current_user_can('manage_options') ? DB_PASSWORD : '**********'),
                 __("Version", 'wp-optimizer')                   => $wpdb->db_version(),
-                __('Database Data Disk Usage', 'wp-optimizer')  => size_format($this->get_mysql_usages('data')),
-                __('Database Index Disk Usage', 'wp-optimizer') => size_format($this->get_mysql_usages('index')),
+                __('Database Data Disk Usage', 'wp-optimizer')  => size_format($mysql_usage['data']),
+                __('Database Index Disk Usage', 'wp-optimizer') => size_format($mysql_usage['index']),
                 __('Maximum Packet Size', 'wp-optimizer')       => size_format($this->get_mysql_variable('max_allowed_packet')),
                 __('Maximum No. Connection', 'wp-optimizer')    => number_format_i18n($this->get_mysql_variable('max_connections')),
                 __('Query Cache Size', 'wp-optimizer')          => size_format($this->get_mysql_variable('query_cache_size')),
@@ -235,25 +240,6 @@ class Mod_WP_Info extends Module
             $gd = __('N/A', 'wp-optimizer');
         }
         return $gd;
-    }
-
-    private function get_mysql_usages($scope)
-    {
-        global $wpdb;
-
-        $usage = 0;
-        foreach ($wpdb->get_results("SHOW TABLE STATUS") as $tablestatus) {
-            switch ($scope) {
-                case  'data' :
-                    $usage += $tablestatus->Data_length;
-                    break;
-                case  'index' :
-                    $usage += $tablestatus->Index_length;
-                    break;
-            }
-        }
-
-        return $usage;
     }
 
     private function get_mysql_variable($variable)

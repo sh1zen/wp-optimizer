@@ -1,4 +1,10 @@
 <?php
+/**
+ * @author    sh1zen
+ * @copyright Copyright (C) 2026.
+ * @license   http://www.gnu.org/licenses/gpl.html GNU/GPL
+ */
+
 /** Load WP Optimizer's frontend engines and register their endpoints and workers. */
 spl_autoload_register(static function (string $class): void {
     $prefix = 'WPOptimizerVendor\\Sabberworm\\CSS\\';
@@ -8,9 +14,9 @@ spl_autoload_register(static function (string $class): void {
     }
 });
 
-require_once WPOPT_SUPPORTERS . 'pagespeed/FrontendAssets.class.php';
-require_once WPOPT_SUPPORTERS . 'pagespeed/LcpImages.class.php';
-require_once WPOPT_SUPPORTERS . 'pagespeed/ScriptTiming.class.php';
-require_once WPOPT_SUPPORTERS . 'pagespeed/UsedCss.class.php';
+require_once __DIR__ . '/FrontendAssets.class.php';
+require_once __DIR__ . '/LcpImages.class.php';
+require_once __DIR__ . '/ScriptTiming.class.php';
+require_once __DIR__ . '/UsedCss.class.php';
 \WPOptimizer\modules\supporters\FrontendAssets::boot();
 add_action('wps_used_css_build', array(\WPOptimizer\modules\supporters\UsedCss::class, 'build'), 10, 1);

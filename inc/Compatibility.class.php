@@ -1,9 +1,7 @@
 <?php
 /**
- * Runtime compatibility policy for commerce and visual-builder requests.
- *
  * @author    sh1zen
- * @copyright Copyright (C) 2024.
+ * @copyright Copyright (C) 2026.
  * @license   http://www.gnu.org/licenses/gpl.html GNU/GPL
  */
 

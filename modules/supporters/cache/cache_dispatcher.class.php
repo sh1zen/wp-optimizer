@@ -1,7 +1,7 @@
 <?php
 /**
  * @author    sh1zen
- * @copyright Copyright (C) 2024.
+ * @copyright Copyright (C) 2026.
  * @license   http://www.gnu.org/licenses/gpl.html GNU/GPL
  */
 
@@ -129,21 +129,6 @@ class Cache_Dispatcher
         $query_string = CacheRequestPolicy::normalized_query_string();
 
         return $query_string === '' ? '' : 'query:' . $query_string;
-    }
-
-    /**
-     * Restore legacy array payloads for dispatcher subclasses.
-     */
-    protected function restore_cached_object($cached_data)
-    {
-        if (is_array($cached_data) and !empty($cached_data)) {
-            $cached_data = json_decode(json_encode($cached_data));
-        }
-        else {
-            $cached_data = null;
-        }
-
-        return $cached_data;
     }
 
     /**

@@ -1,13 +1,24 @@
 <?php
 /**
+ * @author    sh1zen
+ * @copyright Copyright (C) 2026.
+ * @license   http://www.gnu.org/licenses/gpl.html GNU/GPL
+ */
+
+/**
  * Automatic recovery for WP Optimizer-caused fatal errors.
  */
 
 namespace WPOptimizer\core;
 
 use WPS\core\Disk;
+use WPS\core\ModuleHandler;
 use WPS\core\Settings;
 use WPS\core\Storage;
+use WPOptimizer\modules\supporters\CacheDropIn;
+
+require_once dirname(__DIR__) . '/modules/supporters/optisec/ServerRules.class.php';
+require_once dirname(__DIR__) . '/modules/supporters/cache/cache_dropin.class.php';
 
 class Recovery
 {
@@ -315,8 +326,8 @@ class Recovery
             return;
         }
 
-        $optimizer = is_array($settings['wp_optimizer'] ?? null) ? $settings['wp_optimizer'] : array();
-        self::sync_rule_group($optimizer, array('srv_enhancements', 'srv_compression', 'srv_browser_cache'));
+        self::load_server_rule_registrations();
+        self::sync_server_rule_groups($settings, false);
 
         self::sync_static_direct_access_rule(is_array($settings['cache'] ?? null) ? $settings['cache'] : array());
 
@@ -324,20 +335,18 @@ class Recovery
             return;
         }
 
-        $security = is_array($settings['wp_security'] ?? null) ? $settings['wp_security'] : array();
-        self::sync_rule_group($security, array('srv_security'));
+        self::sync_server_rule_groups($settings, true);
     }
 
-    private static function sync_rule_group(array $settings, array $rules): void
+    private static function sync_server_rule_groups(array $settings, bool $requires_file_mods): void
     {
-        $writer = new \WPOptimizer\modules\supporters\WP_Htaccess($settings);
+        foreach (ServerRules::registered_groups() as $slug => $group) {
+            if ($group['requires_file_mods'] !== $requires_file_mods) {
+                continue;
+            }
 
-        foreach ($rules as $rule) {
-            $writer->toggle_rule($rule, Settings::get_option($settings, "$rule.active"));
-        }
-
-        if ($writer->edited()) {
-            $writer->write();
+            $module_settings = $settings[$slug] ?? array();
+            ServerRules::sync($group['rules'], is_array($module_settings) ? $module_settings : array());
         }
     }
 
@@ -361,9 +370,12 @@ class Recovery
             return;
         }
 
+        self::load_server_rule_registrations();
         $writer = new \WPOptimizer\modules\supporters\WP_Htaccess(array());
 
-        foreach (array('srv_mime_types', 'srv_compression', 'srv_enhancements', 'srv_security', 'srv_browser_cache', 'static_direct_access') as $rule) {
+        $rules = array_merge(array('srv_mime_types'), ...array_column(ServerRules::registered_groups(), 'rules'));
+        $rules[] = 'static_direct_access';
+        foreach ($rules as $rule) {
             $writer->remove_rule($rule);
         }
 
@@ -375,17 +387,17 @@ class Recovery
     private static function sync_cache_dropins(array $settings): void
     {
         if (Settings::get_option($settings, 'object_cache.active')) {
-            self::write_object_cache_dropin();
+            CacheDropIn::install(CacheDropIn::OBJECT_CACHE, '');
         }
         else {
-            self::delete_dropin(WP_CONTENT_DIR . DIRECTORY_SEPARATOR . 'object-cache.php');
+            CacheDropIn::remove(CacheDropIn::OBJECT_CACHE);
         }
 
         if (Settings::get_option($settings, 'wp_db.active')) {
-            self::write_db_cache_dropin();
+            CacheDropIn::install(CacheDropIn::DATABASE, '');
         }
         else {
-            self::delete_dropin(WP_CONTENT_DIR . DIRECTORY_SEPARATOR . 'db.php');
+            CacheDropIn::remove(CacheDropIn::DATABASE);
         }
     }
 
@@ -409,8 +421,8 @@ class Recovery
 
     private static function reset_cache_dropins(): void
     {
-        self::delete_dropin(WP_CONTENT_DIR . DIRECTORY_SEPARATOR . 'object-cache.php');
-        self::delete_dropin(WP_CONTENT_DIR . DIRECTORY_SEPARATOR . 'db.php');
+        CacheDropIn::remove(CacheDropIn::OBJECT_CACHE);
+        CacheDropIn::remove(CacheDropIn::DATABASE);
         self::delete_static_direct_runtime_files();
     }
 
@@ -461,38 +473,6 @@ class Recovery
         }
 
         @rmdir($path);
-    }
-
-    private static function write_object_cache_dropin(): void
-    {
-        Disk::write(
-            WP_CONTENT_DIR . DIRECTORY_SEPARATOR . 'object-cache.php',
-            "<?php\n\n// WP-Optimizer object cache drop-in\n" .
-            "include_once('" . WPOPT_SUPPORTERS . "cache/object-cache.php');\n",
-            0
-        );
-    }
-
-    private static function write_db_cache_dropin(): void
-    {
-        Disk::write(
-            WP_CONTENT_DIR . DIRECTORY_SEPARATOR . 'db.php',
-            "<?php" . PHP_EOL . PHP_EOL . "include_once('" . WPOPT_SUPPORTERS . "cache/db.php');",
-            0
-        );
-    }
-
-    private static function delete_dropin(string $path): void
-    {
-        if (!is_file($path)) {
-            return;
-        }
-
-        $contents = (string)@file_get_contents($path);
-
-        if (strpos($contents, 'WP-Optimizer') !== false || strpos($contents, 'WPOPT_SUPPORTERS') !== false) {
-            @unlink($path);
-        }
     }
 
     private static function next_backup(array $tried): ?array
@@ -582,10 +562,18 @@ class Recovery
     private static function load_server_rules_writer(): bool
     {
         if (!class_exists('\WPOptimizer\modules\supporters\WP_Htaccess')) {
-            require_once WPOPT_SUPPORTERS . 'optisec/localConf.php';
+            ServerRules::load_writer();
         }
 
         return class_exists('\WPOptimizer\modules\supporters\WP_Htaccess');
+    }
+
+    private static function load_server_rule_registrations(): void
+    {
+        $modules = new ModuleHandler('wpopt', __DIR__ . '/module-catalog.php');
+        foreach ($modules->get_modules('server-rules', false) as $module) {
+            $modules->module2classname($module['slug']);
+        }
     }
 
     private static function load_static_direct_access(): bool

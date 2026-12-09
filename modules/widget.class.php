@@ -1,7 +1,7 @@
 <?php
 /**
  * @author    sh1zen
- * @copyright Copyright (C) 2024.
+ * @copyright Copyright (C) 2026.
  * @license   http://www.gnu.org/licenses/gpl.html GNU/GPL
  */
 
@@ -11,6 +11,10 @@ use WPS\core\Disk;
 use WPS\core\List_Table;
 use WPS\core\UtilEnv;
 use WPS\modules\Module;
+
+use function WPOptimizer\core\mysql_usage;
+
+require_once __DIR__ . '/supporters/database/mysql-usage.php';
 
 class Mod_Widget extends Module
 {
@@ -37,11 +41,7 @@ class Mod_Widget extends Module
         add_action("wp_dashboard_setup", array($this, 'dashboard_setup'));
     }
 
-    /**
-     * Hooked into `template_redirect`.  Adds the admin bar stick/unstick
-     * button if we're on a single post page and the current user can edit
-     * the post
-     */
+    /** Register enabled widgets on the WordPress Dashboard. */
     public function dashboard_setup(): void
     {
         $hasWidget = false;
@@ -64,7 +64,9 @@ class Mod_Widget extends Module
         }
 
         if ($hasWidget) {
-            add_action('admin_head', array($this, "head_style"));
+            add_filter('admin_body_class', static function (string $classes): string {
+                return $classes . ' wpopt-dashboard-widgets';
+            });
         }
     }
 
@@ -74,31 +76,10 @@ class Mod_Widget extends Module
         return "wpopt_" . substr($path, -8) . "_widget";
     }
 
-    /**
-     * Prints table styles in dashboard head
-     */
-    public function head_style(): void
-    {
-        echo '<style>
-		#wpopt_folder_sizes .inside, #wpopt_root_sizes .inside {
-			margin:0;padding:0
-		} 
-		.wpopt-dash-widget tbody tr:hover {
-			background-color: #cde9ff
-		} 
-		.alternate{
-			font-weight:bold
-		}
-		#wpopt_folder_sizes .dashboard-widget-control-form,
-		#wpopt_root_sizes .dashboard-widget-control-form {
-			padding: 5px 0 20px 20px;
-		}';
-        echo '</style>';
-    }
-
     public function wp_dashboard_serverinfo(): void
     {
         global $wpdb;
+        $mysql_usage = mysql_usage($wpdb);
 
         $serverInfo = [
             __('OS', 'wp-optimizer')                      => PHP_OS,
@@ -114,8 +95,8 @@ class Mod_Widget extends Module
             __('Max Upload Size', 'wp-optimizer')         => ini_get('upload_max_filesize'),
             "MYSQL"                                => '',
             __('version', 'wp-optimizer')                 => $wpdb->db_version(),
-            __('Data Disk Usage', 'wp-optimizer')         => size_format($this->get_mysql_usages('data')),
-            __('Index Disk Usage', 'wp-optimizer')        => size_format($this->get_mysql_usages('index')),
+            __('Data Disk Usage', 'wp-optimizer')         => size_format($mysql_usage['data']),
+            __('Index Disk Usage', 'wp-optimizer')        => size_format($mysql_usage['index']),
         ];
 
         echo $this->render_dashboard_info_table($serverInfo);
@@ -126,25 +107,6 @@ class Mod_Widget extends Module
                href="<?php echo admin_url('admin.php?page=sysinfo') ?>"><?php _e('View all', 'wp-optimizer') ?></a>
         </div>
         <?php
-    }
-
-    private function get_mysql_usages($scope)
-    {
-        global $wpdb;
-
-        $usage = 0;
-        foreach ($wpdb->get_results("SHOW TABLE STATUS") as $tablestatus) {
-            switch ($scope) {
-                case  'data' :
-                    $usage += $tablestatus->Data_length;
-                    break;
-                case  'index' :
-                    $usage += $tablestatus->Index_length;
-                    break;
-            }
-        }
-
-        return $usage;
     }
 
     public function wp_dashboard_foldersize($var, $args = array()): void
@@ -242,7 +204,7 @@ class Mod_Widget extends Module
         }
         $name = 'wpopt_folder_sizes';
         $cache_msg = __('Removes saved folder-size snapshots from older versions. Current sizes are calculated from disk each time.', 'wp-optimizer');
-        echo "<p><label><input name='$name' id='$name' type='checkbox' value='1' />" . __('Check to empty the saved snapshots', 'wp-optimizer') . "</label><br /><em style='margin-left: 23px'>$cache_msg</em></p>";
+        echo "<p><label><input name='$name' id='$name' type='checkbox' value='1' />" . __('Check to empty the saved snapshots', 'wp-optimizer') . "</label><br /><em class='wpopt-dashboard-widget-cache-note'>$cache_msg</em></p>";
     }
 
     protected function setting_fields($filter = ''): array

@@ -51,10 +51,9 @@ See [shared admin UI](docs/admin-ui.md).
 # Translations
 
 WPS owns shared source messages in the `wps` gettext domain. Consuming
-plugins register their messages or generated lookup with
-`wps_register_translation()`. The framework gettext filter resolves the
-registration for the active context and uses the plugin's WordPress language
-pack. Shared PHP views and script labels use the same lookup.
+plugins register each source message with `Translations::register()`.
+WPS stores one text domain per message. The first registration selects this
+domain for shared PHP views and script labels.
 See [translation and release workflow](docs/translations.md).
 
 # Database queries

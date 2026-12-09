@@ -2,7 +2,7 @@
 
 This document describes the public PHP functions that other plugins, themes, importers, cron jobs, and maintenance scripts can use to interact with WP Optimizer.
 
-Public APIs are loaded from `extensions/wp-optimizer/inc/functions.php` and `extensions/wp-optimizer/inc/cache-api.php` when the WP Optimizer plugin is active. External code should always check `function_exists()` before calling these functions, because WP Optimizer may be disabled, not installed, or loaded later than the caller.
+WP Optimizer loads its public PHP API when the plugin starts. Use the functions below from your integration. Check each function with `function_exists()` before calling it, because WP Optimizer can be inactive, absent, or loaded later.
 
 ## General Rules
 
@@ -134,6 +134,10 @@ The successful path resumes with `$flush_if_dirty = true`, so WP Optimizer perfo
 `wpopt_media_metadata_invalidated(int $attachment_id)` fires after the plugin clears its metadata caches, including on migration cleanup or rollback. Consumers can invalidate their own derived caches. Treat this as invalidation, not proof that a write committed.
 
 `wpopt_media_metadata_write_failed(?int $object_id, string $key, Throwable $error)` receives the error after a failed write has been rolled back. A null object ID identifies a bulk deletion.
+
+`wpopt_media_attachment_lookup_key(?string $key, string $relative_path): ?string` lets an integration supply a relative key for an attachment lookup under the uploads directory. Return a non-empty key to use it in the current storage mode. This includes native postmeta and in-progress migrations. A miss returns attachment ID `0`. Return the incoming value to keep the default lookup.
+
+Use `WPOptimizer\modules\supporters\MediaMetadata::bootstrap()->projection_table()` only when an integration needs the physical projection name. It returns the current site's `wpopt_media_metadata` table name with the site prefix. Use WordPress attachment APIs to read and write metadata.
 
 See [media metadata](docs/media-metadata.md) for storage ownership and migration details.
 

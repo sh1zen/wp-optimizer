@@ -1,8 +1,5 @@
 <?php
 /**
- * Replace the legacy shared direct-cache runtime with tenant-specific runtime
- * files and rebuild the current site's configuration from its saved settings.
- *
  * @author    sh1zen
  * @copyright Copyright (C) 2026.
  * @license   http://www.gnu.org/licenses/gpl.html GNU/GPL

@@ -1,4 +1,10 @@
 <?php
+/**
+ * @author    sh1zen
+ * @copyright Copyright (C) 2026.
+ * @license   http://www.gnu.org/licenses/gpl.html GNU/GPL
+ */
+
 namespace WPOptimizer\modules\supporters;
 
 /** Own the query-type catalog and the settings/runtime normalization contracts. */

@@ -95,6 +95,11 @@ the dispatcher, action links and return URL. Run
 `node --test tests/wps-admin-context.cjs` to check browser context, autosave
 and reset with an isolated plugin context.
 
+To import settings in Members Control or Flexy SEO, upload an exported
+`.conf` file and select **Import Plugin options**. The module reads the upload
+before resetting modules. A missing, unreadable or empty file leaves settings
+and module state intact.
+
 Use `wps.showToast(state, translatedText)` for transient action feedback. The
 framework owns the `wps-toast-host` and `.wps-toast` markup and the styles in
 `assets/css/toast.css`; errors and warnings remain until dismissed. Every toast
@@ -108,44 +113,12 @@ can enqueue just `vendor-wps-toast-css` and `vendor-wps-js`, and mark transient
 WordPress notice containers with `data-wps-notices`. XML Importer uses this
 integration for action and settings feedback on both admin pages.
 
-Run `node mini-test/wps-toast-regression.cjs` from the CMS directory with
-Playwright available through `NODE_PATH` and PHP on `PATH` (or set `PHP_BINARY`).
-It uses installed Chrome by default; `WPS_TEST_BROWSER` selects another Playwright
-browser channel. Run `php mini-test/wps-toast-notices.php` for the standalone PHP
-renderer check, and `php mini-test/wps-toast-importer.php` for importer asset hooks
-and settings markup. The browser check uses real framework and plugin assets,
-bundled WordPress jQuery and fake AJAX replies.
-It covers save feedback, retry, queued edits, independent forms, server and dynamic
-notices, dismiss/expiry behavior, and desktop/mobile positioning. It does not
-load WordPress or save settings. Use authenticated admin pages to check field
+Use authenticated admin pages to check field
 labels, tab navigation and the complete page layout.
-
-Run `node mini-test/wps-option-surfaces.cjs` from the CMS directory with
-Playwright available through `NODE_PATH`. It uses installed Chrome by default
-(`WPS_TEST_BROWSER` selects another channel) and checks the production framework
-and WP Optimizer styles at desktop and mobile widths. It covers opaque option
-rows and hover states, grouped settings, transparent structural wrappers and
-app scoping without loading WordPress or running media actions.
-
-Run `php mini-test/wps-admin-dashboard.php` from the CMS directory to check the
-admin dashboards and WP Optimizer's Page Test renderer with isolated data. The
-check covers the support sidebar, health score, current navigation and scheduler
-states, plus the shared navigation and metrics in Flexy SEO and Members Control.
-
-Run `node mini-test/wps-admin-button-icons.cjs` to check plugin palettes,
-sidebar icon sizes and scheduler button alignment in headless Chrome with
-WordPress and WPS styles.
-Set `PHP_BINARY` or `WPS_CHROME_BINARY` if the executables are installed at
-different paths.
-
-Run `node mini-test/wps-level-form.cjs` to check field alignment, scrolling,
-grouped sections, dropdowns and slider buttons in the shared admin forms.
-The headless Chrome check uses PHP 8 or newer and the same `PHP_BINARY` and
-`WPS_CHROME_BINARY` settings.
 
 Run `node tests/wps-admin-number-stepper.cjs` to check numeric stepper sizing and
 alignment in WP Optimizer, Flexy SEO and Members Control settings at desktop
-and mobile widths. Use the same `PHP_BINARY` and `WPS_CHROME_BINARY` settings.
+and mobile widths. Set `PHP_BINARY` and `WPS_CHROME_BINARY` if PHP and Chrome are unavailable on PATH.
 
 For WP Optimizer Page Test, run `php cms/tools/wpopt-page-test-regression.php` from
 the site root with the site's PHP runtime. Open the generated

@@ -1,3 +1,9 @@
+/**
+ * @author    sh1zen
+ * @copyright Copyright (C) 2026.
+ * @license   http://www.gnu.org/licenses/gpl.html GNU/GPL
+ */
+
 /* Shared design system for admin workspaces and opt-in standalone forms. */
 body.wps-admin-screen .wps-admin-app.wps-admin-ui {
     --wps-accent: var(--wps-admin-theme-accent, #2271b1);

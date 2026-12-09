@@ -1,4 +1,9 @@
 <?php
+/**
+ * @author    sh1zen
+ * @copyright Copyright (C) 2026.
+ * @license   http://www.gnu.org/licenses/gpl.html GNU/GPL
+ */
 
 namespace WPOptimizer\modules\supporters;
 
@@ -9,12 +14,15 @@ final class CacheDropIn
     public const DATABASE = 'db.php';
 
     private const MARKER = '// WP-Optimizer cache drop-in';
-    private const LEGACY_OBJECT_MARKER = '// WP-Optimizer object cache drop-in';
-
-    public static function install(string $name, string $configuration): bool
+    /** An upgrade can replace an older loader by supplying its exact contents. */
+    public static function install(string $name, string $configuration, ?string $previous_contents = null): bool
     {
         $path = self::path($name);
-        if (self::exists($path) && !self::owns($name, $path)) {
+        $replacing = self::exists($path);
+        if ($replacing && !self::can_replace($name, $path, $previous_contents)) {
+            return false;
+        }
+        if (!$replacing && $previous_contents !== null) {
             return false;
         }
 
@@ -33,12 +41,12 @@ final class CacheDropIn
                 return false;
             }
 
-            if (!self::exists($path)) {
+            if (!$replacing && !self::exists($path)) {
                 // Publishing with a hard link fails if another owner has just created the file.
                 return @link($staged, $path);
             }
 
-            return self::owns($name, $path) && @rename($staged, $path);
+            return self::can_replace($name, $path, $previous_contents) && @rename($staged, $path);
         } finally {
             if (is_file($staged)) {
                 @unlink($staged);
@@ -74,7 +82,17 @@ final class CacheDropIn
         return WP_CONTENT_DIR . DIRECTORY_SEPARATOR . $name;
     }
 
-    /** Match the generated loader and the header of both current and legacy drop-ins. */
+    private static function can_replace(string $name, string $path, ?string $previous_contents): bool
+    {
+        if ($previous_contents === null) {
+            return self::owns($name, $path);
+        }
+
+        clearstatcache(true, $path);
+        return !is_link($path) && is_file($path) && @file_get_contents($path) === $previous_contents;
+    }
+
+    /** Match the generated loader and the current header. */
     private static function owns(string $name, string $path): bool
     {
         clearstatcache(true, $path);
@@ -89,18 +107,8 @@ final class CacheDropIn
 
         $contents = rtrim(str_replace("\r\n", "\n", $contents));
         $include = self::include_line($name);
-        if (substr($contents, -strlen($include)) === $include && strpos($contents, "<?php\n\n" . self::MARKER . "\n") === 0) {
-            return true;
-        }
-
-        $legacy_include = "include_once('" . WPOPT_SUPPORTERS . 'cache/' . $name . "');";
-        $legacy_header = $name === self::OBJECT_CACHE
-            ? self::LEGACY_OBJECT_MARKER . "\n"
-            : "defined('WPOPT_ADMIN_CACHE_DISABLED') || define('WPOPT_ADMIN_CACHE_DISABLED', ";
-
-        return substr($contents, -strlen($legacy_include)) === $legacy_include
-            && strpos($contents, "<?php\n\n" . $legacy_header) === 0
-            && ($name === self::OBJECT_CACHE || strpos($contents, "\ndefined('WPOPT_DB_CACHE_CONFIG') || define('WPOPT_DB_CACHE_CONFIG', ") !== false);
+        return substr($contents, -strlen($include)) === $include
+            && strpos($contents, "<?php\n\n" . self::MARKER . "\n") === 0;
     }
 
     private static function include_line(string $name): string

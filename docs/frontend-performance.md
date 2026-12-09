@@ -2,7 +2,7 @@
 
 WP Optimizer exposes these engines in its PageSpeed module. The classes use the `WPOptimizer\modules\supporters` namespace and live in `modules/supporters/pagespeed`; browser runtimes live in `assets`. The execution modes default to off. The existing LCP option is reused.
 
-The plugin entry point loads `inc/frontend-assets.php` on frontend, admin, AJAX and Cron requests. It loads the engine classes, registers LCP measurement endpoints and content invalidation hooks, and registers the scoped parser autoloader and Used CSS worker. `FrontendAssets` owns asset policy, revisions and diagnostics. WPS supplies general services such as `UtilEnv` and the HTML output buffer. See [Used CSS cleanup](../PIPELINE.md#used-css-cleanup) for selector preparation and generated-file retention.
+The plugin entry point loads `modules/supporters/pagespeed/frontend-assets.php` on frontend, admin, AJAX and Cron requests. It loads the engine classes, registers LCP measurement endpoints and content invalidation hooks, and registers the scoped parser autoloader and Used CSS worker. `FrontendAssets` owns asset policy, revisions and diagnostics. WPS supplies general services such as `UtilEnv` and the HTML output buffer. See [Used CSS cleanup](../PIPELINE.md#used-css-cleanup) for selector preparation and generated-file retention.
 
 ## LCP and lazy loading
 

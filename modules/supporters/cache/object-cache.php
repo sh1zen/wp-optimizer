@@ -1,12 +1,7 @@
 <?php
 /**
- * Object Cache Drop-in (single-file, bootstrap-safe)
- *
- * - Tries to use \WPS\core\Cache('wpopt', true) if available
- * - Uses WP_Object_Cache (in-memory) otherwise
- *
  * @author    sh1zen
- * @copyright Copyright (C) 2024.
+ * @copyright Copyright (C) 2026.
  * @license   http://www.gnu.org/licenses/gpl.html GNU/GPL
  */
 

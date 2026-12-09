@@ -1,7 +1,7 @@
 <?php
 /**
  * @author    sh1zen
- * @copyright Copyright (C) 2024.
+ * @copyright Copyright (C) 2026.
  * @license   http://www.gnu.org/licenses/gpl.html GNU/GPL
  */
 
@@ -168,26 +168,13 @@ class Mod_Media extends Module
     private function scan_is_active(string $scan, bool $cache = true): bool
     {
         $status = wps('wpopt')->options->get('status', $scan, 'media', '', $cache);
-        if ($scan !== 'optimization') {
-            return $status === 'running';
-        }
-
-        // A legacy library batch used the same status as directory optimization.
-        return $status === self::LIBRARY_RUNNING || ($status === 'running'
-            && CronActions::get_scheduled_function(self::SCAN_HOOKS[$scan]) !== false);
+        return $status === ($scan === 'optimization' ? self::LIBRARY_RUNNING : 'running');
     }
 
     private function next_scan(string $scan)
     {
         $hook = self::SCAN_HOOKS[$scan];
-        if ($scan === 'optimization') {
-            $timestamp = wp_next_scheduled($hook, self::LIBRARY_CONTINUATION_ARGS);
-            if ($timestamp !== false) {
-                return $timestamp;
-            }
-        }
-
-        return wp_next_scheduled($hook);
+        return wp_next_scheduled($hook, $scan === 'optimization' ? self::LIBRARY_CONTINUATION_ARGS : []);
     }
 
     private function schedule_scan(string $scan, int $delay): bool
@@ -251,12 +238,11 @@ class Mod_Media extends Module
     }
 
     /** Keep failed or interrupted work active so the next event can resume its checkpoint. */
-    private function run_scan(string $scan, bool $start = false, bool $legacy = false): void
+    private function run_scan(string $scan, bool $start = false): void
     {
-        CronLock::run('wpopt:' . $scan, function () use ($scan, $start, $legacy): bool {
+        CronLock::run('wpopt:' . $scan, function () use ($scan, $start): bool {
             if (!$this->scan_is_active($scan, false)) {
-                $can_start = $start || ($legacy && CronActions::get_scheduled_function(self::SCAN_HOOKS[$scan]) !== false);
-                if (!$can_start || !$this->mark_scan_active($scan)) {
+                if (!$start || !$this->mark_scan_active($scan)) {
                     return false;
                 }
             }
@@ -519,10 +505,9 @@ class Mod_Media extends Module
      * Image Cleaner Processor Cron Job handler
      * @return void
      */
-    public function ipc_scanner_cron_handler($continuation = []): void
+    public function ipc_scanner_cron_handler(): void
     {
-        // Older queued events had no continuation argument and could start a new scan.
-        $this->run_scan('optimization', false, $continuation === []);
+        $this->run_scan('optimization');
     }
 
     public function render_stats($args = array()): string

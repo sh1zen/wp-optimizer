@@ -1,20 +1,13 @@
 <?php
 /**
  * @author    sh1zen
- * @copyright Copyright (C) 2025.
+ * @copyright Copyright (C) 2026.
  * @license   http://www.gnu.org/licenses/gpl.html GNU/GPL
  */
 
-use WPS\core\Translations;
 use WPS\core\UtilEnv;
 
 require_once dirname(__DIR__) . '/admin/Translations.class.php';
-
-/** @param string|callable $message A source string or a lazy catalog lookup. */
-function wps_register_translation($message, string $domain, string $context = ''): void
-{
-    Translations::register($message, $domain, $context);
-}
 
 function wps_admin_enqueue_scripts(): void
 {

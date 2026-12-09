@@ -1,7 +1,7 @@
 <?php
 /**
  * @author    sh1zen
- * @copyright Copyright (C) 2024.
+ * @copyright Copyright (C) 2026.
  * @license   http://www.gnu.org/licenses/gpl.html GNU/GPL
  */
 
@@ -56,7 +56,7 @@ wps_register()
     ->enable_ajax()
     ->configure();
 
-wps_register_translation(require __DIR__ . '/wps-translations.php', 'wp-optimizer', 'wpopt');
+require __DIR__ . '/wps-translations.php';
 
 add_filter('wps_admin_menu_slugs', static function (array $slugs): array {
     $slugs['wpopt'] = 'wp-optimizer';

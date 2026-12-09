@@ -111,8 +111,8 @@ explicitly defined in WordPress configuration.
 Translations are managed on [translate.wordpress.org](https://translate.wordpress.org/projects/wp-plugins/wp-optimizer/). WordPress loads installed language packs automatically for the active locale from its global plugins language directory, using the `wp-optimizer` text domain.
 
 When deploying manually, deploy the complete plugin directory and its matching WPS framework together.
-Include the generated `inc/wps-translations.php` so shared labels use the
-same language packs.
+Include the generated `inc/wps-translations.php` to make the WP Optimizer
+language pack available for shared WPS labels.
 
 ## Documentation and support
 

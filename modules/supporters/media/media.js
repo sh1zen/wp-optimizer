@@ -1,6 +1,6 @@
 /**
  * @author    sh1zen
- * @copyright Copyright (C) 2024.
+ * @copyright Copyright (C) 2026.
  * @license   http://www.gnu.org/licenses/gpl.html GNU/GPL
  */
 
@@ -11,7 +11,7 @@ jQuery(document).ready(function ($) {
     let $dirExplorer = $(".wpopt-dir-explorer");
     let $input = $dirExplorer.find('input');
 
-    $dirExplorer.append('<ul class="wps-autocomplete" id="wpopt-dir-list" style="display: none;"></ul>');
+    $dirExplorer.append('<ul class="wps-autocomplete" id="wpopt-dir-list"></ul>');
 
     let suggestions = $('#wpopt-dir-list');
 
