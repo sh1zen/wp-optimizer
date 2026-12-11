@@ -5,15 +5,9 @@
  * @license   http://www.gnu.org/licenses/gpl.html GNU/GPL
  */
 
-require_once WPOPT_SUPPORTERS . 'optisec/localConf.php';
+use WPOptimizer\core\ServerRules;
 
-use WPS\core\Settings;
-use WPOptimizer\modules\supporters\WP_Htaccess;
+require_once WPOPT_SUPPORTERS . 'optisec/ServerRules.class.php';
 
 $security_settings = (array)wps('wpopt')->settings->get('wp_security', array());
-$writer = new WP_Htaccess($security_settings);
-$writer->toggle_rule('srv_security', Settings::get_option($security_settings, 'srv_security.active'));
-
-if ($writer->edited()) {
-    $writer->write();
-}
+ServerRules::sync(array('srv_security'), $security_settings);

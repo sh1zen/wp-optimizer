@@ -1463,7 +1463,7 @@ class Mod_Database extends Module
             ),
             $this->group_setting_fields(
                 $this->setting_field(__('Backups', 'wp-optimizer'), false, "separator"),
-                $this->setting_field(__('Excluded Tables (one per line)', 'wp-optimizer'), "backup.excluded_tables", "textarea_array", ['value' => implode("\n", $this->option('backup.excluded_tables', []))])
+                $this->setting_field(__('Excluded Tables', 'wp-optimizer'), 'backup.excluded_tables', 'text_list', ['default_value' => []])
             )
         );
     }

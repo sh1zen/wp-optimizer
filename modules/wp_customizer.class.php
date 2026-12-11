@@ -423,64 +423,84 @@ class Mod_WP_Customizer extends Module
         }
     }
 
-    protected function setting_fields($filter = ''): array
+    protected function setting_tabs(): array
     {
-        return $this->group_setting_fields(
-
-            $this->group_setting_fields(
-                $this->setting_field(__('Dashboard', 'wp-optimizer'), false, 'separator'),
-                $this->setting_field(__('Disable Dashboard Welcome Panel', 'wp-optimizer'), "welcome-panel", "checkbox", ['default_value' => true]),
-                $this->setting_field(__('Disable Dashboard WordPress Blog', 'wp-optimizer'), "dashboard.wpblog", "checkbox", ['default_value' => true]),
-                $this->setting_field(__('Disable Dashboard WordPress Quick Press', 'wp-optimizer'), "dashboard.quickpress", "checkbox", ['default_value' => true]),
-            ),
-            $this->group_setting_fields(
-                $this->setting_field(__('Admin', 'wp-optimizer'), false, 'separator'),
-                $this->setting_field(__('Hide Admin Bar', 'wp-optimizer'), "admin-bar.hide", "checkbox"),
-                $this->setting_field(__('Hide Admin Bar for non admins', 'wp-optimizer'), "admin-bar.hide-non-admin", "checkbox", ['default_value' => true]),
-                $this->setting_field(__('Prevent access to admin dashboard for non admins', 'wp-optimizer'), "admin-panel.block-non-admin", "checkbox"),
-                $this->setting_field(__('Redirect to', 'wp-optimizer'), "non-admin-redirect_to", "text", ['parent' => 'admin-panel.block-non-admin', 'default_value' => '/']),
-                $this->setting_field(__('Remove WP logo', 'wp-optimizer'), "admin-bar-items.wp-logo", "checkbox", ['default_value' => true]),
-                $this->setting_field(__('Remove updates shortcut', 'wp-optimizer'), "admin-bar-items.updates", "checkbox", ['default_value' => true]),
-            ),
-            $this->group_setting_fields(
-                $this->setting_field(__('Page Editor', 'wp-optimizer'), false, 'separator'),
-                $this->setting_field(__('Add a selection filter in category list', 'wp-optimizer'), 'category-filter', 'checkbox'),
-                $this->setting_field(__('Disable Block Editor (Gutenberg)', 'wp-optimizer'), "blocks-editor", "checkbox"),
-                $this->setting_field(__('Disable Core Blocks', 'wp-optimizer'), "core-blocks", "checkbox", ['parent' => 'blocks-editor']),
-                $this->setting_field(__('Disable Fonts Management', 'wp-optimizer'), "fonts-management", "checkbox"),
-                $this->setting_field(__('Disable Auto Paragraph', 'wp-optimizer'), "wpautop", "checkbox"),
-            ),
-            $this->group_setting_fields(
-                $this->setting_field(__('Theme', 'wp-optimizer'), false, 'separator'),
-                $this->setting_field(__('Disable Global-Style', 'wp-optimizer'), "global-style-disable", "checkbox"),
-                $this->setting_field(__('Disable theme widgets', 'wp-optimizer'), "widgets-disable", "checkbox"),
-                $this->setting_field(__('Disable custom css', 'wp-optimizer'), "disable.custom_css_cb", "checkbox"),
-                $this->setting_field(__('Disable Dashicons on front-end', 'wp-optimizer'), "disable.dashicons", "checkbox"),
-            ),
-            $this->group_setting_fields(
-                $this->setting_field(__('Comments', 'wp-optimizer'), false, 'separator'),
-                $this->setting_field(__("Disable comments", 'wp-optimizer'), "disable-comments", "checkbox"),
-                $this->setting_field(__("Hide comments shortcuts from admin pages", 'wp-optimizer'), "admin-hide-comments", "checkbox"),
-            ),
-            $this->group_setting_fields(
-                $this->setting_field(__('Link Tags Feed WP-JSON', 'wp-optimizer'), false, 'separator'),
-                $this->setting_field(__('Disable DNS prefetch', 'wp-optimizer'), "disable.dns-prefetch", "checkbox"),
-                $this->setting_field(__('Disable short-link generator', 'wp-optimizer'), "disable.shortlink", "checkbox", ['default_value' => true]),
-                $this->setting_field(__('Disable Feed links', 'wp-optimizer'), "disable.feed-links", "checkbox"),
-                $this->setting_field(__('Disable WP-JSON API and oembed', 'wp-optimizer'), "disable.oembed_and_rest", "checkbox"),
-                $this->setting_field(__('Disable Post Relational Links', 'wp-optimizer'), "disable.post_relational_links", "checkbox"),
-                $this->setting_field(__('Disable XML-RPC', 'wp-optimizer'), "disable.xmlrpc", "checkbox"),
-            ),
-            $this->group_setting_fields(
-                $this->setting_field(__('Miscellanea', 'wp-optimizer'), false, 'separator'),
-                $this->setting_field(__('Disable WordPress AI features', 'wp-optimizer'), 'disable.ai', 'checkbox'),
-                $this->setting_field(__('Disable WordPress sitemap', 'wp-optimizer'), "core-sitemap", "checkbox"),
-                $this->setting_field(__('Disable pings', 'wp-optimizer'), "ping", "checkbox"),
-                $this->setting_field(__('Disable Self ping', 'wp-optimizer'), "selfping", "checkbox", ['default_value' => true]),
-                $this->setting_field(__('Disable WordPress Emoji support', 'wp-optimizer'), "emoji", "checkbox"),
-                $this->setting_field(__('Disable jQuery Migrate', 'wp-optimizer'), "jquery-migrate", "checkbox"),
-            )
-        );
+        return [
+            'dashboard' => [
+                'title' => __('Dashboard', 'wp-optimizer'),
+                'icon' => 'grid',
+                'fields' => [
+                    $this->setting_field(__('Disable Dashboard Welcome Panel', 'wp-optimizer'), "welcome-panel", "checkbox", ['default_value' => true]),
+                    $this->setting_field(__('Disable Dashboard WordPress Blog', 'wp-optimizer'), "dashboard.wpblog", "checkbox", ['default_value' => true]),
+                    $this->setting_field(__('Disable Dashboard WordPress Quick Press', 'wp-optimizer'), "dashboard.quickpress", "checkbox", ['default_value' => true]),
+                ],
+            ],
+            'admin' => [
+                'title' => __('Admin', 'wp-optimizer'),
+                'icon' => 'user',
+                'fields' => [
+                    $this->setting_field(__('Hide Admin Bar', 'wp-optimizer'), "admin-bar.hide", "checkbox"),
+                    $this->setting_field(__('Hide Admin Bar for non admins', 'wp-optimizer'), "admin-bar.hide-non-admin", "checkbox", ['default_value' => true]),
+                    $this->setting_field(__('Prevent access to admin dashboard for non admins', 'wp-optimizer'), "admin-panel.block-non-admin", "checkbox"),
+                    $this->setting_field(__('Redirect to', 'wp-optimizer'), "non-admin-redirect_to", "text", ['parent' => 'admin-panel.block-non-admin', 'default_value' => '/']),
+                    $this->setting_field(__('Remove WP logo', 'wp-optimizer'), "admin-bar-items.wp-logo", "checkbox", ['default_value' => true]),
+                    $this->setting_field(__('Remove updates shortcut', 'wp-optimizer'), "admin-bar-items.updates", "checkbox", ['default_value' => true]),
+                ],
+            ],
+            'editor' => [
+                'title' => __('Page Editor', 'wp-optimizer'),
+                'icon' => 'document',
+                'fields' => [
+                    $this->setting_field(__('Add a selection filter in category list', 'wp-optimizer'), 'category-filter', 'checkbox'),
+                    $this->setting_field(__('Disable Block Editor (Gutenberg)', 'wp-optimizer'), "blocks-editor", "checkbox"),
+                    $this->setting_field(__('Disable Core Blocks', 'wp-optimizer'), "core-blocks", "checkbox", ['parent' => 'blocks-editor']),
+                    $this->setting_field(__('Disable Fonts Management', 'wp-optimizer'), "fonts-management", "checkbox"),
+                    $this->setting_field(__('Disable Auto Paragraph', 'wp-optimizer'), "wpautop", "checkbox"),
+                ],
+            ],
+            'theme' => [
+                'title' => __('Theme', 'wp-optimizer'),
+                'icon' => 'sliders',
+                'fields' => [
+                    $this->setting_field(__('Disable Global-Style', 'wp-optimizer'), "global-style-disable", "checkbox"),
+                    $this->setting_field(__('Disable theme widgets', 'wp-optimizer'), "widgets-disable", "checkbox"),
+                    $this->setting_field(__('Disable custom css', 'wp-optimizer'), "disable.custom_css_cb", "checkbox"),
+                    $this->setting_field(__('Disable Dashicons on front-end', 'wp-optimizer'), "disable.dashicons", "checkbox"),
+                ],
+            ],
+            'comments' => [
+                'title' => __('Comments', 'wp-optimizer'),
+                'icon' => 'list',
+                'fields' => [
+                    $this->setting_field(__("Disable comments", 'wp-optimizer'), "disable-comments", "checkbox"),
+                    $this->setting_field(__("Hide comments shortcuts from admin pages", 'wp-optimizer'), "admin-hide-comments", "checkbox"),
+                ],
+            ],
+            'links-and-api' => [
+                'title' => __('Links, Feeds & APIs', 'wp-optimizer'),
+                'icon' => 'code',
+                'fields' => [
+                    $this->setting_field(__('Disable DNS prefetch', 'wp-optimizer'), "disable.dns-prefetch", "checkbox"),
+                    $this->setting_field(__('Disable short-link generator', 'wp-optimizer'), "disable.shortlink", "checkbox", ['default_value' => true]),
+                    $this->setting_field(__('Disable Feed links', 'wp-optimizer'), "disable.feed-links", "checkbox"),
+                    $this->setting_field(__('Disable WP-JSON API and oembed', 'wp-optimizer'), "disable.oembed_and_rest", "checkbox"),
+                    $this->setting_field(__('Disable Post Relational Links', 'wp-optimizer'), "disable.post_relational_links", "checkbox"),
+                    $this->setting_field(__('Disable XML-RPC', 'wp-optimizer'), "disable.xmlrpc", "checkbox"),
+                ],
+            ],
+            'miscellaneous' => [
+                'title' => __('Miscellanea', 'wp-optimizer'),
+                'icon' => 'tools',
+                'fields' => [
+                    $this->setting_field(__('Disable WordPress AI features', 'wp-optimizer'), 'disable.ai', 'checkbox'),
+                    $this->setting_field(__('Disable WordPress sitemap', 'wp-optimizer'), "core-sitemap", "checkbox"),
+                    $this->setting_field(__('Disable pings', 'wp-optimizer'), "ping", "checkbox"),
+                    $this->setting_field(__('Disable Self ping', 'wp-optimizer'), "selfping", "checkbox", ['default_value' => true]),
+                    $this->setting_field(__('Disable WordPress Emoji support', 'wp-optimizer'), "emoji", "checkbox"),
+                    $this->setting_field(__('Disable jQuery Migrate', 'wp-optimizer'), "jquery-migrate", "checkbox"),
+                ],
+            ],
+        ];
     }
 
     protected function infos(): array

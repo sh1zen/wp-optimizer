@@ -2,11 +2,26 @@
 
 ## Admin registration
 
+PageSpeed, Activity Log and Widget use WPS text lists for exclusions, rules
+and paths. The cache configuration forms submit user-agent and cookie lists
+for normalization by the Cache module. Stored values remain ordered arrays.
+
+Existing hidden module and FAQ URLs open in the WPS workspace. WordPress
+checks the registered capability for each URL.
+
 The plugin bootstrap registers the menu slug, settings header text, activation
 module and scheduling settings path. The module catalog declares scopes,
 sidebar icons and reset policy. The admin page handler supplies the settings
 AJAX configuration. Shared WPS helpers use these registrations to build links,
 run activation changes and update the sidebar.
+
+WP Optimizer, WP Customizer and WP Security define their settings tabs in their
+module classes. The admin handler opens their settings routes in the WPS
+workspace. WPS renders all tabs in one form per module. A save submits the
+form and validates the settings from every tab together.
+WP Optimizer and WP Security declare their group switches as parent fields. WPS
+shows tab-wide switches in Activation and displays the group options in their
+original tabs. The switch determines whether the module applies saved options.
 
 The bootstrap configures WPS with `wps_register()` and stores the result
 under the `wpopt` context.
@@ -59,6 +74,12 @@ framework.
 
 Plugin schema upgrades run during startup. The same request normalizes module
 settings at `init`, when translated field labels can be resolved.
+
+The [2.8.3 upgrade](admin/upgrades/2.8.3.php) reads old dependency entries and
+uses the cache index writer to publish them with their original timestamps.
+An index write failure keeps the source rows for retry. The
+[2.8.9 upgrade](admin/upgrades/2.8.9.php) applies the saved security settings
+through the shared server rule writer.
 
 ## Error tracking
 
@@ -116,6 +137,8 @@ cleanup recognize the current generated WP Optimizer loaders. The
 [3.0.1 update](admin/upgrades/3.0.1.php) replaces recognized older object and
 database loaders in place, keeping their configuration. It leaves other
 plugins' loaders and symbolic links in place.
+The upgrade uses `CacheDropIn` to read and replace the files. The upgrade
+script recognizes the older loader format and extracts its configuration.
 Recovery uses the same installation and ownership checks as normal cache setup.
 
 The drop-in opts into durable zero expiry when constructing WPS Cache. Default
@@ -189,6 +212,10 @@ before executing. An explicit full purge advances the site-wide revision.
 Scheduled age cleanup removes superseded snapshots.
 
 ## Database maintenance
+
+The backup settings submit excluded table names as a list. WPS drops empty
+rows and stores the list at `backup.excluded_tables`. Both backup writers use
+this setting to omit the selected tables.
 
 The admin table list accepts the sortable columns shown in the header and the
 two SQL sort directions. It caches results by page, page size, column and
@@ -398,8 +425,9 @@ in the native WordPress query log.
 Slow-query collection can record a shutdown cutoff using the log's entry count.
 The [2.6.5 upgrade](admin/upgrades/2.6.5.php) creates or updates the performance
 tables while preserving existing rows. The [2.9.4 upgrade](admin/upgrades/2.9.4.php)
-adds the component profile column to the request log. The runtime schema check
-for that column uses an hourly transient for both results.
+adds the component profile column to the request log after checking it through
+the Performance Monitor. Runtime requests use an hourly transient to avoid
+repeating the schema check.
 
 History retention checkpoints count actual rows and delete excess oldest rows
 using a bounded ascending-ID delete. Underfull tables keep an hourly transient

@@ -195,7 +195,9 @@ class Graphic
 
                 $field_id = esc_attr((string)$args['id']);
                 $name_id = esc_attr($args['id'] . '-label');
-                $field_name = "<label class='wps-field-label' id='{$name_id}' for='{$field_id}'><strong>{$args['name']}</strong></label>";
+                $field_name = $args['type'] === 'text_list'
+                    ? "<span class='wps-field-label' id='{$name_id}'><strong>{$args['name']}</strong></span>"
+                    : "<label class='wps-field-label' id='{$name_id}' for='{$field_id}'><strong>{$args['name']}</strong></label>";
                 if ($args['id'] !== '' && $args['name'] !== '' && !isset($args['props']['aria-labelledby'])) {
                     $args['props']['aria-labelledby'] = $args['id'] . '-label';
                 }
@@ -387,11 +389,11 @@ class Graphic
                         'type'         => 'text',
                         'name'         => $args['input_name'],
                         'id'           => $args['id'],
-                        'placeholder'  => $args['placeholder'],
-                        'value'        => (string)$args['value']
+                        'placeholder'  => esc_attr($args['placeholder']),
+                        'value'        => esc_attr((string)$args['value'])
                     ]) . " $dataValues/>";
 
-                $o_inner .= "<div class='wps-uploader__init' data-type='image'>" . esc_html(__('Upload Image', 'wps')) . "</div>";
+                $o_inner .= "<button type='button' class='wps-uploader__init' data-type='image'>" . esc_html(__('Upload Image', 'wps')) . "</button>";
 
                 $o_inner .= "</div>";
 
@@ -427,7 +429,7 @@ class Graphic
                     array_merge(
                         [
                             'class'      => self::parse_classes($args['classes']),
-                            'rows'       => '4',
+                            'rows'       => '3',
                             'cols'       => '80',
                             'type'       => 'textarea',
                             'name'       => $args['input_name'],
@@ -440,6 +442,10 @@ class Graphic
                 );
                 break;
 
+            case 'text_list':
+                $o_inner .= self::render_text_list($args['input_name'], $args['id'], (array)$args['value'], $args['props']);
+                break;
+
             case "conf":
 
                 $conf_value = is_array($args['value']) ? $args['value'] : array('href' => (string)$args['value']);
@@ -448,7 +454,6 @@ class Graphic
 
                 $args['classes'][] = 'button';
                 $args['classes'][] = 'button-secondary';
-                $args['classes'][] = 'wps-conf-button';
 
                 $o_inner .= self::buildField(
                     'a',
@@ -631,7 +636,7 @@ class Graphic
             return 'sliders';
         }
 
-        if ($type === 'textarea_array' || $type === 'textarea') {
+        if (in_array($type, ['textarea_array', 'textarea', 'text_list'], true)) {
             return 'list';
         }
 
@@ -733,6 +738,47 @@ class Graphic
         return trim(implode(' ', array_unique(array_filter($classes))));
     }
 
+    public static function render_text_list(string $name, string $id, array $values, array $props = []): string
+    {
+        $name = esc_attr($name . '[]');
+        $label_id = esc_attr($props['aria-labelledby'] ?? '');
+        $description_id = esc_attr($props['aria-describedby'] ?? '');
+        $parent = esc_attr($props['data-parent'] ?? '');
+        $remove_label = esc_attr(__('Remove row', 'wps'));
+        $remove_icon = self::icon('trash');
+        $render_row = static function (string $value) use ($name, $label_id, $remove_label, $remove_icon): void {
+            ?>
+            <div class="wps-text-list-row">
+                <input type="text" class="wps-text-list-input" name="<?php echo $name; ?>" value="<?php echo esc_attr($value); ?>"
+                       aria-labelledby="<?php echo $label_id; ?>" autocomplete="off" spellcheck="false">
+                <button type="button" class="wps-text-list-action" data-wps-text-list-remove aria-label="<?php echo $remove_label; ?>" title="<?php echo $remove_label; ?>">
+                    <?php echo $remove_icon; ?>
+                </button>
+            </div>
+            <?php
+        };
+
+        ob_start();
+        ?>
+        <div class="wps-text-list" id="<?php echo esc_attr($id); ?>" role="group" aria-labelledby="<?php echo $label_id; ?>"
+            <?php if ($description_id !== '') : ?>aria-describedby="<?php echo $description_id; ?>"<?php endif; ?>
+            <?php if ($parent !== '') : ?>data-parent="<?php echo $parent; ?>"<?php endif; ?>>
+            <input type="hidden" name="<?php echo $name; ?>" value="" data-wps-text-list-empty>
+            <div class="wps-text-list-rows">
+                <?php foreach (array_filter($values, 'is_string') as $value) {
+                    $render_row($value);
+                } ?>
+            </div>
+            <template><?php $render_row(''); ?></template>
+            <button type="button" class="wps-text-list-action" data-wps-text-list-add>
+                <?php echo self::icon('plus'); ?>
+                <?php esc_html_e('Add row', 'wps'); ?>
+            </button>
+        </div>
+        <?php
+        return ob_get_clean();
+    }
+
     private static function buildDropdown($args, $props = [], $parent = '')
     {
         ob_start();
@@ -799,10 +845,6 @@ class Graphic
      */
     public static function generateHTML_tabs_panels($fields, array $limit_ids = array(), string $after_tablist = '')
     {
-        if (!is_array($limit_ids)) {
-            $limit_ids = array($limit_ids);
-        }
-
         if (!is_array($fields)) {
             return '';
         }

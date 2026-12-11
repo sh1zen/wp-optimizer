@@ -33,3 +33,6 @@ For an incompatible configuration, use the available recovery controls to restor
 | Environment details | **System Info** |
 
 Enable the relevant module in **Modules** if its settings or tool do not appear.
+
+In the **WP Mail** log, use the date filter, search and pagination above the
+table. They share a row when there is room and wrap on narrower screens.

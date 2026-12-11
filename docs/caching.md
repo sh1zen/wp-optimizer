@@ -25,6 +25,10 @@ Eligible requests can reuse saved HTML and skip rebuilding the page. Content cha
 
 Use **Configure** beside each supported engine to review its lifetime and exclusions. For a persistent object cache, check the server and PHP extension before enabling the backend. On Multisite, network administrators manage shared object and database cache drop-ins.
 
+In the Static Pages, WP_Query and Database Query cache settings, use **Add row**
+to enter a user-agent pattern or cookie name. Use the trash icon to remove an
+entry.
+
 ## Configure delivery
 
 - Open **Settings → Wp Optimizer** for browser caching and GZIP or Brotli. Review the generated server configuration. Apache and LiteSpeed Enterprise can use managed `.htaccess` rules. Nginx needs the generated configuration included and the server reloaded. On OpenLiteSpeed, configure compression and response headers in WebAdmin where needed.

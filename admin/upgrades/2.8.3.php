@@ -5,9 +5,12 @@
  * @license   http://www.gnu.org/licenses/gpl.html GNU/GPL
  */
 
+use WPOptimizer\modules\supporters\StaticCacheRules;
+
 global $wpdb;
 
 require_once __DIR__ . '/../upgrade-indexes.php';
+require_once WPOPT_SUPPORTERS . 'cache/staticcache_rules.class.php';
 
 WPS\core\UtilEnv::db_create(
     wpopt_db_table_name('cache_entries'),
@@ -54,65 +57,16 @@ $wpopt_283_add_index('idx_path', 'INDEX `idx_path` (`namespace`, `dependency_typ
 $wpopt_283_add_index('idx_dependency', 'INDEX `idx_dependency` (`namespace`, `dependency_type`, `dependency_value_hash`, `cache_key_hash`) USING BTREE');
 $wpopt_283_add_index('idx_updated', 'INDEX `idx_updated` (`namespace`, `updated_at`) USING BTREE');
 
-$wpopt_283_entry_option = static function (string $namespace): string {
-    $namespace = sanitize_key($namespace);
-
-    return $namespace === '' || $namespace === 'static' ? 'static_cache_entry' : "{$namespace}_cache_entry";
-};
-
-$wpopt_283_normalize_dependency_values = static function (array $values): array {
-    return array_values(array_unique(array_filter(array_map(static function ($value): string {
-        return sanitize_key((string)$value);
-    }, $values))));
-};
-
-$wpopt_283_normalize_dependency_map = static function (array $map) use ($wpopt_283_normalize_dependency_values): array {
-    $normalized = array();
-
-    foreach ($map as $key => $values) {
-        $values = $wpopt_283_normalize_dependency_values((array)$values);
-
-        if (!empty($values)) {
-            $normalized[sanitize_key((string)$key)] = $values;
-        }
-    }
-
-    return $normalized;
-};
-
-$wpopt_283_insert_index_row = static function (string $cache_key, string $namespace, array $entry, string $dependency_type, string $dependency_value, bool $has_dependency_metadata) use ($wpdb): void {
-    $namespace = sanitize_key($namespace) ?: 'static';
-    $request_path = trim((string)($entry['path'] ?? ''), '/');
-    $dependency_type = sanitize_key($dependency_type);
-    $dependency_value = sanitize_key($dependency_value);
-
-    $wpdb->replace(
-        wpopt_db_table_name('cache_entries'),
-        [
-            'namespace'               => $namespace,
-            'cache_key'               => $cache_key,
-            'cache_key_hash'          => md5($cache_key),
-            'rule_id'                 => sanitize_key((string)($entry['rule_id'] ?? '')),
-            'request_path'            => $request_path,
-            'request_path_hash'       => md5($request_path),
-            'bytes'                   => max(0, absint($entry['bytes'] ?? 0)),
-            'dependency_type'         => $dependency_type,
-            'dependency_value'        => $dependency_value,
-            'dependency_value_hash'   => md5($dependency_value),
-            'has_dependency_metadata' => $has_dependency_metadata ? 1 : 0,
-            'created_at'              => absint($entry['created_at'] ?? time()),
-            'updated_at'              => absint($entry['updated_at'] ?? time()),
-        ],
-        ['%s', '%s', '%s', '%s', '%s', '%s', '%d', '%s', '%s', '%s', '%d', '%d', '%d']
-    );
-};
-
 if (function_exists('wps') && isset(wps('wpopt')->options) && method_exists(wps('wpopt')->options, 'table_name')) {
     $wpopt_283_options_table = wps('wpopt')->options->table_name();
+    $legacy_entries = [
+        'static' => 'static_cache_entry',
+        'wp_query' => 'wp_query_cache_entry',
+        'wp_db' => 'wp_db_cache_entry',
+    ];
 
-    foreach (array('static', 'wp_query', 'wp_db') as $namespace) {
+    foreach ($legacy_entries as $namespace => $entry_option) {
         $last_id = 0;
-        $entry_option = $wpopt_283_entry_option($namespace);
 
         do {
             $rows = (array)$wpdb->get_results($wpdb->prepare(
@@ -121,6 +75,9 @@ if (function_exists('wps') && isset(wps('wpopt')->options) && method_exists(wps(
                 'cache',
                 $last_id
             ));
+            if ($wpdb->last_error) {
+                throw new RuntimeException("Could not read the previous WP Optimizer cache index for $namespace.");
+            }
 
             foreach ($rows as $row) {
                 $last_id = max($last_id, absint($row->id ?? 0));
@@ -142,19 +99,15 @@ if (function_exists('wps') && isset(wps('wpopt')->options) && method_exists(wps(
                     $entry,
                     array_flip(array('rule_id', 'path', 'bytes', 'created_at', 'updated_at'))
                 );
-                $dependencies = $wpopt_283_normalize_dependency_map($dependency_source);
-
-                $wpopt_283_insert_index_row($cache_key, $namespace, $entry, '__entry', '', !empty($dependencies));
-
-                foreach ($dependencies as $dependency_type => $values) {
-                    foreach ($values as $value) {
-                        $wpopt_283_insert_index_row($cache_key, $namespace, $entry, $dependency_type, $value, true);
-                    }
+                if (!StaticCacheRules::replace_index_entry($cache_key, $namespace, $entry, $dependency_source)) {
+                    throw new RuntimeException("Could not migrate the WP Optimizer $namespace cache index. Its source rows are still available.");
                 }
             }
 
         } while (count($rows) === 250);
 
-        $wpdb->delete($wpopt_283_options_table, ['context' => 'cache', 'item' => $entry_option], ['%s', '%s']);
+        if ($wpdb->delete($wpopt_283_options_table, ['context' => 'cache', 'item' => $entry_option], ['%s', '%s']) === false) {
+            throw new RuntimeException("Could not clear the previous WP Optimizer cache index for $namespace.");
+        }
     }
 }

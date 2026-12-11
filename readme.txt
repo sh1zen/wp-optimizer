@@ -5,7 +5,7 @@ Donate link: https://www.paypal.com/donate/?hosted_button_id=8G8VR4APG9JRU
 Requires at least: 5.0.0
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 2.9.7
+Stable tag: 3.0.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -319,11 +319,17 @@ The uninstall routine removes plugin options, scheduled media hooks and plugin d
 
 == Upgrade Notice ==
 
-= 2.9.7 =
+= 3.0.1 =
 
 Recommended update with compatibility improvements, Multisite enhancements, performance refinements and bug fixes.
 
 == Changelog ==
+
+= 3.0.1 =
+
+* Improved ui.
+* Improved core performances.
+* Fixed some bugs on old WordPress platforms thanks to @miyanialkesh7.
 
 = 2.9.7 =
 

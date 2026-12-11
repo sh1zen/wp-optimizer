@@ -11,7 +11,9 @@ use WPS\core\Translations;
 
 Translations::register('%s has been reset to factory settings.', 'wp-optimizer');
 Translations::register('Action', 'wp-optimizer');
+Translations::register('Activation', 'wp-optimizer');
 Translations::register('Active', 'wp-optimizer');
+Translations::register('Add row', 'wp-optimizer');
 Translations::register('All changes saved', 'wp-optimizer');
 Translations::register('Are you sure you want to leave?', 'wp-optimizer');
 Translations::register('Autosave failed while updating settings.', 'wp-optimizer');
@@ -21,10 +23,8 @@ Translations::register('Changes could not be saved. Please retry.', 'wp-optimize
 Translations::register('Close', 'wp-optimizer');
 Translations::register('Close menu', 'wp-optimizer');
 Translations::register('Configure', 'wp-optimizer');
-Translations::register('Configure plugin settings and shared tools.', 'wp-optimizer');
 Translations::register('Confirm', 'wp-optimizer');
 Translations::register('Confirm action', 'wp-optimizer');
-Translations::register('Core Settings', 'wp-optimizer');
 Translations::register('Day', 'wp-optimizer');
 Translations::register('Days', 'wp-optimizer');
 Translations::register('Decrease time', 'wp-optimizer');
@@ -51,6 +51,7 @@ Translations::register('Notice', 'wp-optimizer');
 Translations::register('Open menu', 'wp-optimizer');
 Translations::register('Page %1$s of %2$s', 'wp-optimizer');
 Translations::register('Parsing response error.', 'wp-optimizer');
+Translations::register('Remove row', 'wp-optimizer');
 Translations::register('Request error', 'wp-optimizer');
 Translations::register('Request processed.', 'wp-optimizer');
 Translations::register('Request response', 'wp-optimizer');

@@ -696,7 +696,7 @@ class Mod_ActivityLog extends Module
                 $this->setting_field(__('Try to match command injection attempts', 'wp-optimizer'), "bad_query.command", "checkbox", ['parent' => 'bad_query.active', 'default_value' => false]),
                 $this->setting_field(__('Try to match access to inconsistent data', 'wp-optimizer'), "bad_query.pages", "checkbox", ['parent' => 'bad_query.active', 'default_value' => false]),
                 $this->setting_field(__('Try to match probes and scanner requests', 'wp-optimizer'), "bad_query.probes", "checkbox", ['parent' => 'bad_query.active', 'default_value' => false]),
-                $this->setting_field(__('Custom rules (one per line)', 'wp-optimizer'), "bad_query.regexes", "textarea_array", ['parent' => 'bad_query.active', 'value' => implode(PHP_EOL, $this->option('bad_query.regexes', []))]),
+                $this->setting_field(__('Custom rules', 'wp-optimizer'), 'bad_query.regexes', 'text_list', ['parent' => 'bad_query.active', 'default_value' => []]),
             )
         );
     }

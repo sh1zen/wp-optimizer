@@ -427,9 +427,14 @@ class PagesHandler
         }
 
         wps_add_hidden_admin_page(__('WPOPT Settings', 'wp-optimizer'), __('Settings', 'wp-optimizer'), 'manage_options', 'wpopt-settings', array($this, 'render_core_settings'));
-        wps_add_hidden_admin_page(__('WPOPT FAQ', 'wp-optimizer'), __('FAQ', 'wp-optimizer'), 'edit_posts', 'wpopt-faqs', array($this, 'render_faqs'));
+        wps_add_hidden_admin_page(__('WPOPT FAQ', 'wp-optimizer'), __('FAQ', 'wp-optimizer'), 'edit_posts', 'wpopt-faqs', function (): void {
+            $this->render_admin_app('faq');
+        });
 
         add_action('wpopt_enqueue_panel_scripts', [$this, 'enqueue_scripts']);
+        add_action('wpopt_render_module_workspace', function (string $slug, callable $content): void {
+            $this->render_admin_app('module-' . $slug, $content);
+        }, 10, 2);
     }
 
     private function get_logo_url(): string
@@ -561,21 +566,6 @@ class PagesHandler
         return $pages;
     }
 
-    public function render_modules_settings(): void
-    {
-        $this->enqueue_scripts();
-
-        if (WPOPT_DEBUG) {
-            wps_core()->meter->lap('Modules settings pre render');
-        }
-
-        wps('wpopt')->settings->render_modules_settings();
-
-        if (WPOPT_DEBUG) {
-            wps_core()->meter->lap('Modules settings rendered');
-        }
-    }
-
     public function enqueue_scripts(): void
     {
         wp_enqueue_style('wpopt_css');
@@ -644,7 +634,7 @@ class PagesHandler
             return $classes;
         }
 
-        return trim($classes . ' wps-admin-screen wps-admin-context-wpopt wpopt-admin-screen');
+        return trim($classes . ' wpopt-admin-screen');
     }
 
     public function render_faqs(): void
@@ -1195,9 +1185,9 @@ class PagesHandler
         <?php
     }
 
-    private function render_admin_app(): void
+    private function render_admin_app(?string $route = null, ?callable $content = null): void
     {
-        $route = $this->get_app_route();
+        $route = $route ?? $this->get_app_route();
         $route_label = $this->get_app_route_label($route);
         $dashboard = $route === 'dashboard' ? $this->get_dashboard_view_model() : null;
 
@@ -1213,7 +1203,7 @@ class PagesHandler
             'brand_logo' => $this->get_logo_url(),
             'nav'        => $this->get_app_nav(),
             'help'       => '<strong>' . esc_html__('Need help?', 'wp-optimizer') . '</strong><p><a href="https://wordpress.org/support/plugin/wp-optimizer/" target="_blank" rel="noopener noreferrer">' . esc_html__('Open support', 'wp-optimizer') . '</a></p>',
-            'content'    => function () use ($route, $dashboard) {
+            'content'    => $content ?? function () use ($route, $dashboard) {
                 $this->render_app_content($route, $dashboard);
             },
         ]);

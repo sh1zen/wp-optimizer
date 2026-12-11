@@ -189,7 +189,7 @@ class Mod_Pagespeed extends Module
                 $this->setting_field(__('JavaScript execution', 'wp-optimizer'), false, 'separator'),
                 $this->setting_field(__('Defer JavaScript with WordPress dependency checks', 'wp-optimizer'), 'defer_js', 'checkbox', array('default_value' => false)),
                 $this->setting_field(__('Delay selected background scripts until idle', 'wp-optimizer'), 'delay_js', 'checkbox', array('default_value' => false)),
-                $this->list_field(__('Handles to delay (exact names; one per line)', 'wp-optimizer'), 'delay_handles'),
+                $this->list_field(__('Handles to delay (exact names)', 'wp-optimizer'), 'delay_handles'),
                 $this->list_field(__('Script URL fragments to delay', 'wp-optimizer'), 'delay_urls'),
                 $this->list_field(__('Script handles excluded from execution changes', 'wp-optimizer'), 'js_exclude_handles'),
                 $this->list_field(__('Script URL fragments excluded from execution changes', 'wp-optimizer'), 'js_exclude_urls'),
@@ -262,7 +262,7 @@ class Mod_Pagespeed extends Module
 
     private function list_field(string $label, string $id): array
     {
-        return $this->setting_field($label, $id, 'textarea_array', array('value' => implode("\n", FrontendAssets::rules($this->option($id, array())))));
+        return $this->setting_field($label, $id, 'text_list', array('value' => FrontendAssets::rules($this->option($id, array()))));
     }
 
     protected function print_header(): string

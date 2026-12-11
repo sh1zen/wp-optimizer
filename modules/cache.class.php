@@ -1222,7 +1222,7 @@ class Mod_Cache extends Module
 
         return array_values(array_unique(array_filter(array_map(static function ($pattern): string {
             return sanitize_text_field(trim((string)$pattern));
-        }, $patterns))));
+        }, array_filter($patterns, 'is_scalar')))));
     }
 
     private function default_static_user_agent_exclusions(): array
@@ -2422,18 +2422,21 @@ class Mod_Cache extends Module
                     <label class="wpopt-static-toggle">
                         <span>
                             <strong><?php esc_html_e('User-agent exclusions', 'wp-optimizer'); ?></strong>
-                            <small><?php esc_html_e('When enabled, matching user agents skip static cache. Add one plain text or PHP regex pattern per line.', 'wp-optimizer'); ?></small>
+                            <small><?php esc_html_e('When enabled, matching user agents skip static cache. Add one plain text or PHP regex pattern per row.', 'wp-optimizer'); ?></small>
                         </span>
                         <input type="hidden" name="<?php echo esc_attr("{$option_name}[static_pages.user_agent_exclusions_enabled]"); ?>" value="0">
                         <input class="wps-apple-switch" type="checkbox" name="<?php echo esc_attr("{$option_name}[static_pages.user_agent_exclusions_enabled]"); ?>" value="1" <?php checked($user_agent_exclusions_enabled); ?> data-wpopt-user-agent-exclusions-toggle>
                     </label>
-                    <label class="wpopt-static-toggle wpopt-static-toggle-textarea <?php echo $user_agent_exclusions_enabled ? '' : 'is-hidden'; ?>" data-wpopt-user-agent-patterns>
+                    <div class="wpopt-static-toggle wpopt-static-toggle-list <?php echo $user_agent_exclusions_enabled ? '' : 'is-hidden'; ?>" data-wpopt-user-agent-patterns>
                         <span>
-                            <strong><?php esc_html_e('User-agent patterns', 'wp-optimizer'); ?></strong>
-                            <small><?php esc_html_e('Examples: Googlebot, curl, /bot|crawler/i', 'wp-optimizer'); ?></small>
+                            <strong id="wpopt-static-user-agent-label"><?php esc_html_e('User-agent patterns', 'wp-optimizer'); ?></strong>
+                            <small id="wpopt-static-user-agent-help"><?php esc_html_e('Examples: Googlebot, curl, /bot|crawler/i', 'wp-optimizer'); ?></small>
                         </span>
-                        <textarea class="wps wpopt-static-textarea" name="<?php echo esc_attr("{$option_name}[static_pages.user_agent_exclusions]"); ?>" rows="4" spellcheck="false"><?php echo esc_textarea(implode(PHP_EOL, $user_agent_exclusions)); ?></textarea>
-                    </label>
+                        <?php echo Graphic::render_text_list("{$option_name}[static_pages.user_agent_exclusions]", "wpopt-static-user-agent", $user_agent_exclusions, [
+                            'aria-labelledby' => "wpopt-static-user-agent-label",
+                            'aria-describedby' => "wpopt-static-user-agent-help",
+                        ]); ?>
+                    </div>
                     <label class="wpopt-static-toggle">
                         <span>
                             <strong><?php esc_html_e('No caching cookies', 'wp-optimizer'); ?></strong>
@@ -2445,13 +2448,16 @@ class Mod_Cache extends Module
                         <input type="hidden" name="<?php echo esc_attr("{$option_name}[static_pages.no_cache_cookies_enabled]"); ?>" value="0">
                         <input class="wps-apple-switch" type="checkbox" name="<?php echo esc_attr("{$option_name}[static_pages.no_cache_cookies_enabled]"); ?>" value="1" <?php checked($no_cache_cookies_enabled); ?> data-wpopt-no-cache-cookies-toggle>
                     </label>
-                    <label class="wpopt-static-toggle wpopt-static-toggle-textarea <?php echo $no_cache_cookies_enabled ? '' : 'is-hidden'; ?>" data-wpopt-no-cache-cookies-patterns>
+                    <div class="wpopt-static-toggle wpopt-static-toggle-list <?php echo $no_cache_cookies_enabled ? '' : 'is-hidden'; ?>" data-wpopt-no-cache-cookies-patterns>
                         <span>
-                            <strong><?php esc_html_e('No caching cookie list', 'wp-optimizer'); ?></strong>
-                            <small><?php esc_html_e('Add one cookie name or name fragment per line. Examples: wordpress_logged_in_, woocommerce_items_in_cart.', 'wp-optimizer'); ?></small>
+                            <strong id="wpopt-static-cookies-label"><?php esc_html_e('No caching cookie list', 'wp-optimizer'); ?></strong>
+                            <small id="wpopt-static-cookies-help"><?php esc_html_e('Add one cookie name or name fragment per row. Examples: wordpress_logged_in_, woocommerce_items_in_cart.', 'wp-optimizer'); ?></small>
                         </span>
-                        <textarea class="wps wpopt-static-textarea" name="<?php echo esc_attr("{$option_name}[static_pages.no_cache_cookies]"); ?>" rows="4" spellcheck="false"><?php echo esc_textarea(implode(PHP_EOL, $no_cache_cookies)); ?></textarea>
-                    </label>
+                        <?php echo Graphic::render_text_list("{$option_name}[static_pages.no_cache_cookies]", "wpopt-static-cookies", $no_cache_cookies, [
+                            'aria-labelledby' => "wpopt-static-cookies-label",
+                            'aria-describedby' => "wpopt-static-cookies-help",
+                        ]); ?>
+                    </div>
                     <label class="wpopt-static-toggle" for="wpopt-static-status-policy">
                         <span>
                             <strong><?php esc_html_e('HTTP status cache policy', 'wp-optimizer'); ?></strong>
@@ -2546,8 +2552,8 @@ class Mod_Cache extends Module
         $no_cache_cookies_enabled = (bool)$this->option("{$layer}.no_cache_cookies_enabled", true);
         $no_cache_cookies = $this->normalize_cache_patterns($this->option("{$layer}.no_cache_cookies", array()));
         $user_agent_exclusions_help = $this->cache_layer_supports_rules($layer)
-            ? __('When enabled, matching user agents skip this cache engine. Add one plain text or PHP regex pattern per line.', 'wp-optimizer')
-            : __('When enabled, matching user-agent text fragments skip this cache engine. Add one text fragment per line.', 'wp-optimizer');
+            ? __('When enabled, matching user agents skip this cache engine. Add one plain text or PHP regex pattern per row.', 'wp-optimizer')
+            : __('When enabled, matching user-agent text fragments skip this cache engine. Add one text fragment per row.', 'wp-optimizer');
         $query_type_options = $layer === 'wp_query' ? $this->get_wp_query_cache_type_options() : array();
         $query_types = $layer === 'wp_query'
             ? QueryCacheTypes::normalize($this->option('wp_query.query_types', QueryCacheTypes::DEFAULT_TYPES))
@@ -2720,13 +2726,16 @@ class Mod_Cache extends Module
                         <input type="hidden" name="<?php echo esc_attr("{$option_name}[{$layer}.user_agent_exclusions_enabled]"); ?>" value="0">
                         <input class="wps-apple-switch" type="checkbox" name="<?php echo esc_attr("{$option_name}[{$layer}.user_agent_exclusions_enabled]"); ?>" value="1" <?php checked($user_agent_exclusions_enabled); ?> data-wpopt-user-agent-exclusions-toggle>
                     </label>
-                    <label class="wpopt-static-toggle wpopt-static-toggle-textarea <?php echo $user_agent_exclusions_enabled ? '' : 'is-hidden'; ?>" data-wpopt-user-agent-patterns>
+                    <div class="wpopt-static-toggle wpopt-static-toggle-list <?php echo $user_agent_exclusions_enabled ? '' : 'is-hidden'; ?>" data-wpopt-user-agent-patterns>
                         <span>
-                            <strong><?php esc_html_e('User-agent patterns', 'wp-optimizer'); ?></strong>
-                            <small><?php esc_html_e('Examples: Googlebot, curl, /bot|crawler/i', 'wp-optimizer'); ?></small>
+                            <strong id="<?php echo esc_attr("wpopt-{$layer}-user-agent-label"); ?>"><?php esc_html_e('User-agent patterns', 'wp-optimizer'); ?></strong>
+                            <small id="<?php echo esc_attr("wpopt-{$layer}-user-agent-help"); ?>"><?php esc_html_e('Examples: Googlebot, curl, /bot|crawler/i', 'wp-optimizer'); ?></small>
                         </span>
-                        <textarea class="wps wpopt-static-textarea" name="<?php echo esc_attr("{$option_name}[{$layer}.user_agent_exclusions]"); ?>" rows="4" spellcheck="false"><?php echo esc_textarea(implode(PHP_EOL, $user_agent_exclusions)); ?></textarea>
-                    </label>
+                        <?php echo Graphic::render_text_list("{$option_name}[{$layer}.user_agent_exclusions]", "wpopt-{$layer}-user-agent", $user_agent_exclusions, [
+                            'aria-labelledby' => "wpopt-{$layer}-user-agent-label",
+                            'aria-describedby' => "wpopt-{$layer}-user-agent-help",
+                        ]); ?>
+                    </div>
                     <label class="wpopt-static-toggle">
                         <span>
                             <strong><?php esc_html_e('No caching cookies', 'wp-optimizer'); ?></strong>
@@ -2735,13 +2744,16 @@ class Mod_Cache extends Module
                         <input type="hidden" name="<?php echo esc_attr("{$option_name}[{$layer}.no_cache_cookies_enabled]"); ?>" value="0">
                         <input class="wps-apple-switch" type="checkbox" name="<?php echo esc_attr("{$option_name}[{$layer}.no_cache_cookies_enabled]"); ?>" value="1" <?php checked($no_cache_cookies_enabled); ?> data-wpopt-no-cache-cookies-toggle>
                     </label>
-                    <label class="wpopt-static-toggle wpopt-static-toggle-textarea <?php echo $no_cache_cookies_enabled ? '' : 'is-hidden'; ?>" data-wpopt-no-cache-cookies-patterns>
+                    <div class="wpopt-static-toggle wpopt-static-toggle-list <?php echo $no_cache_cookies_enabled ? '' : 'is-hidden'; ?>" data-wpopt-no-cache-cookies-patterns>
                         <span>
-                            <strong><?php esc_html_e('No caching cookie list', 'wp-optimizer'); ?></strong>
-                            <small><?php esc_html_e('Add one cookie name or name fragment per line. Examples: wordpress_logged_in_, woocommerce_items_in_cart.', 'wp-optimizer'); ?></small>
+                            <strong id="<?php echo esc_attr("wpopt-{$layer}-cookies-label"); ?>"><?php esc_html_e('No caching cookie list', 'wp-optimizer'); ?></strong>
+                            <small id="<?php echo esc_attr("wpopt-{$layer}-cookies-help"); ?>"><?php esc_html_e('Add one cookie name or name fragment per row. Examples: wordpress_logged_in_, woocommerce_items_in_cart.', 'wp-optimizer'); ?></small>
                         </span>
-                        <textarea class="wps wpopt-static-textarea" name="<?php echo esc_attr("{$option_name}[{$layer}.no_cache_cookies]"); ?>" rows="4" spellcheck="false"><?php echo esc_textarea(implode(PHP_EOL, $no_cache_cookies)); ?></textarea>
-                    </label>
+                        <?php echo Graphic::render_text_list("{$option_name}[{$layer}.no_cache_cookies]", "wpopt-{$layer}-cookies", $no_cache_cookies, [
+                            'aria-labelledby' => "wpopt-{$layer}-cookies-label",
+                            'aria-describedby' => "wpopt-{$layer}-cookies-help",
+                        ]); ?>
+                    </div>
                 </form>
             </block>
 

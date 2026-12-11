@@ -62,9 +62,6 @@ add_filter('wps_admin_menu_slugs', static function (array $slugs): array {
     $slugs['wpopt'] = 'wp-optimizer';
     return $slugs;
 });
-add_filter('wps_wpopt_core_settings_description', static function (): string {
-    return __('Manage global modules, cron, telemetry, import and export tools.', 'wp-optimizer');
-});
 
 define('WPOPT_DEBUG', !wps_core()->online);
 

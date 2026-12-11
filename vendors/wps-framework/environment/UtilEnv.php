@@ -142,6 +142,9 @@ class UtilEnv
         $res = array();
 
         foreach ($items as $value) {
+            if ($value === []) {
+                continue;
+            }
             if (is_array($value) and isset($value[0])) {
                 $res = array_merge($res, self::array_flatter_one_level($value));
             }

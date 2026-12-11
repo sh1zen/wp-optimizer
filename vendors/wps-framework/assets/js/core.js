@@ -400,7 +400,7 @@
 
 // Document ready
 (function ($) {
-    let $window, $body, media_uploader;
+    let $window, $body, media_uploader, mediaInput;
     let wpsAutosaveNonce = null;
     let settingsModule = "";
 
@@ -891,7 +891,7 @@
             debounceSave();
         };
 
-        $form.on("change input", ":input:not([type='submit']):not([type='button']):not([type='hidden'])", scheduleSave);
+        $form.on("change input", ":input:not([type='submit']):not([type='button']):not([type='hidden']), [data-wps-text-list-empty]", scheduleSave);
         $form.on("submit", function (e) {
             e.preventDefault();
             clearTimeout(timer);
@@ -1284,14 +1284,16 @@
         // Event delegation
         $body.on('click', '.wps-uploader__init', function (e) {
             e.preventDefault();
-            const btn = $(this);
+            mediaInput = this.parentElement.querySelector('input[type="text"]');
+            if (!mediaInput || mediaInput.disabled || mediaInput.readOnly) return;
             if (!media_uploader) {
                 media_uploader = wp.media({
                     title: wps.locale.get('upload_media', 'Upload media'),
-                    library: {type: btn.data('type') || 'image'},
+                    library: {type: this.dataset.type || 'image'},
                     multiple: false
                 }).on('select', function () {
-                    btn.parent().find('input').val(media_uploader.state().get('selection').first().toJSON().url);
+                    mediaInput.value = media_uploader.state().get('selection').first().toJSON().url;
+                    triggerFieldChange(mediaInput);
                 });
             }
             media_uploader.open();
@@ -1403,6 +1405,20 @@
                 handleDependent($(this), this.checked);
             })
             .on('click', '.wps-time-stepper-btn, .wps-number-stepper-btn', handleStepperButtonClick)
+            .on('click', '[data-wps-text-list-add]', function () {
+                const list = this.closest('.wps-text-list');
+                const row = list.querySelector('template').content.firstElementChild.cloneNode(true);
+                list.querySelector('.wps-text-list-rows').append(row);
+                row.querySelector('input').focus();
+            })
+            .on('click', '[data-wps-text-list-remove]', function () {
+                const list = this.closest('.wps-text-list');
+                const row = this.closest('.wps-text-list-row');
+                const adjacent = row.nextElementSibling || row.previousElementSibling;
+                row.remove();
+                (adjacent?.querySelector('input') || list.querySelector('[data-wps-text-list-add]')).focus();
+                list.querySelector('[data-wps-text-list-empty]').dispatchEvent(new Event('change', {bubbles: true}));
+            })
             .on('click', '.wps-range-step', function () {
                 const input = this.parentElement.querySelector('input[type="range"]');
                 if (!input || input.matches(':disabled, [readonly]')) return;

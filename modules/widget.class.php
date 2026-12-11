@@ -211,7 +211,7 @@ class Mod_Widget extends Module
     {
         return $this->group_setting_fields(
             $this->setting_field(__('Installation size', 'wp-optimizer'), "folder-size.active", "checkbox"),
-            $this->setting_field(__('Paths (one per line)', 'wp-optimizer'), "folder-size.paths", "textarea_array", ['parent' => "folder-size.active", 'value' => implode(PHP_EOL, $this->option('folder-size.paths', []))]),
+            $this->setting_field(__('Paths', 'wp-optimizer'), 'folder-size.paths', 'text_list', ['parent' => 'folder-size.active', 'default_value' => []]),
             $this->setting_field(__('Server info', 'wp-optimizer'), "server-info.active", "checkbox"),
         );
     }
