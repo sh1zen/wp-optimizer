@@ -1,31 +1,24 @@
 <?php
+/**
+ * @author    sh1zen
+ * @copyright Copyright (C) 2026.
+ * @license   http://www.gnu.org/licenses/gpl.html GNU/GPL
+ */
 
 namespace WPS\core;
 
 final class Translations
 {
     private static array $messages = [];
-
-    private static array $catalogs = [];
-
     private static bool $hooked = false;
 
-    /** @param string|callable $message A source string or a lazy catalog lookup. */
-    public static function register($message, string $domain, string $context): void
+    public static function register(string $message, string $domain): void
     {
         if ($domain === '' || $domain === 'wps') {
             throw new \InvalidArgumentException('Register WPS messages under the consuming plugin text domain.');
         }
 
-        if (is_string($message)) {
-            self::$messages[$context][$message][$domain] = true;
-        }
-        elseif (is_callable($message)) {
-            self::$catalogs[$context ?: $domain] = $message;
-        }
-        else {
-            throw new \InvalidArgumentException('Register a WPS source string or a callable catalog lookup.');
-        }
+        self::$messages[$message] ??= $domain;
 
         if (!self::$hooked) {
             $version = $GLOBALS['wp_version'] ?? '';
@@ -45,21 +38,7 @@ final class Translations
             return $text;
         }
 
-        $context = wp_doing_ajax() && ($_REQUEST['action'] ?? '') === 'wps' && is_string($_REQUEST['modcontext'] ?? null)
-            ? sanitize_key(wp_unslash($_REQUEST['modcontext']))
-            : '';
-        $context = $context ?: wps_current_admin_context();
-        $domains = self::$messages[$context][$text] ?? [];
-        if (count($domains) === 1) {
-            return translate($text, array_key_first($domains));
-        }
-
-        $catalog = self::$catalogs[$context] ?? null;
-        if ($catalog !== null && ($translated = $catalog($text)) !== null) {
-            return $translated;
-        }
-
-        $defaults = self::$messages[''][$text] ?? [];
-        return count($defaults) === 1 ? translate($text, array_key_first($defaults)) : $text;
+        $plugin_domain = self::$messages[$text] ?? null;
+        return $plugin_domain === null ? $text : translate($text, $plugin_domain);
     }
 }

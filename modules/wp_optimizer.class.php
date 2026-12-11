@@ -3,7 +3,7 @@
  * Wp optimizer.
  *
  * @author    sh1zen
- * @copyright Copyright (C) 2024.
+ * @copyright Copyright (C) 2026.
  * @license   http://www.gnu.org/licenses/gpl.html GNU/GPL
  *
  * @package WPOptimizer
@@ -11,9 +11,13 @@
 
 namespace WPOptimizer\modules;
 
-use WPS\core\Settings;
 use WPS\modules\Module;
+use WPOptimizer\core\ServerRules;
 use WPOptimizer\modules\supporters\WP_Htaccess;
+
+require_once __DIR__ . '/supporters/optisec/ServerRules.class.php';
+
+ServerRules::register('wp_optimizer', array('srv_enhancements', 'srv_compression', 'srv_browser_cache'));
 
 /**
  * Module for updates handling
@@ -29,23 +33,6 @@ class Mod_WP_Optimizer extends Module
     protected string $context = 'wpopt';
 
     /**
-     * Server conf hooks.
-     *
-     * @var array
-     */
-    private array $server_conf_hooks = array(
-        'srv_enhancements'  => array(
-            'active' => false,
-        ),
-        'srv_compression'   => array(
-            'active' => false,
-        ),
-        'srv_browser_cache' => array(
-            'active' => false,
-        ),
-    );
-
-    /**
      * Validate settings.
      *
      * @param mixed $input Input.
@@ -54,11 +41,9 @@ class Mod_WP_Optimizer extends Module
      */
     public function validate_settings($input, $filtering = false): array
     {
-        $this->load_dependencies();
-
         $new_valid = parent::validate_settings($input, $filtering);
 
-        $this->sync_server_rules($new_valid);
+        ServerRules::sync(ServerRules::rules_for($this->slug), $new_valid);
 
         return $new_valid;
     }
@@ -72,10 +57,9 @@ class Mod_WP_Optimizer extends Module
      */
     public function cleanup(array $settings = array(), array $all_settings = array()): bool
     {
-        $this->load_dependencies();
         wps('wpopt')->options->remove('last_cron_event', 'cron', 'wp_optimizer');
 
-        return $this->sync_server_rules($this->inactive_server_rules_settings());
+        return ServerRules::deactivate(ServerRules::rules_for($this->slug));
     }
 
     /**
@@ -87,57 +71,7 @@ class Mod_WP_Optimizer extends Module
      */
     public function activate(array $settings = array(), array $all_settings = array()): bool
     {
-        $this->load_dependencies();
-
-        return $this->sync_server_rules(!empty($settings) ? $settings : $this->option());
-    }
-
-    /**
-     * Inactive server rules settings.
-     *
-     * @return array
-     */
-    private function inactive_server_rules_settings(): array
-    {
-        $settings = array();
-
-        foreach ($this->server_conf_hooks as $server_hooks => $value) {
-            $settings[$server_hooks]['active'] = false;
-        }
-
-        return $settings;
-    }
-
-    /**
-     * Sync server rules.
-     *
-     * @param array $settings Settings.
-     * @return bool
-     */
-    private function sync_server_rules(array $settings): bool
-    {
-        $htaccess = new WP_Htaccess($settings);
-
-        foreach ($this->server_conf_hooks as $server_hooks => $value) {
-
-            $htaccess->toggle_rule($server_hooks, Settings::get_option($settings, "$server_hooks.active"));
-        }
-
-        if ($htaccess->edited()) {
-            return $htaccess->write();
-        }
-
-        return true;
-    }
-
-    /**
-     * Load dependencies.
-     *
-     * @return void
-     */
-    private function load_dependencies(): void
-    {
-        require_once WPOPT_SUPPORTERS . 'optisec/localConf.php';
+        return ServerRules::sync(ServerRules::rules_for($this->slug), !empty($settings) ? $settings : $this->option());
     }
 
     /**
@@ -162,7 +96,7 @@ class Mod_WP_Optimizer extends Module
     protected function init(): void
     {
         if (is_admin()) {
-            $this->load_dependencies();
+            ServerRules::load_writer();
 
             if (!WP_Htaccess::is_rules_file_writable()) {
                 add_action('admin_notices', function () {
@@ -225,7 +159,7 @@ class Mod_WP_Optimizer extends Module
      */
     protected function print_header(): string
     {
-        $this->load_dependencies();
+        ServerRules::load_writer();
         $header = '';
 
         if (WP_Htaccess::is_nginx()) {
@@ -236,18 +170,13 @@ class Mod_WP_Optimizer extends Module
         }
 
         if (!WP_Htaccess::is_rules_file_writable()) {
-            $htaccess = new WP_Htaccess($this->option());
-
-            foreach ($this->server_conf_hooks as $server_hooks => $value) {
-
-                $htaccess->toggle_rule($server_hooks, $this->option("{$server_hooks}.active"));
-            }
+            $htaccess = ServerRules::prepare(ServerRules::rules_for($this->slug), $this->option());
 
             if ($htaccess->edited() and !$htaccess->write()) {
 
                 $virtual_page = esc_textarea($htaccess->get_rules());
 
-                return $header . "<p><b>" . sprintf(esc_html__("Your %s file is not modifiable, to make desired enhancements copy and paste those lines to the server configuration file.", 'wp-optimizer'), esc_html(WP_Htaccess::get_rules_file_name())) . "</b><br><br><textarea style='width: 100%; height: 200px'>$virtual_page</textarea></p>";
+                return $header . "<p><b>" . sprintf(esc_html__("Your %s file is not modifiable, to make desired enhancements copy and paste those lines to the server configuration file.", 'wp-optimizer'), esc_html(WP_Htaccess::get_rules_file_name())) . "</b><br><br><textarea class='wpopt-server-rules-source'>$virtual_page</textarea></p>";
             }
         }
 

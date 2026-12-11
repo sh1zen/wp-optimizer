@@ -1,3 +1,9 @@
+/**
+ * @author    sh1zen
+ * @copyright Copyright (C) 2026.
+ * @license   http://www.gnu.org/licenses/gpl.html GNU/GPL
+ */
+
 jQuery(function ($) {
     $(document).on('click', '.wpopt-mail-message-more', function (event) {
         event.preventDefault();

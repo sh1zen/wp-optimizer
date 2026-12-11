@@ -1,6 +1,6 @@
 /**
  * @author    sh1zen
- * @copyright Copyright (C) 2024.
+ * @copyright Copyright (C) 2026.
  * @license   http://www.gnu.org/licenses/gpl.html GNU/GPL
  */
 
@@ -10,7 +10,7 @@
 
     $(function () {
 
-        let filterField = '<input type="search" class="fc-search-field" placeholder="' + fc_plugin.placeholder + '" style="width: 100%" />',
+        let filterField = '<input type="search" class="fc-search-field" placeholder="' + fc_plugin.placeholder + '" />',
             replacedField, $categoryWrapper, $categoryDiv, $inlineChecklists;
 
         // Position filter box depending on admin screen

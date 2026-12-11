@@ -1,7 +1,6 @@
 <?php
 /**
- * Regenerate the managed security-rule block so existing installations no
- * longer retain the invalid `Options All -Indexes` directive.
+ * Upgrade routine for 2.8.9.
  *
  * @author    sh1zen
  * @copyright Copyright (C) 2026.

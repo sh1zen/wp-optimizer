@@ -3,7 +3,7 @@
  * Database.
  *
  * @author    sh1zen
- * @copyright Copyright (C) 2024.
+ * @copyright Copyright (C) 2026.
  * @license   http://www.gnu.org/licenses/gpl.html GNU/GPL
  *
  * @package WPOptimizer
@@ -167,7 +167,7 @@ class Mod_Database extends Module
               action="<?php echo wps_module_panel_url("database", "db-runsql", 'wpopt'); ?>">
             <div>
                 <strong><?php _e('Separate multiple queries with "<u>; (semicolon)</u>"', 'wp-optimizer'); ?></strong><br/>
-                <p style="color: green;"><?php _e('Use only INSERT, UPDATE, REPLACE, DELETE, CREATE and ALTER statements.', 'wp-optimizer'); ?></p>
+                <p class="wpopt-db-sql-instructions"><?php _e('Use only INSERT, UPDATE, REPLACE, DELETE, CREATE and ALTER statements.', 'wp-optimizer'); ?></p>
             </div>
             <table class="form-table">
                 <tr>

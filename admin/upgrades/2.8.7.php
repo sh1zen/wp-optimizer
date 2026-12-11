@@ -1,7 +1,6 @@
 <?php
 /**
- * Replace the legacy shared direct-cache runtime with tenant-specific runtime
- * files and rebuild the current site's configuration from its saved settings.
+ * Upgrade routine for 2.8.7.
  *
  * @author    sh1zen
  * @copyright Copyright (C) 2026.

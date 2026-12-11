@@ -3,7 +3,7 @@
  * Wp mail.
  *
  * @author    sh1zen
- * @copyright Copyright (C) 2024.
+ * @copyright Copyright (C) 2026.
  * @license   http://www.gnu.org/licenses/gpl.html GNU/GPL
  *
  * @package WPOptimizer
@@ -312,8 +312,8 @@ class Mod_WP_Mail extends Module
                     </form>
                 </section>
             </block>
-            <div class="wps wpopt-log-actions-panel" style="display:block;width:100%;box-sizing:border-box;margin-top:18px;padding:16px 18px;border:1px solid #dbe7f4;border-radius:10px;background:#ffffff;">
-                <div class="wps-inline wpopt-log-actions-row" style="display:flex;flex-wrap:wrap;align-items:center;gap:10px 12px;margin:0;">
+            <div class="wps wpopt-log-actions-panel">
+                <div class="wps-inline wpopt-log-actions-row">
                     <strong>Actions:</strong>
                     <a href="<?php RequestActions::get_url($this->action_hook, 'reset', false, true); ?>"
                        class="wps wps-button wpopt-btn is-danger">
@@ -336,25 +336,20 @@ class Mod_WP_Mail extends Module
         global $wpdb;
 
         $boundaries = wpopt_chart_day_boundaries($days, time());
-        $last_day = array_key_last($boundaries);
         $end = array_pop($boundaries);
         $start = reset($boundaries);
         [$bucket_sql, $arguments] = wpopt_chart_day_case($boundaries, true);
-        $legacy = "(sent_date_gmt IS NULL OR sent_date_gmt < '1000-01-01 00:00:00')";
 
         $rows = $wpdb->get_results(
             $wpdb->prepare(
-                "SELECT CASE WHEN $legacy THEN DATE(sent_date) ELSE $bucket_sql END AS bucket, COUNT(*) AS total
+                "SELECT $bucket_sql AS bucket, COUNT(*) AS total
                  FROM " . WPOPT_TABLE_LOG_MAILS . "
-                 WHERE (sent_date_gmt >= %s AND sent_date_gmt < %s)
-                    OR ($legacy AND sent_date >= %s AND sent_date < %s)
+                 WHERE sent_date_gmt >= %s AND sent_date_gmt < %s
                  GROUP BY bucket
                  ORDER BY bucket ASC",
                 array_merge($arguments, [
                     wps_utc_time('mysql', $start),
                     wps_utc_time('mysql', $end),
-                    array_key_first($boundaries) . ' 00:00:00',
-                    $last_day . ' 00:00:00',
                 ])
             ),
             ARRAY_A
@@ -415,44 +410,6 @@ class Mod_WP_Mail extends Module
 
         ob_start();
         ?>
-        <style>
-            .wpopt-mails-chart-wrap { width:90.909%; margin:4px auto 26px; zoom:1.1; }
-            .wpopt-mails-chart-summary {
-                display:inline-flex;
-                align-items:center;
-                gap:14px;
-                margin:0 0 14px;
-                padding:14px 18px;
-                border:1px solid rgba(15, 23, 42, 0.08);
-                border-radius:16px;
-                background:linear-gradient(135deg, #ecfeff 0%, #f8fafc 100%);
-                color:#0f172a;
-            }
-            .wpopt-mails-chart-total {
-                display:flex;
-                flex-direction:column;
-                min-width:92px;
-            }
-            .wpopt-mails-chart-total strong {
-                font-size:28px;
-                line-height:1;
-                color:#0f766e;
-            }
-            .wpopt-mails-chart-total span {
-                margin-top:4px;
-                font-size:11px;
-                letter-spacing:.08em;
-                text-transform:uppercase;
-                color:#0f766e;
-            }
-            .wpopt-mails-chart-copy {
-                max-width:420px;
-                font-size:13px;
-                color:#334155;
-            }
-            .wpopt-mails-chart-copy b { color:#0f172a; }
-            .wpopt-mails-chart-wrap svg { display:block; width:min(100%, 1540px); max-width:100%; margin:0 auto; }
-        </style>
         <div class="wpopt-mails-chart-wrap">
             <div class="wpopt-mails-chart-summary">
                 <div class="wpopt-mails-chart-total">

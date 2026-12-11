@@ -1,4 +1,9 @@
 <?php
+/**
+ * @author    sh1zen
+ * @copyright Copyright (C) 2026.
+ * @license   http://www.gnu.org/licenses/gpl.html GNU/GPL
+ */
 
 // Load the cache backend before WordPress or the full WPS runtime is initialized.
 const WPS_DRIVERS_PATH = __DIR__ . '/drivers/';

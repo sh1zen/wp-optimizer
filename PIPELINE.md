@@ -11,6 +11,34 @@ run activation changes and update the sidebar.
 The bootstrap configures WPS with `wps_register()` and stores the result
 under the `wpopt` context.
 
+The page handler loads [module styles](assets/style.css) on WP Optimizer
+screens. The [site-wide admin stylesheet](assets/admin-menu.css) also
+styles the Dashboard widgets and the category filter on post screens.
+
+## Module helpers
+
+The plugin entry point loads the Cache, Media and Minify APIs from
+`modules/supporters/` on every request. It also loads cache metrics, the
+shared log chart functions and Activity Log password encryption there.
+The uninstall entry point loads the Media API for its Cron cleanup helper.
+The shared Cron cleanup function is in `inc/functions.php`.
+
+## Server rule settings
+
+Call `ServerRules::register()` in the module's class file. Add the
+`server-rules` scope to its entry in [the module catalog](inc/module-catalog.php).
+Saving or activating the module applies its registered group. Deactivation
+clears the group even when settings are empty. `ServerRules` loads the server
+writer on demand. The writer saves the configuration when it detects changes.
+
+When the module lifecycle is unavailable, recovery uses the WPS class loader
+to load modules in the `server-rules` scope without creating instances. It
+restores regular groups, the cache direct access rule, then the groups that
+require file modifications. Pass `true` as the third argument to `register()`
+for groups whose restore must respect `DISALLOW_FILE_MODS`. The fallback
+factory reset clears the registered groups and the built-in MIME and cache
+direct access rules.
+
 ## WordPress AI
 
 WP Customizer reads its saved checkbox during module autoload, before WordPress initializes connectors on `init`. When selected, it marks the built-in AI API unavailable through `wp_supports_ai` and skips the AI provider credential handoff. WordPress still initializes its non-AI connectors.
@@ -24,9 +52,10 @@ the installed pack in the global plugins language directory. An unavailable
 pack leaves source text visible. Translations are managed through
 translate.wordpress.org.
 
-Shared WPS messages use the generated translator in
-`inc/wps-translations.php`, so they use the same domain and language packs
-as WP Optimizer.
+During startup, `inc/wps-translations.php` registers shared messages under
+the `wp-optimizer` domain. WPS keeps the first domain registered for each
+message. Translate WordPress extracts the messages from the bundled WPS
+framework.
 
 Plugin schema upgrades run during startup. The same request normalizes module
 settings at `init`, when translated field labels can be resolved.
@@ -83,7 +112,11 @@ Existing cache entries, lifetimes and paths retain their format and policy.
 The shared drop-in loads WPS before WordPress initializes the selected backend.
 Runtime flush clears WPS request memory or the local WordPress fallback. Group
 flush is advertised when the selected backend implements it. Installation and
-cleanup recognize the generated WP Optimizer loaders, including earlier versions.
+cleanup recognize the current generated WP Optimizer loaders. The
+[3.0.1 update](admin/upgrades/3.0.1.php) replaces recognized older object and
+database loaders in place, keeping their configuration. It leaves other
+plugins' loaders and symbolic links in place.
+Recovery uses the same installation and ownership checks as normal cache setup.
 
 The drop-in opts into durable zero expiry when constructing WPS Cache. Default
 WordPress `set`, `add`, `replace` and bulk writes persist without a deadline in
@@ -188,6 +221,14 @@ reports deleted rows.
 
 ### Media metadata migration
 
+The [3.0.1 update](admin/upgrades/3.0.1.php) atomically renames an existing
+projection to the blog-prefixed `wpopt_media_metadata` table. It uses the media
+mode lock and preserves any pending data migration. If both tables exist, the
+upgrade stops and preserves both. It then adopts projection rows that predate
+the journal. It preserves compatible postmeta IDs, allocates WordPress IDs
+for projection-only values, and stops on conflicting values before changing
+the affected batch. A pending job resumes in the saved storage mode.
+
 Saving the Database module's media metadata setting records the requested mode
 and queues a site-specific WordPress Cron event. The worker rereads the pending
 direction under the mode lock before each transaction. It processes up to 128
@@ -195,8 +236,7 @@ attachment IDs per transaction and up to eight batches per invocation, checking
 its five-second time budget between batches. It schedules a continuation before
 processing. Plugin initialization can requeue a missing event.
 
-The source rows that remain identify the next batch. A bounded index walk also
-adopts legacy projection-only data. Each transaction copies current raw values
+The source rows that remain identify the next batch. Each transaction copies current raw values
 and metadata IDs, then removes the corresponding source rows. A failed batch
 rolls back and can be retried. Changing direction updates the same job, so the
 next batch uses the latest setting. WordPress metadata writes and batch moves
@@ -235,9 +275,10 @@ Cron Manager format the stored occurrence with `wps_time()`.
 
 The charts use the active WordPress time zone to calculate the start and end of
 each local day. The database groups activity Unix timestamps and mail UTC
-dates against those boundaries. A mail record without a UTC date uses its
-stored local date. Each chart uses a range from the start of the day up to the
-start of the next day.
+dates against those boundaries. The [3.0.1 update](admin/upgrades/3.0.1.php)
+fills missing mail UTC dates from their stored local dates using the site's
+configured time zone. Each chart uses a range from the start of the day up to
+the start of the next day.
 
 ## Media processing
 
@@ -249,6 +290,11 @@ admin requests rebuild a missing event for an active scan. Site- and job-specifi
 locks serialize workers and resets. Pause keeps the checkpoint and cancels the
 continuation. Reset also clears the checkpoint. An enabled automatic optimization
 can start a scan at its next configured run.
+
+The [3.0.1 update](admin/upgrades/3.0.1.php) converts older library jobs to the
+current state and continuation arguments. It keeps the attachment cursor and
+preserves the next event time when a callback is registered. Normal recovery
+requeues active scans whose callback or event is missing.
 
 The orphan scanner walks the uploads tree in sorted sibling order and examines
 up to 128 writable image files per batch. It checks direct paths and serialized
@@ -350,8 +396,10 @@ lookups run with instrumentation and SQL attribution paused until the lookups
 finish. The component report reads the installed catalog. SQL attribution lives
 in the native WordPress query log.
 Slow-query collection can record a shutdown cutoff using the log's entry count.
-The schema check for the component column uses an hourly transient for both
-results. The database upgrade adds the column to existing request history.
+The [2.6.5 upgrade](admin/upgrades/2.6.5.php) creates or updates the performance
+tables while preserving existing rows. The [2.9.4 upgrade](admin/upgrades/2.9.4.php)
+adds the component profile column to the request log. The runtime schema check
+for that column uses an hourly transient for both results.
 
 History retention checkpoints count actual rows and delete excess oldest rows
 using a bounded ascending-ID delete. Underfull tables keep an hourly transient
@@ -387,8 +435,9 @@ snapshot's expiry and filesystem age. Storage publishes each index entry under
 the same lock as its target and verifies that the target exists. URL and rule
 purges clear the direct variants for the affected paths. Scheduled age cleanup
 removes old snapshots and indexes, and PHP misses remove expired or orphaned
-references after checking for a concurrent replacement. The upgrade refreshes
-installed readers and clears their obsolete index files.
+references after checking for a concurrent replacement. The
+[2.9.5 upgrade](admin/upgrades/2.9.5.php) refreshes installed readers and clears
+their obsolete index files.
 
 ## Minification
 
@@ -469,6 +518,10 @@ matching cookie names.
 The options autoload summary reads autoload count/bytes and total count/bytes
 with one conditional aggregate over the options table. Empty tables yield four
 integer zeros.
+
+WP Info and the Server Info dashboard widget load `modules/supporters/database/mysql-usage.php`
+independently. Each report reads `SHOW TABLE STATUS` once and sums data and
+index bytes in the same pass. The report formats the resulting totals for display.
 
 ## Page Test
 

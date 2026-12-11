@@ -1,6 +1,6 @@
 /**
  * @author    sh1zen
- * @copyright Copyright (C) 2024.
+ * @copyright Copyright (C) 2026.
  * @license   http://www.gnu.org/licenses/gpl.html GNU/GPL
  */
 
@@ -571,7 +571,7 @@
 
                         case 'download':
                             let a = document.createElement('a');
-                            a.style.display = 'none';
+                            a.hidden = true;
                             document.body.appendChild(a);
                             let blob = new Blob([res], {type: 'octet/stream'});
                             let url = URL.createObjectURL(blob);

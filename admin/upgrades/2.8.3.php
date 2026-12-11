@@ -11,6 +11,8 @@
 
 global $wpdb;
 
+require_once __DIR__ . '/../upgrade-indexes.php';
+
 WPS\core\UtilEnv::db_create(
     wpopt_db_table_name('cache_entries'),
     [
@@ -35,29 +37,15 @@ WPS\core\UtilEnv::db_create(
     false
 );
 
-$wpopt_283_get_table_indexes = static function (string $table) use ($wpdb): array {
-    $indexes = array();
-    $rows = (array)$wpdb->get_results('SHOW INDEX FROM ' . $table, ARRAY_A);
+$cache_entries = wpopt_db_table_name('cache_entries');
+$indexes = wpopt_upgrade_table_indexes($cache_entries);
 
-    foreach ($rows as $row) {
-        $key_name = (string)($row['Key_name'] ?? '');
-
-        if ('' !== $key_name) {
-            $indexes[$key_name] = true;
-        }
-    }
-
-    return $indexes;
-};
-
-$wpopt_283_add_index = static function (string $name, string $definition) use ($wpdb, $wpopt_283_get_table_indexes): void {
-    $indexes = $wpopt_283_get_table_indexes(wpopt_db_table_name('cache_entries'));
-
+$wpopt_283_add_index = static function (string $name, string $definition) use ($wpdb, $cache_entries, $indexes): void {
     if (isset($indexes[$name])) {
         return;
     }
 
-        $wpdb->query('ALTER TABLE ' . wpopt_db_table_name('cache_entries') . ' ADD ' . $definition);
+    $wpdb->query("ALTER TABLE $cache_entries ADD $definition");
 };
 
 $wpopt_283_add_index(

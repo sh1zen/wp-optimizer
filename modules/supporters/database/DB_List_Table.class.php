@@ -3,7 +3,7 @@
  * Db list table.
  *
  * @author    sh1zen
- * @copyright Copyright (C) 2024.
+ * @copyright Copyright (C) 2026.
  * @license   http://www.gnu.org/licenses/gpl.html GNU/GPL
  *
  * @package WPOptimizer
@@ -66,7 +66,7 @@ class DB_List_Table extends \WPS\core\List_Table
     {
         switch ($column_name) {
             case 'table_name':
-                return "<span style='font-weight:bold;'>" . $item[$column_name] . "</span>";
+                return "<span class='wpopt-table-item-label'>" . $item[$column_name] . "</span>";
             case 'data_length':
             case 'data_free':
                 return size_format(absint($item[$column_name]));

@@ -3,7 +3,7 @@
  * Media table.
  *
  * @author    sh1zen
- * @copyright Copyright (C) 2024.
+ * @copyright Copyright (C) 2026.
  * @license   http://www.gnu.org/licenses/gpl.html GNU/GPL
  *
  * @package WPOptimizer
@@ -208,9 +208,9 @@ class Media_Table extends \WPS\core\List_Table
     {
         switch ($column_name) {
             case 'name':
-                return "<span style='font-weight:bold;'>" . basename($item['obj_id']) . "</span>";
+                return "<span class='wpopt-table-item-label'>" . basename($item['obj_id']) . "</span>";
             case 'path':
-                return "<span style='font-weight:bold;'>" . pathinfo($item['obj_id'], PATHINFO_DIRNAME) . "</span>";
+                return "<span class='wpopt-table-item-label'>" . pathinfo($item['obj_id'], PATHINFO_DIRNAME) . "</span>";
             case 'size':
                 return size_format(absint($item['value'][$column_name]));
             case 'cdate':

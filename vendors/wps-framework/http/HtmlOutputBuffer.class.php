@@ -1,5 +1,11 @@
 <?php
 /**
+ * @author    sh1zen
+ * @copyright Copyright (C) 2026.
+ * @license   http://www.gnu.org/licenses/gpl.html GNU/GPL
+ */
+
+/**
  * Owns the single runtime output buffer used by HTML transformation services.
  */
 

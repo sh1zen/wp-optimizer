@@ -2,9 +2,14 @@
 /**
  * Reversible storage for the two WordPress media metadata keys.
  *
+ * @author    sh1zen
+ * @copyright Copyright (C) 2026.
+ * @license   http://www.gnu.org/licenses/gpl.html GNU/GPL
+ *
  * @package WPOptimizer
  */
 
+/** Reversible storage for the two WordPress media metadata keys. */
 namespace WPOptimizer\modules\supporters;
 
 /**
@@ -96,18 +101,18 @@ class MediaMetadata
     }
 
     /**
-     * Table.
+     * Get a table name. Also used by versioned schema updates (internal).
      *
-     * @param string $suffix Suffix.
+     * @param string $suffix Table suffix.
      * @return string
      */
-    private function table(string $suffix): string
+    public function table(string $suffix): string
     {
         global $wpdb;
         $name = $wpdb->prefix . $suffix;
-        // MySQL identifiers are limited to 64 characters. Keep journal names
+        // MySQL identifiers are limited to 64 characters. Keep table names
         // distinct even when a valid site prefix leaves little room for a suffix.
-        if ('wpopt_media_postmeta' === $suffix && strlen($name) > 64) {
+        if (strlen($name) > 64) {
             return substr($wpdb->prefix, 0, 64 - 17 - strlen($suffix)) . substr(md5($wpdb->prefix), 0, 16) . '_' . $suffix;
         }
         return $name;
@@ -133,6 +138,12 @@ class MediaMetadata
     {
         global $wpdb;
         $wpdb->wpopt_mediameta = $this->table('wpopt_media_postmeta');
+    }
+
+    /** Return the site's media projection table. */
+    public function projection_table(): string
+    {
+        return $this->table('wpopt_media_metadata');
     }
 
     /**
@@ -225,11 +236,12 @@ class MediaMetadata
     }
 
     /**
-     * Keep reads on this connection and prevent reconnects from replaying a write after rollback.
+     * Keep reads on this connection and prevent reconnects from replaying a write after rollback (internal).
      *
-     * @param callable $callback Callback.
+     * @param callable $callback Work to run.
+     * @return mixed
      */
-    private function transaction(callable $callback)
+    public function transaction(callable $callback)
     {
         global $wpdb;
         return $this->uncached(function () use ($wpdb, $callback) {
@@ -254,10 +266,11 @@ class MediaMetadata
     /**
      * Serialize schema preparation and mode changes. Ordinary writes use row locks.
      *
-     * @param callable $callback Callback.
-     * @throws \RuntimeException If the operation cannot be completed.
+     * @param callable $callback Work to run.
+     * @return mixed
+     * @throws \RuntimeException When storage cannot be switched.
      */
-    private function lock_migration(callable $callback)
+    public function lock_migration(callable $callback)
     {
         global $wpdb;
         if ($this->writing) {
@@ -290,17 +303,18 @@ class MediaMetadata
     }
 
     /**
-     * Prepare tables.
+     * Prepare the projection and journal under the media mode lock (internal).
      *
      * @return void
-     * @throws \RuntimeException If the operation cannot be completed.
+     * @throws \RuntimeException When the tables cannot be prepared.
      */
-    private function prepare_tables(): void
+    public function prepare_tables(): void
     {
         global $wpdb;
-        $media = $this->quote($this->table('media_metadata'));
+        $projection = $this->projection_table();
+        $media = $this->quote($projection);
         // Do not use dbDelta: it can alter an existing table's columns/indexes.
-        if (!$this->exists($this->table('media_metadata'))) {
+        if (!$this->exists($projection)) {
             $this->query("CREATE TABLE $media (
                 meta_id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
                 object_id BIGINT UNSIGNED NOT NULL,
@@ -309,18 +323,7 @@ class MediaMetadata
                 PRIMARY KEY (meta_id), UNIQUE KEY idx_meta (object_id) USING BTREE
             ) ENGINE=InnoDB " . $wpdb->get_charset_collate());
         }
-        $columns = $wpdb->get_results("SHOW COLUMNS FROM $media", OBJECT_K);
-        $indexes = $wpdb->get_results("SHOW INDEX FROM $media", ARRAY_A);
-        $unique = [];
-        foreach ($indexes as $index) {
-            if (!(int)$index['Non_unique']) {
-                $unique[$index['Key_name']][] = $index['Column_name'];
-            }
-        }
-        if (!isset($columns['meta_id'], $columns['object_id'], $columns[self::KEYS[0]], $columns[self::KEYS[1]]) ||
-            !in_array(['object_id'], $unique, true)) {
-            throw new \RuntimeException(__('The existing media metadata table has an incompatible schema. Its structure was left unchanged.', 'wp-optimizer'));
-        }
+        $this->validate_projection_schema($projection);
         $journal = $this->quote($this->table('wpopt_media_postmeta'));
         // A separate journal preserves duplicate keys and original postmeta IDs;
         // those cannot be represented by the existing wide media table alone.
@@ -331,7 +334,7 @@ class MediaMetadata
             meta_value LONGTEXT DEFAULT NULL,
             PRIMARY KEY (meta_id), KEY object_key (wpopt_media_id, meta_key(191))
         ) ENGINE=InnoDB " . $wpdb->get_charset_collate());
-        foreach ([$wpdb->postmeta, $wpdb->options, $this->table('media_metadata'), $this->table('wpopt_media_postmeta')] as $table) {
+        foreach ([$wpdb->postmeta, $wpdb->options, $this->projection_table(), $this->table('wpopt_media_postmeta')] as $table) {
             $engine = $wpdb->get_var($wpdb->prepare(
                 'SELECT ENGINE FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = %s', $table
             ));
@@ -342,9 +345,37 @@ class MediaMetadata
     }
 
     /**
+     * Validate the schema of the projection table.
+     *
+     * @param string $table Table name.
+     * @return void
+     * @throws \RuntimeException When the schema does not match.
+     */
+    public function validate_projection_schema(string $table): void
+    {
+        global $wpdb;
+        $media = $this->quote($table);
+        $columns = $wpdb->get_results("SHOW COLUMNS FROM $media", OBJECT_K);
+        $this->check_read();
+        $indexes = $wpdb->get_results("SHOW INDEX FROM $media", ARRAY_A);
+        $this->check_read();
+        $unique = [];
+        foreach ($indexes as $index) {
+            if (!(int)$index['Non_unique']) {
+                $unique[$index['Key_name']][] = $index['Column_name'];
+            }
+        }
+        if (!isset($columns['meta_id'], $columns['object_id'], $columns[self::KEYS[0]], $columns[self::KEYS[1]]) ||
+            !in_array(['object_id'], $unique, true)) {
+            throw new \RuntimeException(__('The existing media metadata table has an incompatible schema. Its structure was left unchanged.', 'wp-optimizer'));
+        }
+    }
+
+    /**
      * Save the requested direction and queue a worker without moving library rows.
      *
-     * @param bool $enabled Enabled.
+     * @param bool $enabled Whether optimized storage is requested.
+     * @return void
      */
     public function set_enabled(bool $enabled): void
     {
@@ -367,7 +398,7 @@ class MediaMetadata
         if ($was_enabled === $enabled) {
             return;
         }
-        $has_media = $enabled || $was_enabled || $this->exists($this->table('media_metadata'));
+        $has_media = $enabled || $was_enabled || $this->exists($this->projection_table());
         $this->check_read();
         if (!$has_media) {
             update_option(self::STATE_OPTION, '0', false);
@@ -380,17 +411,9 @@ class MediaMetadata
             if ($schedule) { $this->schedule_migration(); }
             $initialized = !$this->managed() && add_option(self::STATE_OPTION, '0', '', false);
             try {
-                $this->transaction(function () use ($wpdb, $enabled) {
+                $this->transaction(function () use ($enabled) {
                     $this->database_enabled(' FOR UPDATE');
-                    $job = 'pending';
-                    if ($enabled) {
-                        // Walk existing projections once to adopt any legacy values that have no journal row.
-                        $media = $this->quote($this->table('media_metadata'));
-                        $last = (int)$wpdb->get_var("SELECT MAX(object_id) FROM $media");
-                        $this->check_read();
-                        if ($last > 0) { $job = "legacy:0:$last"; }
-                    }
-                    $this->save_option(self::MIGRATION_OPTION, $job);
+                    $this->save_option(self::MIGRATION_OPTION, 'pending');
                     $this->save_option(self::STATE_OPTION, $enabled ? '1' : '0');
                 });
             }
@@ -535,12 +558,14 @@ class MediaMetadata
                 if ('' === $job) {
                     return false;
                 }
+                if ('pending' !== $job) {
+                    throw new \RuntimeException(__('Invalid media metadata migration checkpoint.', 'wp-optimizer'));
+                }
                 $this->register_table();
-                $media = $this->quote($this->table('media_metadata'));
+                $media = $this->quote($this->projection_table());
                 $journal = $this->quote($wpdb->wpopt_mediameta);
                 $postmeta = $this->quote($wpdb->postmeta);
                 $limit = self::BATCH_SIZE;
-                $next = $job;
                 if (!$enabled) {
                     $ids = $wpdb->get_col("SELECT object_id FROM $media ORDER BY object_id LIMIT $limit");
                     $this->check_read();
@@ -551,7 +576,7 @@ class MediaMetadata
                     if ($ids) {
                         $this->restore_objects($ids);
                     }
-                } elseif ('pending' === $job) {
+                } else {
                     // The native source rows are the queue. Use WordPress's meta_key index.
                     $keys = self::MEDIA_KEYS_SQL;
                     $ids = $wpdb->get_col("SELECT post_id FROM $postmeta
@@ -560,28 +585,16 @@ class MediaMetadata
                     if ($ids) {
                         $this->optimize_objects($ids);
                     }
-                } elseif (preg_match('/^legacy:(\d+):(\d+)$/D', $job, $range)) {
-                    $ids = $wpdb->get_col($wpdb->prepare("SELECT object_id FROM $media
-                        WHERE object_id > %d AND object_id <= %d ORDER BY object_id LIMIT $limit", $range[1], $range[2]));
-                    $this->check_read();
-                    if ($ids) {
-                        $this->optimize_objects($this->legacy_objects($ids));
-                    }
-                    $next = count($ids) === $limit ? 'legacy:' . end($ids) . ':' . $range[2] : 'pending';
-                } else {
-                    throw new \RuntimeException(__('Invalid media metadata migration checkpoint.', 'wp-optimizer'));
                 }
-                $complete = !$ids && $next === $job;
+                $complete = !$ids;
                 if ($complete) {
                     $this->query($wpdb->prepare('DELETE FROM ' . $this->quote($wpdb->options) .
                         ' WHERE option_name = %s', self::MIGRATION_OPTION));
-                } elseif ($job !== $next) {
-                    $this->save_option(self::MIGRATION_OPTION, $next);
                 }
                 return !$complete;
             });
             if ($wpdb instanceof \WPOPT_DB) {
-                $tables = $ids ? [$wpdb->postmeta, $wpdb->wpopt_mediameta, $this->table('media_metadata')] : [];
+                $tables = $ids ? [$wpdb->postmeta, $wpdb->wpopt_mediameta, $this->projection_table()] : [];
                 if (!$more) { $tables[] = $wpdb->options; }
                 $wpdb->invalidate_committed_tables($tables);
             }
@@ -596,63 +609,25 @@ class MediaMetadata
     }
 
     /**
-     * Legacy objects.
+     * Move exact native rows into the journal and refresh the projection (internal).
      *
-     * @param array $ids Ids.
-     * @return array
+     * @param array $ids Attachment IDs.
+     * @return void
+     * @throws \RuntimeException When the move fails.
      */
-    private function legacy_objects(array $ids): array
-    {
-        global $wpdb;
-        $media = $this->quote($this->table('media_metadata'));
-        $journal = $this->quote($wpdb->wpopt_mediameta);
-        $objects = implode(', ', array_map('intval', $ids));
-        $legacy = $wpdb->get_col("SELECT m.object_id FROM $media m WHERE m.object_id IN ($objects)
-            AND (m._wp_attached_file IS NOT NULL OR m._wp_attachment_metadata IS NOT NULL)
-            AND NOT EXISTS (SELECT 1 FROM $journal j WHERE j.wpopt_media_id = m.object_id)");
-        $this->check_read();
-        return $legacy;
-    }
-
-    /**
-     * Adopt exact native rows and any compatible projection-only values.
-     *
-     * @param array $ids Ids.
-     * @throws \RuntimeException If the operation cannot be completed.
-     */
-    private function optimize_objects(array $ids): void
+    public function optimize_objects(array $ids): void
     {
         if (!$ids) { return; }
         global $wpdb;
         $postmeta = $this->quote($wpdb->postmeta);
         $journal = $this->quote($wpdb->wpopt_mediameta);
-        $media = $this->quote($this->table('media_metadata'));
+        $media = $this->quote($this->projection_table());
         $objects = implode(', ', array_unique(array_map('intval', $ids)));
         $keys = self::MEDIA_KEYS_SQL;
 
         $this->query("INSERT INTO $journal (meta_id, wpopt_media_id, meta_key, meta_value)
             SELECT meta_id, post_id, meta_key, meta_value FROM $postmeta
             WHERE post_id IN ($objects) AND BINARY meta_key IN $keys ORDER BY meta_id FOR UPDATE");
-        foreach (self::KEYS as $key) {
-            $conflict = $wpdb->get_var("SELECT m.object_id FROM $media m INNER JOIN $journal j
-                ON j.meta_id = (SELECT MIN(existing.meta_id) FROM $journal existing
-                    WHERE existing.wpopt_media_id = m.object_id AND existing.meta_key = '$key')
-                WHERE m.object_id IN ($objects) AND m.`$key` IS NOT NULL
-                AND NOT (BINARY m.`$key` <=> BINARY j.meta_value) LIMIT 1");
-            $this->check_read();
-            if (null !== $conflict) {
-                throw new \RuntimeException(__('Conflicting media metadata exists in both tables. Migration stopped without overwriting either copy.', 'wp-optimizer'));
-            }
-            // Use WordPress's sequence for IDs of legacy projection values.
-            $this->query("INSERT INTO $postmeta (post_id, meta_key, meta_value)
-                SELECT m.object_id, '$key', m.`$key` FROM $media m
-                WHERE m.object_id IN ($objects) AND m.`$key` IS NOT NULL AND NOT EXISTS (SELECT 1 FROM $journal j
-                    WHERE j.wpopt_media_id = m.object_id AND j.meta_key = '$key') FOR UPDATE");
-            $this->query("INSERT INTO $journal (meta_id, wpopt_media_id, meta_key, meta_value)
-                SELECT p.meta_id, p.post_id, p.meta_key, p.meta_value FROM $postmeta p
-                WHERE p.post_id IN ($objects) AND BINARY p.meta_key = '$key' AND NOT EXISTS
-                    (SELECT 1 FROM $journal j WHERE j.meta_id = p.meta_id)");
-        }
         $long_filename = $wpdb->get_var("SELECT meta_id FROM $journal WHERE wpopt_media_id IN ($objects)
             AND meta_key = '_wp_attached_file' AND CHAR_LENGTH(meta_value) > 255 LIMIT 1");
         $this->check_read();
@@ -684,9 +659,8 @@ class MediaMetadata
         global $wpdb;
         $postmeta = $this->quote($wpdb->postmeta);
         $journal = $this->quote($wpdb->wpopt_mediameta);
-        $media = $this->quote($this->table('media_metadata'));
+        $media = $this->quote($this->projection_table());
         $objects = implode(', ', array_unique(array_map('intval', $ids)));
-        $this->optimize_objects($this->legacy_objects($ids));
         // A duplicate ID aborts the batch instead of overwriting a native row.
         $this->query("INSERT INTO $postmeta (meta_id, post_id, meta_key, meta_value)
             SELECT meta_id, wpopt_media_id, meta_key, meta_value FROM $journal
@@ -696,12 +670,12 @@ class MediaMetadata
     }
 
     /**
-     * Invalidate.
+     * Invalidate metadata after a committed move (internal).
      *
-     * @param int $id Id.
+     * @param int $id Attachment ID.
      * @return void
      */
-    private function invalidate(int $id): void
+    public function invalidate(int $id): void
     {
         wp_cache_delete($id, self::META_TYPE . '_meta');
         wp_cache_delete($id, 'post_meta');
@@ -722,7 +696,7 @@ class MediaMetadata
         wp_cache_delete($id, self::META_TYPE . '_meta');
         $values = get_metadata_raw(self::META_TYPE, $id) ?: [];
         if (!$values) {
-            if ($wpdb->delete($this->table('media_metadata'), ['object_id' => $id]) === false) {
+            if ($wpdb->delete($this->projection_table(), ['object_id' => $id]) === false) {
                 throw new \RuntimeException(__('Could not remove media metadata. The operation was rolled back.', 'wp-optimizer'));
             }
             $this->invalidate($id);
@@ -736,7 +710,7 @@ class MediaMetadata
             // Preserve the media projection's filename length contract.
             throw new \RuntimeException(__('A media filename exceeds the existing table limit of 255 characters. No data was moved.', 'wp-optimizer'));
         }
-        $media = $this->table('media_metadata');
+        $media = $this->projection_table();
         if ($wpdb->get_var($wpdb->prepare('SELECT meta_id FROM ' . $this->quote($media) . ' WHERE object_id = %d', $id))) {
             $result = $wpdb->update($media, $fields, ['object_id' => $id]);
         }
@@ -760,7 +734,7 @@ class MediaMetadata
         $placeholders = implode(', ', array_fill(0, count($ids), '%d'));
         $rows = $wpdb->get_results($wpdb->prepare(
             'SELECT object_id, _wp_attached_file, _wp_attachment_metadata FROM ' .
-            $this->quote($this->table('media_metadata')) . " WHERE object_id IN ($placeholders)", $ids
+            $this->quote($this->projection_table()) . " WHERE object_id IN ($placeholders)", $ids
         ), ARRAY_A);
         if ($wpdb->last_error) { return null; }
         return array_column($rows, null, 'object_id') + array_fill_keys($ids, []);
@@ -857,17 +831,12 @@ class MediaMetadata
         global $wpdb;
         $postmeta = $this->quote($wpdb->postmeta);
         $journal = $this->quote($wpdb->wpopt_mediameta);
-        $media = $this->quote($this->table('media_metadata'));
         $keys = '' === $key ? self::MEDIA_KEYS_SQL : "('$key')";
         $fields = 'meta_id, CAST(meta_key AS BINARY) AS meta_key, CAST(meta_value AS BINARY) AS meta_value';
-        $sources = ["SELECT $fields FROM $postmeta WHERE post_id = $id AND BINARY meta_key IN $keys",
-            "SELECT $fields FROM $journal WHERE wpopt_media_id = $id AND BINARY meta_key IN $keys"];
-        foreach ('' === $key ? self::KEYS : [$key] as $field) {
-            $sources[] = "SELECT 0, '$field', CAST(m.`$field` AS BINARY) FROM $media m WHERE m.object_id = $id AND m.`$field` IS NOT NULL
-                AND NOT EXISTS (SELECT 1 FROM $journal j WHERE j.wpopt_media_id = $id)
-                AND NOT EXISTS (SELECT 1 FROM $postmeta p WHERE p.post_id = $id AND BINARY p.meta_key = '$field')";
-        }
-        $sql = implode(' UNION ALL ', $sources) . ' ORDER BY meta_id' . ('' !== $key && $single ? ' LIMIT 1' : '');
+        $sql = "SELECT $fields FROM $postmeta WHERE post_id = $id AND BINARY meta_key IN $keys
+            UNION ALL
+            SELECT $fields FROM $journal WHERE wpopt_media_id = $id AND BINARY meta_key IN $keys
+            ORDER BY meta_id" . ('' !== $key && $single ? ' LIMIT 1' : '');
         $rows = $this->uncached(static function () use ($wpdb, $sql) { return $wpdb->get_results($sql, ARRAY_A); });
         $this->check_read();
         if ('' !== $key) {
@@ -901,7 +870,7 @@ class MediaMetadata
     private function lock_object(int $id): void
     {
         global $wpdb;
-        $this->query($wpdb->prepare('INSERT INTO ' . $this->quote($this->table('media_metadata')) .
+        $this->query($wpdb->prepare('INSERT INTO ' . $this->quote($this->projection_table()) .
             ' (object_id) VALUES (%d) ON DUPLICATE KEY UPDATE object_id = VALUES(object_id)', $id));
         wp_cache_delete($id, self::META_TYPE . '_meta');
     }
@@ -933,9 +902,11 @@ class MediaMetadata
             if (null !== $object_id) {
                 $this->write_ids[$object_id] = true;
                 if ($enabled) { $this->lock_object($object_id); }
-                if ('' !== $job) { $this->optimize_objects($this->legacy_or_native_object($object_id, $enabled)); }
+                if ($enabled && '' !== $job && $this->has_native_metadata($object_id)) {
+                    $this->optimize_objects([$object_id]);
+                }
             }
-            [$result, $ids] = $callback($job);
+            [$result, $ids] = $callback();
             foreach ($ids as $id) {
                 $this->write_ids[$id] = true;
                 $this->project((int)$id);
@@ -955,7 +926,7 @@ class MediaMetadata
     private function lock_restoring_object(int $id): bool
     {
         global $wpdb;
-        $media = $this->quote($this->table('media_metadata'));
+        $media = $this->quote($this->projection_table());
         $found = $wpdb->get_var($wpdb->prepare("SELECT object_id FROM $media WHERE object_id = %d FOR UPDATE", $id));
         $this->check_read();
         if (null !== $found) { return true; }
@@ -967,23 +938,19 @@ class MediaMetadata
     }
 
     /**
-     * Legacy or native object.
+     * Whether the attachment still has native metadata rows.
      *
-     * @param int  $id Id.
-     * @param bool $enabled Enabled.
-     * @return array
+     * @param int $id Attachment ID.
+     * @return bool
      */
-    private function legacy_or_native_object(int $id, bool $enabled): array
+    private function has_native_metadata(int $id): bool
     {
         global $wpdb;
-        if ($enabled) {
-            $postmeta = $this->quote($wpdb->postmeta);
-            $keys = self::MEDIA_KEYS_SQL;
-            $native = $wpdb->get_var($wpdb->prepare("SELECT meta_id FROM $postmeta WHERE post_id = %d AND BINARY meta_key IN $keys LIMIT 1 FOR UPDATE", $id));
-            $this->check_read();
-            if (null !== $native) { return [$id]; }
-        }
-        return $this->legacy_objects([$id]);
+        $postmeta = $this->quote($wpdb->postmeta);
+        $keys = self::MEDIA_KEYS_SQL;
+        $native = $wpdb->get_var($wpdb->prepare("SELECT meta_id FROM $postmeta WHERE post_id = %d AND BINARY meta_key IN $keys LIMIT 1 FOR UPDATE", $id));
+        $this->check_read();
+        return null !== $native;
     }
 
     /**
@@ -1115,36 +1082,13 @@ class MediaMetadata
      */
     public function delete($raw, $id, $key, $value = '', $all = false)
     {
-        return $this->write($raw, $key, $all ? null : (int)$id, function (string $job) use ($id, $key, $value, $all) {
+        return $this->write($raw, $key, $all ? null : (int)$id, function () use ($id, $key, $value, $all) {
             global $wpdb;
-            if ($all && '' !== $job) { $this->adopt_legacy_for_deletion($key, $value); }
             $ids = $all ? $wpdb->get_col($wpdb->prepare('SELECT DISTINCT wpopt_media_id FROM ' . $this->quote($wpdb->wpopt_mediameta) . ' WHERE meta_key = %s', $key)) : [$id];
             return [delete_metadata(self::META_TYPE, $id, $key, wp_slash($value), $all), $ids];
         }, function () use ($id, $key, $value, $all) {
             return delete_metadata('post', $id, $key, wp_slash($value), $all);
         });
-    }
-
-    /**
-     * Give matching legacy values WordPress metadata IDs before Core deletes them in bulk.
-     *
-     * @param string $key Key.
-     *
-     * @param mixed  $value Value.
-     */
-    private function adopt_legacy_for_deletion(string $key, $value): void
-    {
-        global $wpdb;
-        $media = $this->quote($this->table('media_metadata'));
-        $journal = $this->quote($wpdb->wpopt_mediameta);
-        $value = maybe_serialize($value);
-        $match = '' === $value || null === $value || false === $value ? '' : $wpdb->prepare(" AND m.`$key` = %s", $value);
-        do {
-            $ids = $wpdb->get_col("SELECT m.object_id FROM $media m WHERE m.`$key` IS NOT NULL $match
-                AND NOT EXISTS (SELECT 1 FROM $journal j WHERE j.wpopt_media_id = m.object_id) LIMIT " . self::BATCH_SIZE);
-            $this->check_read();
-            $this->optimize_objects($ids);
-        } while ($ids);
     }
 
     /**
@@ -1282,7 +1226,9 @@ class MediaMetadata
      */
     public function attachment_url($raw, $url)
     {
-        if ($raw || !$this->routes_optimized_metadata()) { return $raw; }
+        if ($raw) { return $raw; }
+        $optimized = $this->routes_optimized_metadata();
+        if (!$optimized && !$this->has_attachment_lookup_override()) { return $raw; }
         $uploads = wp_get_upload_dir();
         $base = wp_parse_url($uploads['baseurl']);
         $target = wp_parse_url($url);
@@ -1290,7 +1236,7 @@ class MediaMetadata
         $base_path = rtrim($base['path'] ?? '', '/') . '/';
         $path = $target['path'] ?? '';
         if (strpos($path, $base_path) !== 0) { return $raw; }
-        return $this->find_file(substr($path, strlen($base_path))) ?: $raw;
+        return $this->resolve_attachment_file($raw, substr($path, strlen($base_path)), $optimized);
     }
 
     /**
@@ -1302,12 +1248,47 @@ class MediaMetadata
      */
     public function attachment_path($raw, $path)
     {
-        if ($raw || !$this->routes_optimized_metadata()) { return $raw; }
+        if ($raw) { return $raw; }
+        $optimized = $this->routes_optimized_metadata();
+        if (!$optimized && !$this->has_attachment_lookup_override()) { return $raw; }
         $uploads = wp_get_upload_dir();
         $base = rtrim(wp_normalize_path($uploads['basedir']), '/') . '/';
         $path = wp_normalize_path($path);
         if (strpos($path, $base) !== 0) { return $raw; }
-        return $this->find_file(substr($path, strlen($base))) ?: $raw;
+        return $this->resolve_attachment_file($raw, substr($path, strlen($base)), $optimized);
+    }
+
+    /**
+     * Whether the attachment lookup key is filtered.
+     *
+     * @return bool
+     */
+    private function has_attachment_lookup_override(): bool
+    {
+        return has_filter('wpopt_media_attachment_lookup_key') && $this->managed();
+    }
+
+    /**
+     * Resolve the attachment that owns a file.
+     *
+     * @param mixed  $raw       Raw lookup result.
+     * @param string $path      Relative file path.
+     * @param bool   $optimized Whether optimized storage is in use.
+     * @return mixed
+     */
+    private function resolve_attachment_file($raw, string $path, bool $optimized)
+    {
+        $key = apply_filters('wpopt_media_attachment_lookup_key', null, $path);
+        $has_key = is_string($key) && '' !== $key;
+        if ($optimized) {
+            return $this->find_file($has_key ? $key : $path) ?: ($has_key ? 0 : $raw);
+        }
+        if (!$has_key) { return $raw; }
+
+        global $wpdb;
+        return (int)$wpdb->get_var($wpdb->prepare(
+            "SELECT post_id FROM $wpdb->postmeta WHERE meta_key = '_wp_attached_file' AND meta_value = %s LIMIT 1", $key
+        ));
     }
 
     /**
@@ -1321,7 +1302,7 @@ class MediaMetadata
         if ($this->migrating()) { return $this->find_migrating_file($path); }
         global $wpdb;
         $rows = $wpdb->get_results($wpdb->prepare('SELECT object_id, _wp_attached_file FROM ' .
-            $this->quote($this->table('media_metadata')) . ' WHERE _wp_attached_file = %s', $path), ARRAY_A);
+            $this->quote($this->projection_table()) . ' WHERE _wp_attached_file = %s', $path), ARRAY_A);
         foreach ($rows as $row) {
             if ($row['_wp_attached_file'] === $path) { return (int)$row['object_id']; }
         }
@@ -1339,7 +1320,7 @@ class MediaMetadata
     {
         global $wpdb;
         $postmeta = $this->quote($wpdb->postmeta);
-        $media = $this->quote($this->table('media_metadata'));
+        $media = $this->quote($this->projection_table());
         $compare = $like ? 'LIKE' : '=';
         $sql = $wpdb->prepare("SELECT attachment_id FROM (
             SELECT post_id AS attachment_id, BINARY meta_value = BINARY %s AS exact_path, 0 AS source_order
@@ -1428,7 +1409,7 @@ class MediaMetadata
             return $candidates;
         }
 
-        $projection = $this->table('media_metadata');
+        $projection = $this->projection_table();
         $has_projection = $this->routes_optimized_metadata() || (!$this->managed() && $this->exists($projection));
         if ($wpdb->last_error) {
             return null;

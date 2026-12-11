@@ -18,11 +18,8 @@ if (!$table_exists) {
     return;
 }
 
-$indexes = (array)$wpdb->get_results('SHOW INDEX FROM ' . $table_name, ARRAY_A);
+require_once __DIR__ . '/../upgrade-indexes.php';
 
-foreach ($indexes as $index) {
-    if (($index['Key_name'] ?? '') === 'speeder') {
-        $wpdb->query('ALTER TABLE ' . $table_name . ' DROP INDEX `speeder`');
-        break;
-    }
+if (isset(wpopt_upgrade_table_indexes($table_name)['speeder'])) {
+    $wpdb->query('ALTER TABLE ' . $table_name . ' DROP INDEX `speeder`');
 }

@@ -2,6 +2,10 @@
 /**
  * Module catalog.
  *
+ * @author    sh1zen
+ * @copyright Copyright (C) 2026.
+ * @license   http://www.gnu.org/licenses/gpl.html GNU/GPL
+ *
  * @package WPOptimizer
  */
 
@@ -25,8 +29,8 @@ return array(
         'wp_customizer'       => array('name' => 'Wp Customizer', 'scopes' => array('settings', 'autoload'), 'nav_icons' => array('settings' => 'sliders')),
         'wp_info'             => array('name' => 'System Info', 'scopes' => array('admin-page'), 'nav_icons' => array('tools' => 'info')),
         'wp_mail'             => array('name' => 'WP Mail', 'scopes' => array('settings', 'autoload', 'admin-page'), 'nav_icons' => array('settings' => 'send', 'tools' => 'mail')),
-        'wp_optimizer'        => array('name' => 'Wp Optimizer', 'scopes' => array('settings', 'autoload'), 'nav_icons' => array('settings' => 'bolt')),
-        'wp_security'         => array('name' => 'Wp Security', 'scopes' => array('settings', 'autoload'), 'nav_icons' => array('settings' => 'shield')),
+        'wp_optimizer'        => array('name' => 'Wp Optimizer', 'scopes' => array('settings', 'autoload', 'server-rules'), 'nav_icons' => array('settings' => 'bolt')),
+        'wp_security'         => array('name' => 'Wp Security', 'scopes' => array('settings', 'autoload', 'server-rules'), 'nav_icons' => array('settings' => 'shield')),
         'wp_updates'          => array('name' => 'Wp Updates', 'scopes' => array('settings', 'autoload'), 'nav_icons' => array('settings' => 'repeat')),
     ),
 );

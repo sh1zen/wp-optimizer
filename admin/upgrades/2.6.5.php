@@ -11,23 +11,10 @@
 
 global $wpdb;
 
-$get_table_indexes = static function (string $table) use ($wpdb): array {
-    $indexes = array();
-    $rows = (array)$wpdb->get_results('SHOW INDEX FROM ' . $table, ARRAY_A);
+require_once __DIR__ . '/../upgrade-indexes.php';
 
-    foreach ($rows as $row) {
-        $key_name = (string)($row['Key_name'] ?? '');
-
-        if ('' !== $key_name) {
-            $indexes[$key_name] = true;
-        }
-    }
-
-    return $indexes;
-};
-
-$sync_final_indexes = static function (string $table, array $obsolete_indexes) use ($wpdb, $get_table_indexes): void {
-    $indexes = $get_table_indexes($table);
+$sync_final_indexes = static function (string $table, array $obsolete_indexes) use ($wpdb): void {
+    $indexes = wpopt_upgrade_table_indexes($table);
 
     foreach ($obsolete_indexes as $index_name) {
         if (!isset($indexes[$index_name])) {
@@ -63,7 +50,6 @@ WPS\core\UtilEnv::db_create(
             'db_cache_misses'        => 'int unsigned NOT NULL DEFAULT 0',
             'query_cache_hits'       => 'int unsigned NOT NULL DEFAULT 0',
             'query_cache_misses'     => 'int unsigned NOT NULL DEFAULT 0',
-            'component_profile_json' => 'longtext DEFAULT NULL',
             'is_slow'                => 'tinyint(1) NOT NULL DEFAULT 0',
             'created_at'             => 'datetime NOT NULL DEFAULT CURRENT_TIMESTAMP',
             'created_at_gmt'         => 'datetime DEFAULT NULL',
