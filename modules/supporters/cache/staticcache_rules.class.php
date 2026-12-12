@@ -365,15 +365,12 @@ class StaticCacheRules
         }
     }
 
-    /**
-     * Increment stats.
-     *
-     * @param string $rule_id Rule id.
-     * @param string $counter Counter.
-     * @param string $timestamp_field Timestamp field.
-     * @param string $namespace Namespace.
-     * @return void
-     */
+    /** Replace persisted rows without recording a new cache write or changing their timestamps. */
+    public static function replace_index_entry(string $cache_key, string $namespace, array $entry, array $metadata): bool
+    {
+        return self::insert_index_rows($cache_key, $namespace, $entry, self::normalize_dependency_map($metadata), true);
+    }
+
     private static function increment_stats(string $rule_id, string $counter, string $timestamp_field, string $namespace = 'static'): void
     {
         if ('' === $rule_id) {
@@ -640,18 +637,8 @@ class StaticCacheRules
         return md5($value);
     }
 
-    /**
-     * Build shared entry fields once and insert bounded batches of dependency rows.
-     *
-     * @param string $cache_key Cache key.
-     *
-     * @param string $namespace Namespace.
-     *
-     * @param array  $entry Entry.
-     *
-     * @param array  $dependencies Dependencies.
-     */
-    private static function insert_index_rows(string $cache_key, string $namespace, array $entry, array $dependencies): void
+    /** Build shared entry fields once and insert bounded batches of dependency rows. */
+    private static function insert_index_rows(string $cache_key, string $namespace, array $entry, array $dependencies, bool $replace = false): bool
     {
         $request_path = trim((string)($entry['path'] ?? ''), '/');
         $common = array(self::normalize_namespace($namespace), $cache_key, self::hash_lookup_value($cache_key),
@@ -663,29 +650,27 @@ class StaticCacheRules
             foreach ($values as $value) {
                 $rows[] = array_merge($common, array($type, $value, self::hash_lookup_value($value), 1), $timestamps);
                 if (count($rows) === self::INDEX_WRITE_BATCH_SIZE) {
-                    self::write_index_batch($rows);
+                    if (!self::write_index_batch($rows, $replace) && $replace) {
+                        return false;
+                    }
                     $rows = array();
                 }
             }
         }
-        if ($rows) { self::write_index_batch($rows); }
+        return !$rows || self::write_index_batch($rows, $replace);
     }
 
-    /**
-     * Publish a parameterized multi-row INSERT without per-dependency database calls.
-     *
-     * @param array $rows Rows.
-     */
-    private static function write_index_batch(array $rows): void
+    /** Publish a parameterized batch without per-dependency database calls. */
+    private static function write_index_batch(array $rows, bool $replace): bool
     {
         global $wpdb;
         $placeholders = array_fill(0, count($rows), '(%s, %s, %s, %s, %s, %s, %d, %s, %s, %s, %d, %d, %d)');
         $values = array();
         foreach ($rows as $row) { array_push($values, ...$row); }
-        $sql = 'INSERT INTO ' . self::cache_entries_table()
+        $sql = ($replace ? 'REPLACE INTO ' : 'INSERT INTO ') . self::cache_entries_table()
             . ' (namespace, cache_key, cache_key_hash, rule_id, request_path, request_path_hash, bytes, dependency_type, dependency_value, dependency_value_hash, has_dependency_metadata, created_at, updated_at) VALUES '
             . implode(', ', $placeholders);
-        $wpdb->query(self::prepare_sql($sql, $values));
+        return $wpdb->query(self::prepare_sql($sql, $values)) !== false;
     }
 
     /**

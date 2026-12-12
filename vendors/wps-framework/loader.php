@@ -56,6 +56,7 @@ require_once WPS_FRAMEWORK . 'runtime/ModuleHandler.class.php';
 
 add_action('admin_enqueue_scripts', 'wps_admin_enqueue_scripts', 10, 0);
 add_action('admin_print_styles', 'wps_admin_enqueue_ui', 15, 0);
+add_filter('admin_body_class', 'wps_admin_body_classes');
 
 // make sure to be fired after all modules are loaded to prevent serialize of incomplete php object class
 add_action('init', ['\WPS\core\CronActions', 'Initialize'], 10000);

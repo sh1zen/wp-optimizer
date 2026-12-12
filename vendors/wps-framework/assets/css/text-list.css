@@ -1,0 +1,99 @@
+.wps-text-list {
+    --wps-text-list-control-size: 40px;
+    display: grid;
+    justify-items: end;
+    gap: 4px;
+    width: min(100%, 380px);
+    min-width: 0;
+}
+
+.wps-text-list-rows {
+    display: grid;
+    gap: 6px;
+    width: 100%;
+}
+
+.wps-text-list-rows:not(:has(> .wps-text-list-row)) {
+    display: none;
+}
+
+.wps-text-list-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) var(--wps-text-list-control-size);
+    align-items: center;
+    gap: 6px;
+}
+
+.wps-text-list-row > .wps-text-list-input {
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+    min-height: var(--wps-text-list-control-size);
+    margin: 0;
+    padding: 6px 12px;
+    border: 1px solid var(--wps-btn-neutral-border, #8497ad);
+    border-radius: var(--wps-radius-sm, 8px);
+    background: var(--wps-panel-bg, #fff);
+    color: var(--wps-text-primary, #172b43);
+    font: inherit;
+}
+
+.wps-text-list-input:focus {
+    border-color: var(--wps-accent, #2271b1);
+    box-shadow: none;
+}
+
+.wps-text-list-action {
+    box-sizing: border-box;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    margin: 0;
+    padding: 0 8px;
+    border: 1px solid transparent;
+    border-radius: var(--wps-radius-sm, 8px);
+    background: transparent;
+    color: var(--wps-accent, #2271b1);
+    font: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.wps-text-list-action[data-wps-text-list-add] {
+    min-height: 36px;
+}
+
+.wps-text-list-action[data-wps-text-list-remove] {
+    width: var(--wps-text-list-control-size);
+    height: var(--wps-text-list-control-size);
+    padding: 0;
+    border-color: var(--wps-line-color, #d5e0ed);
+    background: var(--wps-panel-bg, #fff);
+    color: var(--wps-text-secondary, #4f647e);
+}
+
+.wps-text-list-action[data-wps-text-list-add]:hover {
+    background: var(--wps-soft-bg, #edf4fa);
+}
+
+.wps-text-list-action[data-wps-text-list-remove]:hover {
+    border-color: var(--wps-btn-danger-border, #b32d2e);
+    background: #fff3f2;
+    color: var(--wps-btn-danger-border, #b32d2e);
+}
+
+.wps-text-list :is(.wps-text-list-input, .wps-text-list-action):focus-visible {
+    outline: 2px solid var(--wps-accent, #2271b1);
+    outline-offset: 2px;
+}
+
+.wps-text-list-action > .wps-svg-icon {
+    display: block;
+    flex: 0 0 18px;
+    width: 18px;
+    height: 18px;
+    fill: none;
+    stroke: currentColor;
+}

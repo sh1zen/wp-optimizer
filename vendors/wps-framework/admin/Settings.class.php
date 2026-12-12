@@ -142,39 +142,6 @@ class Settings
         return $updated;
     }
 
-    public function render_core_settings(bool $standalone = true): void
-    {
-        $pages = $this->get_core_setting_pages();
-        $classes = $standalone
-            ? array('wps-wrap', 'wps', 'wps-core-settings-page', "{$this->context}-core-settings-page")
-            : array('wps-core-settings-page', "{$this->context}-core-settings-page");
-
-        settings_errors();
-
-        if (!$standalone) {
-            $this->render_core_setting_page('', false);
-            return;
-        }
-
-        ?>
-        <section class="<?php echo esc_attr(implode(' ', $classes)); ?>">
-            <block class="wps">
-                <section class='wps-header'>
-                    <h1><?php echo esc_html(__('Core Settings', 'wps')); ?></h1>
-                    <p><?php echo esc_html(apply_filters("wps_{$this->context}_core_settings_description", __('Configure plugin settings and shared tools.', 'wps'))); ?></p>
-                </section>
-                <?php
-
-                if (!empty($pages)) {
-                    $this->render_registered_setting_page($pages, '');
-                }
-
-                ?>
-            </block>
-        </section>
-        <?php
-    }
-
     public function get_core_setting_pages(): array
     {
         $pages = apply_filters("wps_{$this->context}_core_settings_pages", array(), $this);
@@ -379,16 +346,6 @@ class Settings
             'type'              => 'array',
             'sanitize_callback' => array($this, 'validate')
         ));
-    }
-
-    public function render_modules_settings(bool $standalone = true)
-    {
-        $pages = $this->get_module_setting_pages();
-        $page_id = $pages[0]['id'] ?? '';
-
-        settings_errors();
-
-        $this->render_module_setting_page($page_id, $standalone);
     }
 
     public function activate()

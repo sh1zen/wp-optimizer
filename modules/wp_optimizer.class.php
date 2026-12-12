@@ -183,53 +183,58 @@ class Mod_WP_Optimizer extends Module
         return $header;
     }
 
-    /**
-     * Setting fields.
-     *
-     * @param string $filter Filter.
-     * @return array
-     */
-    protected function setting_fields($filter = ''): array
+    protected function setting_tabs(): array
     {
-        return $this->group_setting_fields(
-
-            $this->group_setting_fields(
-                $this->setting_field(__('General speedup', 'wp-optimizer'), false, "separator"),
-                $this->setting_field(__('Improve WordPress Cron performances', 'wp-optimizer'), "cron.enhance", "checkbox", ['default_value' => true]),
-                $this->setting_field(__('Check Cron schedules every (seconds)', 'wp-optimizer'), "cron.timenext", "numeric", ['parent' => 'cron.enhance', 'default_value' => 300]),
-                $this->setting_field(__('Control wp-admin Heartbeat', 'wp-optimizer'), "heartbeat.admin_control", "checkbox", ['default_value' => true]),
-                $this->setting_field(__('wp-admin Heartbeat interval (seconds)', 'wp-optimizer'), "heartbeat.admin_interval", "numeric", ['parent' => 'heartbeat.admin_control', 'default_value' => 60, 'props' => ['min' => 15, 'max' => 120]]),
-            ),
-
-            $this->group_setting_fields(
-                $this->setting_field(__('Server Enhancements', 'wp-optimizer'), "srv_enhancements.active", "checkbox"),
-                $this->setting_field(__('Remove www', 'wp-optimizer'), "srv_enhancements.remove_www", "checkbox", ['parent' => 'srv_enhancements.active', 'risk' => 'danger']),
-                $this->setting_field(__('Redirect HTTP to HTTPS', 'wp-optimizer'), "srv_enhancements.redirect_https", "checkbox", ['parent' => 'srv_enhancements.active', 'risk' => 'danger']),
-                $this->setting_field(__('Connection keep alive', 'wp-optimizer'), "srv_enhancements.keep_alive", "checkbox", ['parent' => 'srv_enhancements.active', 'default_value' => true]),
-                $this->setting_field(__('Follow symlinks', 'wp-optimizer'), "srv_enhancements.follow_symlinks", "checkbox", ['parent' => 'srv_enhancements.active', 'risk' => 'danger']),
-                $this->setting_field(__('Timezone', 'wp-optimizer'), "srv_enhancements.timezone", "checkbox", ['parent' => 'srv_enhancements.active']),
-                $this->setting_field(__('Default Charset UTF-8', 'wp-optimizer'), "srv_enhancements.default_utf8", "checkbox", ['parent' => 'srv_enhancements.active']),
-                $this->setting_field(__('Enable PageSpeed if installed', 'wp-optimizer'), "srv_enhancements.pagespeed", "checkbox", ['parent' => 'srv_enhancements.active']),
-            ),
-
-            $this->group_setting_fields(
-                $this->setting_field(__('Enable server ongoing scripts compression', 'wp-optimizer'), "srv_compression.active", "checkbox", ['default_value' => true]),
-                $this->setting_field(__('GZIP', 'wp-optimizer'), "srv_compression.gzip", "checkbox", ['parent' => 'srv_compression.active']),
-                $this->setting_field(__('BROTLI', 'wp-optimizer'), "srv_compression.brotli", "checkbox", ['parent' => 'srv_compression.active', 'default_value' => true]),
-            ),
-
-            $this->group_setting_fields(
-                $this->setting_field(__('Enable browser cache', 'wp-optimizer'), "srv_browser_cache.active", "checkbox", ['default_value' => true]),
-                $this->setting_field(__('Immutable', 'wp-optimizer'), "srv_browser_cache.immutable", "checkbox", ['parent' => 'srv_browser_cache.active', 'default_value' => true]),
-                $this->setting_field(__('Stale if Error', 'wp-optimizer'), "srv_browser_cache.stale_error", "checkbox", ['parent' => 'srv_browser_cache.active', 'default_value' => true]),
-                $this->setting_field(__('Stale while revalidate ', 'wp-optimizer'), "srv_browser_cache.stale_revalidate", "checkbox", ['parent' => 'srv_browser_cache.active', 'default_value' => true]),
-                $this->setting_field(__('Default lifetime', 'wp-optimizer'), "srv_browser_cache.lifetime_default", "numeric", ['parent' => 'srv_browser_cache.active', 'default_value' => YEAR_IN_SECONDS]),
-                $this->setting_field(__('CSS & JavaScripts lifetime', 'wp-optimizer'), "srv_browser_cache.lifetime_text", "numeric", ['parent' => 'srv_browser_cache.active', 'default_value' => YEAR_IN_SECONDS]),
-                $this->setting_field(__('Images lifetime', 'wp-optimizer'), "srv_browser_cache.lifetime_image", "numeric", ['parent' => 'srv_browser_cache.active', 'default_value' => YEAR_IN_SECONDS]),
-                $this->setting_field(__('Fonts lifetime', 'wp-optimizer'), "srv_browser_cache.lifetime_font", "numeric", ['parent' => 'srv_browser_cache.active', 'default_value' => YEAR_IN_SECONDS]),
-                $this->setting_field(__('Archives lifetime', 'wp-optimizer'), "srv_browser_cache.lifetime_archive", "numeric", ['parent' => 'srv_browser_cache.active', 'default_value' => DAY_IN_SECONDS])
-            )
-        );
+        return [
+            'general' => [
+                'title' => __('General speedup', 'wp-optimizer'),
+                'icon' => 'gauge',
+                'fields' => [
+                    $this->setting_field(__('Improve WordPress Cron performances', 'wp-optimizer'), "cron.enhance", "checkbox", ['default_value' => true]),
+                    $this->setting_field(__('Check Cron schedules every (seconds)', 'wp-optimizer'), "cron.timenext", "numeric", ['parent' => 'cron.enhance', 'default_value' => 300]),
+                    $this->setting_field(__('Control wp-admin Heartbeat', 'wp-optimizer'), "heartbeat.admin_control", "checkbox", ['default_value' => true]),
+                    $this->setting_field(__('wp-admin Heartbeat interval (seconds)', 'wp-optimizer'), "heartbeat.admin_interval", "numeric", ['parent' => 'heartbeat.admin_control', 'default_value' => 60, 'props' => ['min' => 15, 'max' => 120]]),
+                ],
+            ],
+            'server' => [
+                'title' => __('Server Enhancements', 'wp-optimizer'),
+                'icon' => 'server',
+                'fields' => [
+                    $this->setting_field(__('Server Enhancements', 'wp-optimizer'), "srv_enhancements.active", "checkbox"),
+                    $this->setting_field(__('Remove www', 'wp-optimizer'), "srv_enhancements.remove_www", "checkbox", ['parent' => 'srv_enhancements.active', 'risk' => 'danger']),
+                    $this->setting_field(__('Redirect HTTP to HTTPS', 'wp-optimizer'), "srv_enhancements.redirect_https", "checkbox", ['parent' => 'srv_enhancements.active', 'risk' => 'danger']),
+                    $this->setting_field(__('Connection keep alive', 'wp-optimizer'), "srv_enhancements.keep_alive", "checkbox", ['parent' => 'srv_enhancements.active', 'default_value' => true]),
+                    $this->setting_field(__('Follow symlinks', 'wp-optimizer'), "srv_enhancements.follow_symlinks", "checkbox", ['parent' => 'srv_enhancements.active', 'risk' => 'danger']),
+                    $this->setting_field(__('Timezone', 'wp-optimizer'), "srv_enhancements.timezone", "checkbox", ['parent' => 'srv_enhancements.active']),
+                    $this->setting_field(__('Default Charset UTF-8', 'wp-optimizer'), "srv_enhancements.default_utf8", "checkbox", ['parent' => 'srv_enhancements.active']),
+                    $this->setting_field(__('Enable PageSpeed if installed', 'wp-optimizer'), "srv_enhancements.pagespeed", "checkbox", ['parent' => 'srv_enhancements.active']),
+                ],
+            ],
+            'compression' => [
+                'title' => __('Compression', 'wp-optimizer'),
+                'icon' => 'layers',
+                'fields' => [
+                    $this->setting_field(__('Enable server ongoing scripts compression', 'wp-optimizer'), "srv_compression.active", "checkbox", ['default_value' => true]),
+                    $this->setting_field(__('GZIP', 'wp-optimizer'), "srv_compression.gzip", "checkbox", ['parent' => 'srv_compression.active']),
+                    $this->setting_field(__('BROTLI', 'wp-optimizer'), "srv_compression.brotli", "checkbox", ['parent' => 'srv_compression.active', 'default_value' => true]),
+                ],
+            ],
+            'browser-cache' => [
+                'title' => __('Browser Cache', 'wp-optimizer'),
+                'icon' => 'clock',
+                'fields' => [
+                    $this->setting_field(__('Enable browser cache', 'wp-optimizer'), "srv_browser_cache.active", "checkbox", ['default_value' => true]),
+                    $this->setting_field(__('Immutable', 'wp-optimizer'), "srv_browser_cache.immutable", "checkbox", ['parent' => 'srv_browser_cache.active', 'default_value' => true]),
+                    $this->setting_field(__('Stale if Error', 'wp-optimizer'), "srv_browser_cache.stale_error", "checkbox", ['parent' => 'srv_browser_cache.active', 'default_value' => true]),
+                    $this->setting_field(__('Stale while revalidate ', 'wp-optimizer'), "srv_browser_cache.stale_revalidate", "checkbox", ['parent' => 'srv_browser_cache.active', 'default_value' => true]),
+                    $this->setting_field(__('Default lifetime', 'wp-optimizer'), "srv_browser_cache.lifetime_default", "numeric", ['parent' => 'srv_browser_cache.active', 'default_value' => YEAR_IN_SECONDS]),
+                    $this->setting_field(__('CSS & JavaScripts lifetime', 'wp-optimizer'), "srv_browser_cache.lifetime_text", "numeric", ['parent' => 'srv_browser_cache.active', 'default_value' => YEAR_IN_SECONDS]),
+                    $this->setting_field(__('Images lifetime', 'wp-optimizer'), "srv_browser_cache.lifetime_image", "numeric", ['parent' => 'srv_browser_cache.active', 'default_value' => YEAR_IN_SECONDS]),
+                    $this->setting_field(__('Fonts lifetime', 'wp-optimizer'), "srv_browser_cache.lifetime_font", "numeric", ['parent' => 'srv_browser_cache.active', 'default_value' => YEAR_IN_SECONDS]),
+                    $this->setting_field(__('Archives lifetime', 'wp-optimizer'), "srv_browser_cache.lifetime_archive", "numeric", ['parent' => 'srv_browser_cache.active', 'default_value' => DAY_IN_SECONDS]),
+                ],
+            ],
+        ];
     }
 
     /**

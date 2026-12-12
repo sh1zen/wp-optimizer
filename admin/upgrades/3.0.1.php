@@ -11,6 +11,7 @@
 
 use WPS\core\CronActions;
 use WPS\core\CronLock;
+use WPOptimizer\modules\Mod_Media;
 use WPOptimizer\modules\supporters\CacheDropIn;
 use WPOptimizer\modules\supporters\MediaMetadata;
 
@@ -47,8 +48,8 @@ $rename_projection = static function () use ($wpdb): void {
         }
 
         $media->validate_projection_schema($source);
-        $old_table = '`' . str_replace('`', '``', $source) . '`';
-        $new_table = '`' . str_replace('`', '``', $target) . '`';
+        $old_table = $media->quote($source);
+        $new_table = $media->quote($target);
         $timeout = $wpdb->get_var('SELECT @@SESSION.lock_wait_timeout');
         if ($wpdb->last_error || null === $timeout || false === $wpdb->query('SET SESSION lock_wait_timeout = 2')) {
             throw new RuntimeException('Could not set the lock timeout for the WP Optimizer 3.0.1 media projection rename.');
@@ -67,13 +68,6 @@ $rename_projection = static function () use ($wpdb): void {
         }
     });
 };
-
-if ($wpdb instanceof \WPOPT_DB) {
-    $wpdb->without_cached_reads($rename_projection);
-}
-else {
-    $rename_projection();
-}
 
 // Backfill UTC mail dates.
 $backfill_mail_dates = static function () use ($wpdb): void {
@@ -119,13 +113,6 @@ $backfill_mail_dates = static function () use ($wpdb): void {
     } while (count($rows) === 250);
 };
 
-if ($wpdb instanceof WPOPT_DB) {
-    $wpdb->without_cached_reads($backfill_mail_dates);
-}
-else {
-    $backfill_mail_dates();
-}
-
 // Adopt projected media values into the journal.
 $backfill_media_journal = static function () use ($wpdb): void {
     $media = MediaMetadata::bootstrap();
@@ -143,13 +130,9 @@ $backfill_media_journal = static function () use ($wpdb): void {
 
     $media->lock_migration(static function () use ($wpdb, $media, $projection_name): void {
         $media->prepare_tables();
-        $quote = static function (string $name): string {
-            return '`' . str_replace('`', '``', $name) . '`';
-        };
-        $projection = $quote($projection_name);
-        $postmeta = $quote($wpdb->postmeta);
-        $journal = $quote($wpdb->wpopt_mediameta);
-        $options = $quote($wpdb->options);
+        $projection = $media->quote($projection_name);
+        $postmeta = $media->quote($wpdb->postmeta);
+        $journal = $media->quote($wpdb->wpopt_mediameta);
         $has_projection = $wpdb->get_var("SELECT object_id FROM $projection LIMIT 1") !== null;
         if ($wpdb->last_error) {
             throw new RuntimeException('Could not read the WP Optimizer media projection.');
@@ -175,14 +158,8 @@ $backfill_media_journal = static function () use ($wpdb): void {
 
         $after_id = 0;
         do {
-            $ids = $media->transaction(static function () use ($wpdb, $media, $projection, $postmeta, $journal, $options, $after_id): array {
-                $mode = $wpdb->get_var($wpdb->prepare(
-                    "SELECT option_value FROM $options WHERE option_name = %s FOR UPDATE",
-                    MediaMetadata::STATE_OPTION
-                ));
-                if (null === $mode || $wpdb->last_error) {
-                    throw new RuntimeException('Could not lock the WP Optimizer media storage mode.');
-                }
+            $ids = $media->transaction(static function () use ($wpdb, $media, $projection, $postmeta, $journal, $after_id): array {
+                $media->database_enabled(' FOR UPDATE');
                 $ids = $wpdb->get_col($wpdb->prepare(
                     "SELECT m.object_id FROM $projection m WHERE m.object_id > %d
                         AND (m._wp_attached_file IS NOT NULL OR m._wp_attachment_metadata IS NOT NULL)
@@ -244,15 +221,19 @@ $backfill_media_journal = static function () use ($wpdb): void {
     });
 };
 
-if ($wpdb instanceof WPOPT_DB) {
-    $wpdb->without_cached_reads($backfill_media_journal);
-}
-else {
-    $backfill_media_journal();
+foreach ([$rename_projection, $backfill_mail_dates, $backfill_media_journal] as $migration) {
+    if ($wpdb instanceof WPOPT_DB) {
+        $wpdb->without_cached_reads($migration);
+    }
+    else {
+        $migration();
+    }
 }
 
 // Convert queued library scans.
-$scan_hook = 'ipc_scanner_cron_handler';
+require_once dirname(WPOPT_SUPPORTERS) . '/media.class.php';
+
+$scan_hook = Mod_Media::LIBRARY_SCAN_HOOK;
 $scan_options = wps('wpopt')->options;
 $scan_status = $scan_options->get('status', 'optimization', 'media', '', false);
 if ($wpdb->last_error) {
@@ -270,15 +251,15 @@ if ('running' === $scan_status || false !== wp_next_scheduled($scan_hook)) {
         if (false === $scheduled && ('running' !== $status || false === $callback)) {
             return true;
         }
-        if ('library-running' !== $status && !$scan_options->upsert('status', 'optimization', 'library-running', 'media')) {
+        if ($status !== Mod_Media::LIBRARY_RUNNING && !$scan_options->upsert('status', 'optimization', Mod_Media::LIBRARY_RUNNING, 'media')) {
             return false;
         }
         if (false === $scheduled) {
             return true;
         }
 
-        $args = [['resume' => true]];
-        if (false !== $callback && false === wp_next_scheduled($scan_hook, $args)
+        $args = Mod_Media::LIBRARY_CONTINUATION_ARGS;
+        if ($callback !== false && wp_next_scheduled($scan_hook, $args) === false
             && !wp_schedule_single_event($scheduled, $scan_hook, $args)
             && wp_next_scheduled($scan_hook, $args) === false) {
             return false;
@@ -296,17 +277,16 @@ if ('running' === $scan_status || false !== wp_next_scheduled($scan_hook)) {
 require_once WPOPT_SUPPORTERS . 'cache/cache_dropin.class.php';
 
 foreach ([CacheDropIn::OBJECT_CACHE, CacheDropIn::DATABASE] as $dropin) {
-    $path = WP_CONTENT_DIR . DIRECTORY_SEPARATOR . $dropin;
-    clearstatcache(true, $path);
-    if (is_link($path) || !is_file($path)) {
+    $original = CacheDropIn::read($dropin);
+    if ($original === null) {
         continue;
     }
-    $original = @file_get_contents($path);
-    if (false === $original) {
+    if ($original === false) {
         throw new RuntimeException("Could not read $dropin for the WP Optimizer upgrade.");
     }
 
     $contents = rtrim(str_replace("\r\n", "\n", $original));
+    // Older loaders used literal single quotes around the path.
     $include = "include_once('" . WPOPT_SUPPORTERS . 'cache/' . $dropin . "');";
     $header = "<?php\n\n";
     $object_marker = "// WP-Optimizer object cache drop-in\n";

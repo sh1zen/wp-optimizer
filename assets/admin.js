@@ -185,18 +185,18 @@
             });
     }
 
-    function initStaticConditionalTextareas() {
-        syncStaticConditionalTextarea(
+    function initCachePatternLists() {
+        syncCachePatternList(
             '[data-wpopt-user-agent-exclusions-toggle]',
             '[data-wpopt-user-agent-patterns]'
         );
-        syncStaticConditionalTextarea(
+        syncCachePatternList(
             '[data-wpopt-no-cache-cookies-toggle]',
             '[data-wpopt-no-cache-cookies-patterns]'
         );
     }
 
-    function syncStaticConditionalTextarea(toggleSelector, patternsSelector) {
+    function syncCachePatternList(toggleSelector, patternsSelector) {
         const $toggle = $(toggleSelector);
         const $patterns = $(patternsSelector);
 
@@ -299,7 +299,7 @@
         initDashboardKpiPopups();
         initFaq();
         initStaticCacheRules();
-        initStaticConditionalTextareas();
+        initCachePatternLists();
         initCacheMultiselects();
 
         $('body')

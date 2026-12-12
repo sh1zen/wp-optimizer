@@ -43,12 +43,15 @@ class Mod_Media extends Module
      */
     protected string $context = 'wpopt';
 
+    /** @internal Current library scan format for scheduling and upgrades. */
+    public const LIBRARY_SCAN_HOOK = 'ipc_scanner_cron_handler';
+    public const LIBRARY_RUNNING = 'library-running';
+    public const LIBRARY_CONTINUATION_ARGS = [['resume' => true]];
+
     private const SCAN_HOOKS = [
         'orphan-media-scanner' => 'orphaned_media_scanner_cron_handler',
-        'optimization' => 'ipc_scanner_cron_handler',
+        'optimization' => self::LIBRARY_SCAN_HOOK,
     ];
-    private const LIBRARY_RUNNING = 'library-running';
-    private const LIBRARY_CONTINUATION_ARGS = [['resume' => true]];
     private const CONTINUATION_DELAY = ['optimization' => 30, 'orphan-media-scanner' => 5];
     private const RETRY_DELAY = 300;
 

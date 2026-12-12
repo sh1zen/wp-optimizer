@@ -201,7 +201,8 @@ class Module
         foreach ($settings as $field) {
 
             if ($filtering) {
-                $field_value = Settings::get_option($input, $field['id'], $field['value']);
+                $default = $field['type'] === 'text_list' ? [] : $field['value'];
+                $field_value = Settings::get_option($input, $field['id'], $default);
             }
             else {
                 $field_value = $input[$field['id']] ?? $field['value'];
@@ -222,12 +223,16 @@ class Module
                     $value = StringHelper::sanitize_text($field_value, false);
                     break;
 
+                case 'text_list':
                 case 'textarea_array':
 
-                    if ($filtering) {
+                    if ($filtering && ($field['type'] === 'textarea_array' || is_array($field_value))) {
                         $value = is_array($field_value) ? $field_value : [];
                     }
                     else {
+                        if ($field['type'] === 'text_list' && is_array($field_value)) {
+                            $field_value = implode("\n", array_filter($field_value, 'is_string'));
+                        }
                         $value = array_filter(
                                 array_map(
                                         'trim',
@@ -421,8 +426,9 @@ class Module
             return ob_get_clean();
         }
 
-        $setting_fields = $this->setting_fields($filter);
-        $has_fields = !empty($setting_fields);
+        $tabs = $this->setting_tabs();
+        $setting_fields = $tabs ? [] : $this->setting_fields($filter);
+        $has_fields = $tabs || $setting_fields;
 
         ob_start();
 
@@ -442,14 +448,15 @@ class Module
                 <input type="hidden" name="option_panel" value="settings-<?php echo $escaped_slug; ?>">
                 <input type="hidden" name="<?php echo esc_attr("{$option_name}[change]"); ?>"
                        value="<?php echo $escaped_slug; ?>">
-                <block class="wps-options">
-                    <?php
-                    if ($_before_fields = $this->print_before_settings_fields()) {
-                        echo $_before_fields;
-                    }
-                    ?>
-                    <?php Graphic::generate_fields($setting_fields, $this->infos(), ['name_prefix' => $option_name]); ?>
-                </block>
+                <?php if ($tabs) : ?>
+                    <?php echo $this->print_before_settings_fields(); ?>
+                    <?php echo $this->render_settings_tabs($tabs, $option_name); ?>
+                <?php else : ?>
+                    <block class="wps-options">
+                        <?php echo $this->print_before_settings_fields(); ?>
+                        <?php Graphic::generate_fields($setting_fields, $this->infos(), ['name_prefix' => $option_name]); ?>
+                    </block>
+                <?php endif; ?>
                 <section class="wps-submit">
                     <input type="submit" class="button-primary" value="<?php echo esc_attr(__('Save Changes', 'wps')); ?>">
                 </section>
@@ -467,6 +474,71 @@ class Module
         }
 
         return ob_get_clean();
+    }
+
+    private function render_settings_tabs(array $tabs, string $option_name): string
+    {
+        $infos = $this->infos();
+        $args = ['name_prefix' => $option_name];
+        $panels = [];
+        $switches = [];
+
+        foreach ($tabs as $id => $tab) {
+            $switch_id = $this->settings_tab_switch($tab['fields']);
+            if ($switch_id === '') {
+                continue;
+            }
+
+            $switches[] = array_shift($tabs[$id]['fields']);
+            foreach ($tabs[$id]['fields'] as $index => $field) {
+                if ($field['parent'] === $switch_id) {
+                    $tabs[$id]['fields'][$index]['parent'] = false;
+                }
+            }
+        }
+
+        if ($switches) {
+            $tab_id = 'activation';
+            for ($suffix = 2; isset($tabs[$tab_id]); $suffix++) {
+                $tab_id = "activation-$suffix";
+            }
+            $tabs[$tab_id] = [
+                'title'  => __('Activation', 'wps'),
+                'icon'   => 'sliders',
+                'fields' => $switches,
+            ];
+        }
+
+        foreach ($tabs as $id => $tab) {
+            $panels[] = [
+                'id'          => "$this->slug-$id",
+                'tab-title'   => esc_html($tab['title']),
+                'tab-icon'    => $tab['icon'],
+                'panel-flush' => true,
+                'callback'    => static fn() => '<block class="wps-options">'
+                    . Graphic::generate_fields([$tab['fields']], $infos, $args, false) . '</block>',
+            ];
+        }
+
+        return Graphic::generateHTML_tabs_panels($panels);
+    }
+
+    private function settings_tab_switch(array $fields): string
+    {
+        $switch = array_shift($fields);
+        if (!$fields || ($switch['type'] ?? '') !== 'checkbox' || empty($switch['id']) || !empty($switch['parent']) || !empty($switch['depend'])) {
+            return '';
+        }
+
+        $group = [$switch['id'] => true];
+        foreach ($fields as $field) {
+            if (empty($field['id']) || !isset($group[$field['parent'] ?? ''])) {
+                return '';
+            }
+            $group[$field['id']] = true;
+        }
+
+        return $switch['id'];
     }
 
     public function restricted_access($context = ''): bool
@@ -493,7 +565,12 @@ class Module
 
     protected function setting_fields($filter = ''): array
     {
-        return array();
+        return array_column($this->setting_tabs(), 'fields');
+    }
+
+    protected function setting_tabs(): array
+    {
+        return [];
     }
 
     protected function infos(): array
@@ -606,7 +683,14 @@ class Module
             return false;
         }
 
-        return wps_add_hidden_admin_page(strtoupper($this->context) . ' ' . static::$name, static::$name, $capability, "$this->context-$this->slug", array($this, 'render_admin_page'));
+        return wps_add_hidden_admin_page(strtoupper($this->context) . ' ' . static::$name, static::$name, $capability, "$this->context-$this->slug", function (): void {
+            $workspace_hook = "{$this->context}_render_module_workspace";
+            if (has_action($workspace_hook)) {
+                do_action($workspace_hook, $this->slug, fn() => $this->render_admin_page(false));
+                return;
+            }
+            $this->render_admin_page();
+        });
     }
 
     public function has_panel(): bool

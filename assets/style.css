@@ -1149,18 +1149,6 @@ body.wpopt-deactivation-dialog-open {
     padding: 0;
 }
 
-.wps-conf-button {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    min-height: 36px;
-    padding: 0 14px;
-    border-radius: 8px;
-    font-weight: 700;
-    line-height: 1;
-    text-decoration: none;
-}
-
 .wpopt-static-conf {
     display: grid;
     gap: 18px;
@@ -1667,35 +1655,13 @@ body.wpopt-deactivation-dialog-open {
     font-weight: 800;
 }
 
-.wpopt-static-toggle-textarea {
+.wpopt-static-toggle-list {
     align-items: start;
     grid-template-columns: minmax(0, 1fr);
 }
 
-.wpopt-static-toggle-textarea > span {
+.wpopt-static-toggle-list > span {
     padding-top: 8px;
-}
-
-.wpopt-static-textarea {
-    justify-self: stretch;
-    width: min(640px, 100%);
-    max-width: 100%;
-    min-height: 118px;
-    padding: 10px 12px;
-    border-color: #cbd6e2;
-    border-radius: 8px;
-    background:
-        repeating-linear-gradient(
-            to bottom,
-            #ffffff 0,
-            #ffffff 21px,
-            #edf3fa 22px
-        );
-    box-shadow: 0 1px 2px rgba(15, 23, 42, .03);
-    font-family: Consolas, Monaco, "Courier New", monospace;
-    font-size: 13px;
-    line-height: 22px;
-    resize: vertical;
 }
 
 .wpopt-static-toggle > span > strong {
@@ -1737,8 +1703,7 @@ body.wpopt-deactivation-dialog-open {
 
     .wpopt-static-toggle .wps-dropdown,
     .wpopt-static-time-control,
-    .wpopt-static-time-stepper,
-    .wpopt-static-textarea {
+    .wpopt-static-time-stepper {
         justify-self: stretch;
         width: 100%;
     }
@@ -1771,6 +1736,10 @@ body.wpopt-deactivation-dialog-open {
     border-radius: 10px;
     background: linear-gradient(135deg, #ffffff 0%, #f3f9ff 100%);
     box-shadow: 0 10px 22px rgb(15 44 82 / 9%);
+}
+
+.wpopt-cache-reset-panel > .wpopt-cache-reset-row:only-child {
+    grid-column: 1 / -1;
 }
 
 .wpopt-cache-reset-panel .wps-custom-action::before {

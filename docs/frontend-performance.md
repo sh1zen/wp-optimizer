@@ -6,6 +6,9 @@ The plugin entry point loads `modules/supporters/pagespeed/frontend-assets.php` 
 
 ## LCP and lazy loading
 
+In PageSpeed settings, use **Add row** and the trash icon to manage the
+exclusion lists for images, scripts and Used CSS.
+
 `LcpImages::transform($html, $learn, $lazy, $exclusions)` owns both image priority and learning. Exclusion lists are `images` (ID fragments), `classes` (class fragments) and `urls` (URL fragments). Excluded images, images with high fetch priority, explicit `data-wps-lcp` images and learned picture owners receive eager loading. Existing loading attributes on other images are preserved.
 
 The observer records the final image candidate at first interaction or page exit. It never inserts a late preload. Public requests issue a signed, expiring manifest of image URLs already declared in the HTML, inline backgrounds or local stylesheets. The anonymous AJAX endpoint rejects invalid signatures, missing/array/oversized fields, unrecognized URLs, stale content revisions and unknown viewport classes. Updates are limited to once per minute per page fingerprint and viewport.

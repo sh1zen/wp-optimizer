@@ -31,6 +31,9 @@ class Mod_Performance_Monitor extends Module
      */
     public static ?string $name = 'Performance Monitor';
 
+    /** @internal Also used by the schema upgrade. */
+    public const COMPONENT_COLUMN_CACHE_PREFIX = 'wpopt_perf_component_column_';
+
     private const SLOW_QUERY_CAPTURE_THRESHOLD_MS = 1.0;
     private const SLOW_QUERY_CAPTURE_LIMIT = 100;
     private const SLOW_QUERY_PER_SIGNATURE_LIMIT = 0;
@@ -2976,8 +2979,6 @@ class Mod_Performance_Monitor extends Module
     /** Reuse positive and negative schema checks across sampled requests. */
     private function supports_component_profile_column(): bool
     {
-        global $wpdb;
-
         if (!defined('WPOPT_TABLE_REQUEST_PERFORMANCE')) {
             return false;
         }
@@ -2988,21 +2989,29 @@ class Mod_Performance_Monitor extends Module
             return $supports[$table];
         }
 
-        $key = 'wpopt_perf_component_column_' . md5($table);
+        $key = self::COMPONENT_COLUMN_CACHE_PREFIX . md5($table);
         $cached = get_transient($key);
         if ('present' === $cached || 'absent' === $cached) {
             return $supports[$table] = 'present' === $cached;
         }
 
-        $exists = $wpdb->get_var(
+        $exists = self::has_component_profile_column($table);
+        set_transient($key, $exists ? 'present' : 'absent', HOUR_IN_SECONDS);
+        return $supports[$table] = $exists;
+    }
+
+    /** @internal Read the actual table schema for runtime checks and schema upgrades. */
+    public static function has_component_profile_column(string $table): bool
+    {
+        global $wpdb;
+
+        return $wpdb->get_var(
             $wpdb->prepare(
                 'SHOW COLUMNS FROM ' . $table . ' WHERE Field = %s',
                 'component_profile_json'
             )
         ) === 'component_profile_json';
 
-        set_transient($key, $exists ? 'present' : 'absent', HOUR_IN_SECONDS);
-        return $supports[$table] = $exists;
     }
 
     /**

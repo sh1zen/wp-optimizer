@@ -118,13 +118,8 @@ class MediaMetadata
         return $name;
     }
 
-    /**
-     * Quote.
-     *
-     * @param string $name Name.
-     * @return string
-     */
-    private function quote(string $name): string
+    /** @internal Quote the database identifiers used by media operations and upgrades. */
+    public function quote(string $name): string
     {
         return '`' . str_replace('`', '``', $name) . '`';
     }
@@ -187,13 +182,8 @@ class MediaMetadata
         return $this->enabled() || $this->migrating();
     }
 
-    /**
-     * Read routing directly, optionally holding its mode row for the transaction.
-     *
-     * @param string $lock Lock.
-     * @throws \RuntimeException If the operation cannot be completed.
-     */
-    private function database_enabled(string $lock = ''): ?bool
+    /** @internal Read routing directly, optionally holding its mode row for the transaction. */
+    public function database_enabled(string $lock = ''): ?bool
     {
         global $wpdb;
         $mode = $wpdb->get_var($wpdb->prepare(

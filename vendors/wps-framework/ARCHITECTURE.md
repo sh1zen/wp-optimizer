@@ -43,6 +43,14 @@ and multisite reinitialization read the same properties.
 `assets/css/admin-ui.css` owns the layout, dashboard components and single-panel
 forms. Plugins provide the palette values, page content, icons and actions.
 Plugins register their admin menu slugs, settings copy and AJAX module names.
+WPS uses the registered admin context to assign workspace body classes.
+`Settings` selects and renders the registered page within the workspace content.
+The module runtime passes the content renderer for hidden panel URLs to the
+plugin workspace when the plugin registers a handler.
+`Module` uses `Graphic` to render standard settings tabs. Module classes define
+the tab order, labels and fields. The same field lists supply settings validation.
+The renderer moves tab-wide switches into Activation and displays their direct
+children in the original tab.
 Module catalog entries own their sidebar icons and reset policy. Plugins choose
 which module stores activation state. The settings and module handlers use that
 module's slug for the option key, lifecycle changes and navigation updates.

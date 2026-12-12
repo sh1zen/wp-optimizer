@@ -13,11 +13,17 @@ function wps_admin_enqueue_scripts(): void
 {
     $style_asset = UtilEnv::resolve_asset(dirname(__DIR__), 'assets/css/style.css');
     $toast_asset = UtilEnv::resolve_asset(dirname(__DIR__), 'assets/css/toast.css');
+    $text_list_asset = UtilEnv::resolve_asset(dirname(__DIR__), 'assets/css/text-list.css');
     $script_asset = UtilEnv::resolve_asset(dirname(__DIR__), 'assets/js/core.js');
 
     wp_register_style('vendor-wps-toast-css', $toast_asset['url'], [], wps_core()->debug ? time() : ($toast_asset['version'] ?: WPS_VERSION));
-    wp_register_style('vendor-wps-css', $style_asset['url'], ['vendor-wps-toast-css'], wps_core()->debug ? time() : ($style_asset['version'] ?: WPS_VERSION));
+    wp_register_style('vendor-wps-text-list-css', $text_list_asset['url'], [], wps_core()->debug ? time() : ($text_list_asset['version'] ?: WPS_VERSION));
+    wp_register_style('vendor-wps-css', $style_asset['url'], ['vendor-wps-toast-css', 'vendor-wps-text-list-css'], wps_core()->debug ? time() : ($style_asset['version'] ?: WPS_VERSION));
     wp_register_script('vendor-wps-js', $script_asset['url'], ['jquery'], wps_core()->debug ? time() : ($script_asset['version'] ?: WPS_VERSION));
+
+    if (wps_current_admin_context() !== '') {
+        wp_enqueue_style('vendor-wps-css');
+    }
 
     wps_localize([
         'text_close_warning' => __('Are you sure you want to leave?', 'wps'),
@@ -127,6 +133,16 @@ function wps_current_admin_context(): string
     }
 
     return (string)apply_filters('wps_admin_page_context', '', $page);
+}
+
+function wps_admin_body_classes(string $classes): string
+{
+    $context = sanitize_html_class(wps_current_admin_context());
+    if ($context === '') {
+        return $classes;
+    }
+
+    return trim($classes . ' wps-admin-screen wps-admin-context-' . $context);
 }
 
 function wps_run_upgrade($context, $version, $path): void

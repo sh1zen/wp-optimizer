@@ -276,46 +276,52 @@ class Mod_WP_Security extends Module
         return $header;
     }
 
-    /**
-     * Setting fields.
-     *
-     * @param string $filter Filter.
-     * @return array
-     */
-    protected function setting_fields($filter = ''): array
+    protected function setting_tabs(): array
     {
         $file_mods_hint = __('Locked by DISALLOW_FILE_MODS in wp-config.php. WordPress has disabled file modifications, so WP Optimizer cannot manage server rules or filesystem-writing features from this screen.', 'wp-optimizer');
         $file_editor_hint = __('Locked by DISALLOW_FILE_EDIT in wp-config.php. The WordPress file editor is already disabled by configuration.', 'wp-optimizer');
         $srv_security_active_args = $this->locked_checkbox_args(['default_value' => true, 'risk' => 'danger'], 'DISALLOW_FILE_MODS', false, $file_mods_hint);
         $disable_file_editor_args = $this->locked_checkbox_args(['parent' => 'a_api.active'], 'DISALLOW_FILE_EDIT', true, $file_editor_hint);
 
-        return $this->group_setting_fields(
-            $this->group_setting_fields(
-                $this->setting_field(__('Requests and Server', 'wp-optimizer'), "srv_security.active", "checkbox", $srv_security_active_args),
-                $this->setting_field(__('Disable directory listing', 'wp-optimizer'), "srv_security.listings", "checkbox", ['parent' => 'srv_security.active', 'default_value' => true]),
-                $this->setting_field(__('Disable access to configuration files (.htaccess/nginx.conf)', 'wp-optimizer'), "srv_security.protect_htaccess", "checkbox", ['parent' => 'srv_security.active', 'default_value' => true]),
-                $this->setting_field(__('Enable HTTPS Strict Transport Security', 'wp-optimizer'), "srv_security.hsts", "checkbox", ['parent' => 'srv_security.active', 'default_value' => true, 'risk' => 'danger']),
-                $this->setting_field(__('Disable Cross-Origin Resource Sharing', 'wp-optimizer'), "srv_security.cors", "checkbox", ['parent' => 'srv_security.active', 'default_value' => true]),
-                $this->setting_field(__('Disable HTTP Track & Trace', 'wp-optimizer'), "srv_security.http_track&trace", "checkbox", ['parent' => 'srv_security.active', 'default_value' => true]),
-                $this->setting_field(__('Block Cross Site Scripting', 'wp-optimizer'), "srv_security.xss", "checkbox", ['parent' => 'srv_security.active', 'default_value' => true]),
-                $this->setting_field(__('Send No Sniff Header', 'wp-optimizer'), "srv_security.nosniff", "checkbox", ['parent' => 'srv_security.active', 'default_value' => true]),
-                $this->setting_field(__('Send No Referrer Header', 'wp-optimizer'), "srv_security.noreferrer", "checkbox", ['parent' => 'srv_security.active']),
-                $this->setting_field(__('Send No Frame Header', 'wp-optimizer'), "srv_security.noframe", "checkbox", ['parent' => 'srv_security.active']),
-                $this->setting_field(__('Disable server signature ', 'wp-optimizer'), "srv_security.signature", "checkbox", ['parent' => 'srv_security.active', 'default_value' => true]),
-            ),
-            $this->group_setting_fields(
-                $this->setting_field(__('Disable Information Disclosure & Remove Meta information.', 'wp-optimizer'), "dcl_security.active", "checkbox"),
-                $this->setting_field(__('Hide WordPress Version Number', 'wp-optimizer'), "dcl_security.nowpversion", "checkbox", ['parent' => 'dcl_security.active', 'default_value' => true]),
-                $this->setting_field(__('Remove WordPress Meta Generator Tag', 'wp-optimizer'), "dcl_security.nowpgenerator", "checkbox", ['parent' => 'dcl_security.active', 'default_value' => true]),
-                $this->setting_field(__('Hash versioned Styles and Scripts', 'wp-optimizer'), "dcl_security.hashversion", "checkbox", ['parent' => 'dcl_security.active']),
-                $this->setting_field(__('Hide version from Styles and Scripts', 'wp-optimizer'), "dcl_security.hideversion", "checkbox", ['parent' => 'dcl_security.active']),
-            ),
-            $this->group_setting_fields(
-                $this->setting_field(__('Admin & API Security', 'wp-optimizer'), "a_api.active", "checkbox"),
-                $this->setting_field(__('Disable WP User Enumeration', 'wp-optimizer'), "a_api.nousernum", "checkbox", ['parent' => 'a_api.active', 'default_value' => true]),
-                $this->setting_field(__('Disable WP File Editor', 'wp-optimizer'), "a_api.disable_file_editor", "checkbox", $disable_file_editor_args),
-            )
-        );
+        return [
+            'server' => [
+                'title' => __('Requests and Server', 'wp-optimizer'),
+                'icon' => 'server',
+                'fields' => [
+                    $this->setting_field(__('Requests and Server', 'wp-optimizer'), "srv_security.active", "checkbox", $srv_security_active_args),
+                    $this->setting_field(__('Disable directory listing', 'wp-optimizer'), "srv_security.listings", "checkbox", ['parent' => 'srv_security.active', 'default_value' => true]),
+                    $this->setting_field(__('Disable access to configuration files (.htaccess/nginx.conf)', 'wp-optimizer'), "srv_security.protect_htaccess", "checkbox", ['parent' => 'srv_security.active', 'default_value' => true]),
+                    $this->setting_field(__('Enable HTTPS Strict Transport Security', 'wp-optimizer'), "srv_security.hsts", "checkbox", ['parent' => 'srv_security.active', 'default_value' => true, 'risk' => 'danger']),
+                    $this->setting_field(__('Disable Cross-Origin Resource Sharing', 'wp-optimizer'), "srv_security.cors", "checkbox", ['parent' => 'srv_security.active', 'default_value' => true]),
+                    $this->setting_field(__('Disable HTTP Track & Trace', 'wp-optimizer'), "srv_security.http_track&trace", "checkbox", ['parent' => 'srv_security.active', 'default_value' => true]),
+                    $this->setting_field(__('Block Cross Site Scripting', 'wp-optimizer'), "srv_security.xss", "checkbox", ['parent' => 'srv_security.active', 'default_value' => true]),
+                    $this->setting_field(__('Send No Sniff Header', 'wp-optimizer'), "srv_security.nosniff", "checkbox", ['parent' => 'srv_security.active', 'default_value' => true]),
+                    $this->setting_field(__('Send No Referrer Header', 'wp-optimizer'), "srv_security.noreferrer", "checkbox", ['parent' => 'srv_security.active']),
+                    $this->setting_field(__('Send No Frame Header', 'wp-optimizer'), "srv_security.noframe", "checkbox", ['parent' => 'srv_security.active']),
+                    $this->setting_field(__('Disable server signature ', 'wp-optimizer'), "srv_security.signature", "checkbox", ['parent' => 'srv_security.active', 'default_value' => true]),
+                ],
+            ],
+            'disclosure' => [
+                'title' => __('Information Disclosure', 'wp-optimizer'),
+                'icon' => 'info',
+                'fields' => [
+                    $this->setting_field(__('Disable Information Disclosure & Remove Meta information.', 'wp-optimizer'), "dcl_security.active", "checkbox"),
+                    $this->setting_field(__('Hide WordPress Version Number', 'wp-optimizer'), "dcl_security.nowpversion", "checkbox", ['parent' => 'dcl_security.active', 'default_value' => true]),
+                    $this->setting_field(__('Remove WordPress Meta Generator Tag', 'wp-optimizer'), "dcl_security.nowpgenerator", "checkbox", ['parent' => 'dcl_security.active', 'default_value' => true]),
+                    $this->setting_field(__('Hash versioned Styles and Scripts', 'wp-optimizer'), "dcl_security.hashversion", "checkbox", ['parent' => 'dcl_security.active']),
+                    $this->setting_field(__('Hide version from Styles and Scripts', 'wp-optimizer'), "dcl_security.hideversion", "checkbox", ['parent' => 'dcl_security.active']),
+                ],
+            ],
+            'admin-api' => [
+                'title' => __('Admin & API Security', 'wp-optimizer'),
+                'icon' => 'lock',
+                'fields' => [
+                    $this->setting_field(__('Admin & API Security', 'wp-optimizer'), "a_api.active", "checkbox"),
+                    $this->setting_field(__('Disable WP User Enumeration', 'wp-optimizer'), "a_api.nousernum", "checkbox", ['parent' => 'a_api.active', 'default_value' => true]),
+                    $this->setting_field(__('Disable WP File Editor', 'wp-optimizer'), "a_api.disable_file_editor", "checkbox", $disable_file_editor_args),
+                ],
+            ],
+        ];
     }
 
     /**

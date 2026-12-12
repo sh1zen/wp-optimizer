@@ -30,7 +30,7 @@ final class CacheDropIn
     {
         $path = self::path($name);
         $replacing = self::exists($path);
-        if ($replacing && !self::can_replace($name, $path, $previous_contents)) {
+        if ($replacing && !self::can_replace($name, $previous_contents)) {
             return false;
         }
         if (!$replacing && null !== $previous_contents) {
@@ -57,7 +57,7 @@ final class CacheDropIn
                 return @link($staged, $path);
             }
 
-            return self::can_replace($name, $path, $previous_contents) && @rename($staged, $path);
+            return self::can_replace($name, $previous_contents) && @rename($staged, $path);
         } finally {
             if (is_file($staged)) {
                 @unlink($staged);
@@ -75,7 +75,7 @@ final class CacheDropIn
     {
         $path = self::path($name);
 
-        if (self::owns($name, $path) && !@unlink($path)) {
+        if (self::owns($name, self::read($name)) && !@unlink($path)) {
             error_log('WP Optimizer could not remove its cache drop-in: ' . $path);
             return false;
         }
@@ -83,12 +83,14 @@ final class CacheDropIn
         return true;
     }
 
-    /**
-     * Exists.
-     *
-     * @param string $path Path.
-     * @return bool
-     */
+    /** @return string|false|null File contents, false on read failure, or null without a regular file. */
+    public static function read(string $name)
+    {
+        $path = self::path($name);
+        clearstatcache(true, $path);
+        return is_link($path) || !is_file($path) ? null : @file_get_contents($path);
+    }
+
     private static function exists(string $path): bool
     {
         clearstatcache(true, $path);
@@ -112,40 +114,16 @@ final class CacheDropIn
         return WP_CONTENT_DIR . DIRECTORY_SEPARATOR . $name;
     }
 
-    /**
-     * Whether the file at the path may be overwritten.
-     *
-     * @param string      $name              Drop-in file name.
-     * @param string      $path              Drop-in path.
-     * @param string|null $previous_contents Exact contents of the loader being replaced.
-     * @return bool
-     */
-    private static function can_replace(string $name, string $path, ?string $previous_contents): bool
+    private static function can_replace(string $name, ?string $previous_contents): bool
     {
-        if (null === $previous_contents) {
-            return self::owns($name, $path);
-        }
-
-        clearstatcache(true, $path);
-        return !is_link($path) && is_file($path) && @file_get_contents($path) === $previous_contents;
+        $contents = self::read($name);
+        return $previous_contents === null ? self::owns($name, $contents) : $contents === $previous_contents;
     }
 
-    /**
-     * Match the generated loader and the current header.
-     *
-     * @param string $name Drop-in file name.
-     * @param string $path Drop-in path.
-     * @return bool
-     */
-    private static function owns(string $name, string $path): bool
+    /** Match the generated loader and the current header. */
+    private static function owns(string $name, $contents): bool
     {
-        clearstatcache(true, $path);
-        if (is_link($path) || !is_file($path)) {
-            return false;
-        }
-
-        $contents = @file_get_contents($path);
-        if (false === $contents) {
+        if (!is_string($contents)) {
             return false;
         }
 
