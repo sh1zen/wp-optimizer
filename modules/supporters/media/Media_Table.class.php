@@ -1,14 +1,18 @@
 <?php
 /**
+ * Media table.
+ *
  * @author    sh1zen
  * @copyright Copyright (C) 2026.
  * @license   http://www.gnu.org/licenses/gpl.html GNU/GPL
+ *
+ * @package WPOptimizer
  */
 
 namespace WPOptimizer\modules\supporters;
 
 if (!class_exists('WP_List_Table')) {
-    require_once(ABSPATH . 'wp-admin/includes/class-wp-list-table.php');
+    require_once ABSPATH . 'wp-admin/includes/class-wp-list-table.php';
 }
 
 use WPS\core\UtilEnv;
@@ -20,6 +24,11 @@ use WPS\core\UtilEnv;
  */
 class Media_Table extends \WPS\core\List_Table
 {
+    /**
+     * Total count.
+     *
+     * @var int
+     */
     private int $total_count = 0;
 
     /**
@@ -27,7 +36,6 @@ class Media_Table extends \WPS\core\List_Table
      *
      * @param array $args An associative array of arguments.
      * @see \WP_List_Table::__construct() for more information on default arguments.
-     *
      */
     public function __construct($args = array())
     {
@@ -56,6 +64,14 @@ class Media_Table extends \WPS\core\List_Table
         add_filter('set-screen-option', array($this, 'set_screen_option'), 10, 3);
     }
 
+    /**
+     * Set screen option.
+     *
+     * @param mixed $status Status.
+     * @param mixed $option Option.
+     * @param mixed $value Value.
+     * @return mixed
+     */
     public function set_screen_option($status, $option, $value)
     {
         if ('media_cleaner_images_per_page' === $option)
@@ -64,6 +80,11 @@ class Media_Table extends \WPS\core\List_Table
         return $status;
     }
 
+    /**
+     * Process bulk action.
+     *
+     * @return mixed
+     */
     public static function process_bulk_action()
     {
         if (!empty($_POST['filter_action'])) {
@@ -71,7 +92,7 @@ class Media_Table extends \WPS\core\List_Table
         }
 
         $action = $_POST['action'] ?? '-1';
-        if ($action === '-1') {
+        if ('-1' === $action) {
             $action = $_POST['action2'] ?? '';
         }
         $action = is_string($action) ? sanitize_key(wp_unslash($action)) : '';
@@ -96,19 +117,25 @@ class Media_Table extends \WPS\core\List_Table
                 return false;
             }
             $media_id = filter_var($value, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
-            if ($media_id === false) {
+            if (false === $media_id) {
                 return false;
             }
             $media_ids[] = $media_id;
         }
 
         foreach ($media_ids as $media_id) {
-            ImagesProcessor::remove($media_id, $action === 'delete');
+            ImagesProcessor::remove($media_id, 'delete' === $action);
         }
 
         return true;
     }
 
+    /**
+     * Set items.
+     *
+     * @param mixed $items Items.
+     * @return void
+     */
     public function set_items($items)
     {
         $this->items = array_slice($items, ($this->get_pagenum() - 1) * $this->get_items_per_page('media_cleaner_images_per_page', 50), $this->get_items_per_page('media_cleaner_images_per_page', 50));
@@ -116,6 +143,8 @@ class Media_Table extends \WPS\core\List_Table
     }
 
     /**
+     * Prepare items.
+     *
      * @global string $mode List table view mode.
      * @global \WP_Query $wp_query WordPress Query object.
      * @global array $post_mime_types
@@ -134,6 +163,8 @@ class Media_Table extends \WPS\core\List_Table
     }
 
     /**
+     * Get columns.
+     *
      * @return array
      */
     public function get_columns()
@@ -148,6 +179,7 @@ class Media_Table extends \WPS\core\List_Table
     }
 
     /**
+     * No items.
      */
     public function no_items()
     {
@@ -156,7 +188,8 @@ class Media_Table extends \WPS\core\List_Table
 
     /**
      * Handles the checkbox column output.
-     * @param $item
+     *
+     * @param mixed $item Item.
      * @return string
      */
     public function column_cb($item)
@@ -167,7 +200,7 @@ class Media_Table extends \WPS\core\List_Table
     /**
      * Handles output for the default column.
      *
-     * @param $item
+     * @param mixed  $item Item.
      * @param string $column_name Current column name.
      * @return bool|string
      */
@@ -188,6 +221,12 @@ class Media_Table extends \WPS\core\List_Table
 
     }
 
+    /**
+     * Column image.
+     *
+     * @param mixed $item Item.
+     * @return void
+     */
     public function column_image($item)
     {
         ?>
@@ -206,6 +245,8 @@ class Media_Table extends \WPS\core\List_Table
     }
 
     /**
+     * Get bulk actions.
+     *
      * @return array
      */
     protected function get_bulk_actions()

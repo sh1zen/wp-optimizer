@@ -1,19 +1,36 @@
 <?php
 /**
+ * Modules handler.
+ *
  * @author    sh1zen
  * @copyright Copyright (C) 2026.
  * @license   http://www.gnu.org/licenses/gpl.html GNU/GPL
+ *
+ * @package WPOptimizer
  */
 
 namespace WPOptimizer\modules;
 
 use WPS\modules\Module;
 
+/**
+ * Mod modules handler class.
+ */
 class Mod_Modules_Handler extends Module
 {
 
+    /**
+     * Modules slug2name.
+     *
+     * @var array
+     */
     private array $modules_slug2name = [];
 
+    /**
+     * Inactive by default.
+     *
+     * @var array
+     */
     private array $inactive_by_default = [
         'activitylog',
         'performance_monitor',
@@ -22,8 +39,19 @@ class Mod_Modules_Handler extends Module
         'wp_info',
     ];
 
+    /**
+     * Context.
+     *
+     * @var string
+     */
     protected string $context = 'wpopt';
 
+    /**
+     * Restricted access.
+     *
+     * @param string $context Context.
+     * @return bool
+     */
     public function restricted_access($context = ''): bool
     {
         switch ($context) {
@@ -36,6 +64,11 @@ class Mod_Modules_Handler extends Module
         }
     }
 
+    /**
+     * Initialize the component.
+     *
+     * @return void
+     */
     protected function init(): void
     {
         $modules = wps('wpopt')->moduleHandler->get_modules(array('excepts' => array('cloudflare', 'modules_handler', 'settings', 'tracking')), false);
@@ -43,6 +76,12 @@ class Mod_Modules_Handler extends Module
         $this->modules_slug2name = array_combine(array_column($modules, 'slug'), array_column($modules, 'name'));
     }
 
+    /**
+     * Setting fields.
+     *
+     * @param string $filter Filter.
+     * @return array
+     */
     protected function setting_fields($filter = ''): array
     {
         $settings = array();
@@ -58,6 +97,12 @@ class Mod_Modules_Handler extends Module
         return $settings;
     }
 
+    /**
+     * Check whether active by default.
+     *
+     * @param string $slug Slug.
+     * @return bool
+     */
     private function is_active_by_default(string $slug): bool
     {
         return !in_array($slug, $this->inactive_by_default, true);

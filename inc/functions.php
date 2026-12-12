@@ -1,10 +1,20 @@
 <?php
 /**
+ * Functions.
+ *
  * @author    sh1zen
  * @copyright Copyright (C) 2026.
  * @license   http://www.gnu.org/licenses/gpl.html GNU/GPL
+ *
+ * @package WPOptimizer
  */
 
+/**
+ * Remove all scheduled events of the given hooks.
+ *
+ * @param array $hooks Hook names.
+ * @return bool
+ */
 function wpopt_remove_cron_hooks(array $hooks): bool
 {
     $removed = false;

@@ -1,8 +1,12 @@
 <?php
 /**
+ * Staticcache direct.
+ *
  * @author    sh1zen
  * @copyright Copyright (C) 2026.
  * @license   http://www.gnu.org/licenses/gpl.html GNU/GPL
+ *
+ * @package WPOptimizer
  */
 
 namespace WPOptimizer\modules\supporters;
@@ -16,6 +20,9 @@ use WPOptimizer\core\PageTest;
 
 require_once dirname(__DIR__, 3) . '/inc/PageTest.class.php';
 
+/**
+ * Static cache direct access class.
+ */
 class StaticCacheDirectAccess
 {
     private const STORAGE_DIR = 'wpopt/direct-static';
@@ -26,11 +33,22 @@ class StaticCacheDirectAccess
     private const DEFAULT_USER_SCOPE = 'not_logged_in';
     private const DEFAULT_STATUS_CACHE_POLICY = array('2xx', '4xx', '5xx');
 
+    /**
+     * Activate.
+     *
+     * @param array $options Options.
+     * @return bool
+     */
     public static function activate(array $options): bool
     {
         return self::write_runtime_files($options);
     }
 
+    /**
+     * Deactivate.
+     *
+     * @return bool
+     */
     public static function deactivate(): bool
     {
         self::clear_index();
@@ -55,6 +73,12 @@ class StaticCacheDirectAccess
         return !is_file(self::bootstrap_path()) && !is_file(self::config_path());
     }
 
+    /**
+     * Write runtime files.
+     *
+     * @param array $options Options.
+     * @return bool
+     */
     public static function write_runtime_files(array $options): bool
     {
         if (!self::is_supported()) {
@@ -75,6 +99,11 @@ class StaticCacheDirectAccess
         return self::write_config(self::build_config($options)) && self::write_bootstrap();
     }
 
+    /**
+     * Refresh installed runtime.
+     *
+     * @return bool
+     */
     public static function refresh_installed_runtime(): bool
     {
         if (!is_file(self::bootstrap_path()) && !is_file(self::config_path()) && !self::has_site_configs()) {
@@ -98,6 +127,11 @@ class StaticCacheDirectAccess
         return self::write_runtime_files($options);
     }
 
+    /**
+     * Status.
+     *
+     * @return array
+     */
     public static function status(): array
     {
         $config = array();
@@ -118,6 +152,17 @@ class StaticCacheDirectAccess
         );
     }
 
+    /**
+     * Record.
+     *
+     * @param string   $request_path Request path.
+     * @param string   $query_string Query string.
+     * @param string   $cache_key Cache key.
+     * @param string   $cache_group Cache group.
+     * @param array    $options Options.
+     * @param int|null $expires_at Expires at.
+     * @return bool
+     */
     public static function record(string $request_path, string $query_string, string $cache_key, string $cache_group, array $options, ?int $expires_at = null): bool
     {
         if (empty($options['direct_access_enabled']) || !self::is_supported()) {
@@ -135,16 +180,16 @@ class StaticCacheDirectAccess
             return false;
         }
 
-        if ($is_logged_in && $user_scope === 'not_logged_in') {
+        if ($is_logged_in && 'not_logged_in' === $user_scope) {
             return false;
         }
 
-        if (!$is_logged_in && $user_scope === 'logged_in') {
+        if (!$is_logged_in && 'logged_in' === $user_scope) {
             return false;
         }
 
         $page_storage = wps('wpopt')->storage;
-        if ($expires_at === null) {
+        if (null === $expires_at) {
             $page_storage->load($cache_key, $cache_group, false, 0, $expires_at);
         }
         $cache_file = $page_storage->get_path($cache_group, $cache_key);
@@ -166,7 +211,17 @@ class StaticCacheDirectAccess
         return $storage->set($entry, $key, $group, $ttl, true, 0, $cache_file);
     }
 
-    /** Remove an expired or orphaned route before a PHP cache miss renders. */
+    /**
+     * Remove an expired or orphaned route before a PHP cache miss renders.
+     *
+     * @param string $request_path Request path.
+     *
+     * @param string $query_string Query string.
+     *
+     * @param string $cache_group Cache group.
+     *
+     * @param array  $options Options.
+     */
     public static function prune_request_index(string $request_path, string $query_string, string $cache_group, array $options): void
     {
         self::index_storage()->load(
@@ -187,7 +242,11 @@ class StaticCacheDirectAccess
         );
     }
 
-    /** Direct variants of the same path share one directory. */
+    /**
+     * Direct variants of the same path share one directory.
+     *
+     * @param array $paths Paths.
+     */
     public static function clear_paths(array $paths): void
     {
         foreach (array_unique($paths) as $path) {
@@ -195,6 +254,13 @@ class StaticCacheDirectAccess
         }
     }
 
+    /**
+     * Clear expired index.
+     *
+     * @param int $blog_id Blog id.
+     * @param int $lifetime Lifetime.
+     * @return void
+     */
     public static function clear_expired_index(int $blog_id, int $lifetime): void
     {
         if ($lifetime > 0) {
@@ -212,30 +278,56 @@ class StaticCacheDirectAccess
         }
     }
 
+    /**
+     * Clear index.
+     *
+     * @param int $blog_id Blog id.
+     * @return void
+     */
     public static function clear_index(int $blog_id = 0): void
     {
         self::index_storage()->delete(self::index_group($blog_id));
     }
 
+    /**
+     * Get index size.
+     *
+     * @return int
+     */
     public static function get_index_size(): int
     {
         return Disk::calc_size(self::index_dir());
     }
 
+    /**
+     * Get index file count.
+     *
+     * @return int
+     */
     public static function get_index_file_count(): int
     {
         return Disk::count_files(self::index_dir());
     }
 
+    /**
+     * Get rewrite target.
+     *
+     * @return string
+     */
     public static function get_rewrite_target(): string
     {
         return self::BOOTSTRAP_FILE;
     }
 
+    /**
+     * Get script uri path.
+     *
+     * @return string
+     */
     public static function get_script_uri_path(): string
     {
         $target = self::get_rewrite_target();
-        if ($target === '') {
+        if ('' === $target) {
             return '';
         }
 
@@ -244,6 +336,12 @@ class StaticCacheDirectAccess
         return '/' . trim(trailingslashit($site_path) . $target, '/');
     }
 
+    /**
+     * Apache cookie rewrite condition.
+     *
+     * @param array $options Options.
+     * @return string
+     */
     public static function apache_cookie_rewrite_condition(array $options): string
     {
         $automatic_patterns = Compatibility::woocommerce_cache_cookie_patterns();
@@ -269,6 +367,11 @@ class StaticCacheDirectAccess
         return self::apache_cookie_pattern_condition(array_merge($automatic_patterns, self::logged_in_cookie_patterns()));
     }
 
+    /**
+     * Check whether supported.
+     *
+     * @return bool
+     */
     public static function is_supported(): bool
     {
         $storage_is_writable = is_dir(self::base_dir())
@@ -278,6 +381,11 @@ class StaticCacheDirectAccess
         return is_writable(ABSPATH) && $storage_is_writable;
     }
 
+    /**
+     * Check whether it has enabled sites.
+     *
+     * @return bool
+     */
     public static function has_enabled_sites(): bool
     {
         foreach (self::site_config_paths() as $config_path) {
@@ -290,6 +398,11 @@ class StaticCacheDirectAccess
         return false;
     }
 
+    /**
+     * Register multisite hooks.
+     *
+     * @return void
+     */
     public static function register_multisite_hooks(): void
     {
         if (!self::is_multisite_runtime() || !function_exists('add_action')) {
@@ -300,6 +413,12 @@ class StaticCacheDirectAccess
         add_action('wp_uninitialize_site', array(self::class, 'unregister_site_route'), 10, 1);
     }
 
+    /**
+     * Register site route.
+     *
+     * @param mixed $site Site.
+     * @return void
+     */
     public static function register_site_route($site): void
     {
         $blog_id = self::site_blog_id($site);
@@ -313,6 +432,12 @@ class StaticCacheDirectAccess
         }
     }
 
+    /**
+     * Unregister site route.
+     *
+     * @param mixed $site Site.
+     * @return void
+     */
     public static function unregister_site_route($site): void
     {
         $blog_id = self::site_blog_id($site);
@@ -328,6 +453,11 @@ class StaticCacheDirectAccess
         }
     }
 
+    /**
+     * Remove legacy runtime.
+     *
+     * @return void
+     */
     public static function remove_legacy_runtime(): void
     {
         $legacy_config = trailingslashit(self::base_dir()) . self::CONFIG_FILE;
@@ -341,6 +471,12 @@ class StaticCacheDirectAccess
         }
     }
 
+    /**
+     * Write config.
+     *
+     * @param array $config Config.
+     * @return bool
+     */
     private static function write_config(array $config): bool
     {
         self::remove_stale_site_routes((int)($config['blog_id'] ?? 0), (string)($config['tenant'] ?? ''));
@@ -352,6 +488,12 @@ class StaticCacheDirectAccess
         return Disk::write(self::config_path(), "<?php\nreturn " . var_export($config, true) . ";\n", 0);
     }
 
+    /**
+     * Build config.
+     *
+     * @param array $options Options.
+     * @return array
+     */
     private static function build_config(array $options): array
     {
         $identity = self::current_site_identity();
@@ -381,6 +523,11 @@ class StaticCacheDirectAccess
         );
     }
 
+    /**
+     * Write disabled runtime.
+     *
+     * @return bool
+     */
     private static function write_disabled_runtime(): bool
     {
         if (
@@ -395,6 +542,11 @@ class StaticCacheDirectAccess
         return self::write_route_config(self::current_site_identity()) && self::write_bootstrap();
     }
 
+    /**
+     * Write bootstrap.
+     *
+     * @return bool
+     */
     private static function write_bootstrap(): bool
     {
         return Disk::write(
@@ -404,16 +556,32 @@ class StaticCacheDirectAccess
         );
     }
 
+    /**
+     * Base dir.
+     *
+     * @return string
+     */
     private static function base_dir(): string
     {
         return trailingslashit(WP_CONTENT_DIR) . self::STORAGE_DIR;
     }
 
+    /**
+     * Sites dir.
+     *
+     * @return string
+     */
     private static function sites_dir(): string
     {
         return trailingslashit(self::base_dir()) . self::SITES_DIR;
     }
 
+    /**
+     * Site dir.
+     *
+     * @param array|null $identity Identity.
+     * @return string
+     */
     private static function site_dir(?array $identity = null): string
     {
         $identity = $identity ?: self::current_site_identity();
@@ -421,16 +589,32 @@ class StaticCacheDirectAccess
         return trailingslashit(self::sites_dir()) . $identity['tenant'];
     }
 
+    /**
+     * Index dir.
+     *
+     * @param array|null $identity Identity.
+     * @return string
+     */
     private static function index_dir(?array $identity = null): string
     {
         return trailingslashit(self::site_dir($identity)) . self::INDEX_DIR;
     }
 
+    /**
+     * Bootstrap path.
+     *
+     * @return string
+     */
     private static function bootstrap_path(): string
     {
         return trailingslashit(ABSPATH) . self::BOOTSTRAP_FILE;
     }
 
+    /**
+     * Delete bootstrap.
+     *
+     * @return void
+     */
     private static function delete_bootstrap(): void
     {
         $path = self::bootstrap_path();
@@ -440,6 +624,11 @@ class StaticCacheDirectAccess
         }
     }
 
+    /**
+     * Delete runtime storage.
+     *
+     * @return void
+     */
     private static function delete_runtime_storage(): void
     {
         if (is_dir(self::base_dir())) {
@@ -447,6 +636,12 @@ class StaticCacheDirectAccess
         }
     }
 
+    /**
+     * Delete directory.
+     *
+     * @param string $path Path.
+     * @return void
+     */
     private static function delete_directory(string $path): void
     {
         $path = realpath($path);
@@ -473,11 +668,22 @@ class StaticCacheDirectAccess
         @rmdir($path);
     }
 
+    /**
+     * Config path.
+     *
+     * @param array|null $identity Identity.
+     * @return string
+     */
     private static function config_path(?array $identity = null): string
     {
         return trailingslashit(self::site_dir($identity)) . self::CONFIG_FILE;
     }
 
+    /**
+     * Ensure multisite routes.
+     *
+     * @return bool
+     */
     private static function ensure_multisite_routes(): bool
     {
         if (!self::is_multisite_runtime() || !function_exists('get_sites')) {
@@ -504,6 +710,12 @@ class StaticCacheDirectAccess
         return true;
     }
 
+    /**
+     * Write route config.
+     *
+     * @param array $identity Identity.
+     * @return bool
+     */
     private static function write_route_config(array $identity): bool
     {
         self::remove_stale_site_routes((int)$identity['blog_id'], (string)$identity['tenant']);
@@ -525,6 +737,11 @@ class StaticCacheDirectAccess
         );
     }
 
+    /**
+     * Current site identity.
+     *
+     * @return array
+     */
     private static function current_site_identity(): array
     {
         $blog_id = function_exists('get_current_blog_id') ? (int)get_current_blog_id() : 0;
@@ -532,15 +749,22 @@ class StaticCacheDirectAccess
         return self::site_identity($blog_id, home_url('/'));
     }
 
+    /**
+     * Site identity.
+     *
+     * @param int    $blog_id Blog id.
+     * @param string $site_url Site url.
+     * @return array
+     */
     private static function site_identity(int $blog_id, string $site_url = ''): array
     {
-        if ($site_url === '') {
+        if ('' === $site_url) {
             $site_url = self::site_url(null, $blog_id);
         }
 
         $host = strtolower(rtrim((string)(parse_url($site_url, PHP_URL_HOST) ?: ''), '.'));
         $path = '/' . trim((string)(parse_url($site_url, PHP_URL_PATH) ?: '/'), '/');
-        if ($path !== '/') {
+        if ('/' !== $path) {
             $path = rtrim($path, '/');
         }
 
@@ -552,11 +776,18 @@ class StaticCacheDirectAccess
         );
     }
 
+    /**
+     * Site url.
+     *
+     * @param mixed $site Site.
+     * @param int   $blog_id Blog id.
+     * @return string
+     */
     private static function site_url($site, int $blog_id): string
     {
         if (function_exists('get_home_url')) {
             $url = get_home_url($blog_id, '/');
-            if (is_string($url) && $url !== '') {
+            if (is_string($url) && '' !== $url) {
                 return $url;
             }
         }
@@ -568,6 +799,12 @@ class StaticCacheDirectAccess
         return home_url('/');
     }
 
+    /**
+     * Site blog id.
+     *
+     * @param mixed $site Site.
+     * @return int
+     */
     private static function site_blog_id($site): int
     {
         if (is_numeric($site)) {
@@ -581,6 +818,11 @@ class StaticCacheDirectAccess
         return 0;
     }
 
+    /**
+     * Site config paths.
+     *
+     * @return array
+     */
     private static function site_config_paths(): array
     {
         $paths = glob(trailingslashit(self::sites_dir()) . '*/' . self::CONFIG_FILE);
@@ -588,11 +830,23 @@ class StaticCacheDirectAccess
         return is_array($paths) ? $paths : array();
     }
 
+    /**
+     * Check whether it has site configs.
+     *
+     * @return bool
+     */
     private static function has_site_configs(): bool
     {
         return !empty(self::site_config_paths());
     }
 
+    /**
+     * Remove stale site routes.
+     *
+     * @param int    $blog_id Blog id.
+     * @param string $current_tenant Current tenant.
+     * @return void
+     */
     private static function remove_stale_site_routes(int $blog_id, string $current_tenant): void
     {
         foreach (self::site_config_paths() as $config_path) {
@@ -609,38 +863,77 @@ class StaticCacheDirectAccess
         }
     }
 
+    /**
+     * Check whether multisite runtime.
+     *
+     * @return bool
+     */
     private static function is_multisite_runtime(): bool
     {
         return function_exists('is_multisite') && is_multisite();
     }
 
+    /**
+     * Index storage.
+     *
+     * @return Storage
+     */
     private static function index_storage(): Storage
     {
         static $storage;
         return $storage ?? ($storage = new Storage('wpopt', true, false, false, false, true));
     }
 
+    /**
+     * Index group.
+     *
+     * @param int         $blog_id Blog id.
+     * @param string|null $path Path.
+     * @return string
+     */
     private static function index_group(int $blog_id = 0, ?string $path = null): string
     {
         $identity = $blog_id ? self::site_identity($blog_id) : self::current_site_identity();
         $group = 'direct-static/sites/' . $identity['tenant'] . '/' . self::INDEX_DIR;
-        return $path === null ? $group : $group . '/' . hash('sha256', trim($path, '/'));
+        return null === $path ? $group : $group . '/' . hash('sha256', trim($path, '/'));
     }
 
+    /**
+     * Index key.
+     *
+     * @param string $path Path.
+     * @param string $query Query.
+     * @param array  $options Options.
+     * @return string
+     */
     private static function index_key(string $path, string $query, array $options): string
     {
         return self::signature($path, $query, self::cookie_vary_fragment($options)) . '.php';
     }
 
+    /**
+     * Signature.
+     *
+     * @param string $request_path Request path.
+     * @param string $query_string Query string.
+     * @param string $cookie_vary Cookie vary.
+     * @return string
+     */
     private static function signature(string $request_path, string $query_string, string $cookie_vary = ''): string
     {
         return hash(
             'sha256',
             self::current_site_identity()['tenant'] . "\n" . trim($request_path, '/') . "\n" . $query_string
-            . ($cookie_vary !== '' ? "\n" . $cookie_vary : '')
+            . ('' !== $cookie_vary ? "\n" . $cookie_vary : '')
         );
     }
 
+    /**
+     * Logged in direct access allowed.
+     *
+     * @param array $options Options.
+     * @return bool
+     */
     private static function logged_in_direct_access_allowed(array $options): bool
     {
         $scope = Settings::get_option($options, 'user_scope', self::DEFAULT_USER_SCOPE);
@@ -648,13 +941,25 @@ class StaticCacheDirectAccess
         return empty($options['disable_admin_cache']) && in_array($scope, array('both', 'logged_in'), true);
     }
 
+    /**
+     * Check whether admin request path.
+     *
+     * @param string $request_path Request path.
+     * @return bool
+     */
     private static function is_admin_request_path(string $request_path): bool
     {
         $request_path = trim($request_path, '/');
 
-        return $request_path === 'wp-admin' || strpos($request_path, 'wp-admin/') === 0;
+        return 'wp-admin' === $request_path || 0 === strpos($request_path, 'wp-admin/');
     }
 
+    /**
+     * Cookie vary fragment.
+     *
+     * @param array $options Options.
+     * @return string
+     */
     private static function cookie_vary_fragment(array $options): string
     {
         if (!self::logged_in_direct_access_allowed($options) || empty($_COOKIE) || !is_array($_COOKIE)) {
@@ -678,6 +983,13 @@ class StaticCacheDirectAccess
         return hash('sha256', http_build_query($cookies, '', '&', PHP_QUERY_RFC3986));
     }
 
+    /**
+     * Relative path.
+     *
+     * @param string $base_path Base path.
+     * @param string $target_path Target path.
+     * @return string
+     */
     private static function relative_path(string $base_path, string $target_path): string
     {
         $base_path = wp_normalize_path(trailingslashit($base_path));
@@ -690,6 +1002,11 @@ class StaticCacheDirectAccess
         return $target_path;
     }
 
+    /**
+     * Logged in cookie patterns.
+     *
+     * @return array
+     */
     private static function logged_in_cookie_patterns(): array
     {
         return array(
@@ -698,6 +1015,12 @@ class StaticCacheDirectAccess
         );
     }
 
+    /**
+     * No cache cookie patterns.
+     *
+     * @param array $options Options.
+     * @return array
+     */
     private static function no_cache_cookie_patterns(array $options): array
     {
         $patterns = Settings::get_option($options, 'no_cache_cookies', array());
@@ -715,10 +1038,16 @@ class StaticCacheDirectAccess
         }, $patterns))));
     }
 
+    /**
+     * Normalize status cache policy.
+     *
+     * @param mixed $policy Policy.
+     * @return array
+     */
     private static function normalize_status_cache_policy($policy): array
     {
         if (is_string($policy)) {
-            $policy = $policy === '' ? array() : preg_split("#[\s,]+#", $policy);
+            $policy = '' === $policy ? array() : preg_split("#[\s,]+#", $policy);
         }
 
         if (!is_array($policy)) {
@@ -738,6 +1067,12 @@ class StaticCacheDirectAccess
         return array_values(array_unique($normalized));
     }
 
+    /**
+     * Apache cookie pattern condition.
+     *
+     * @param array $patterns Patterns.
+     * @return string
+     */
     private static function apache_cookie_pattern_condition(array $patterns): string
     {
         $patterns = array_values(array_unique(array_filter(array_map(static function ($pattern): string {
@@ -747,6 +1082,12 @@ class StaticCacheDirectAccess
         return implode('|', $patterns);
     }
 
+    /**
+     * Script source.
+     *
+     * @param string $sites_path Sites path.
+     * @return string
+     */
     private static function script_source(string $sites_path): string
     {
         return "<?php\n\nconst WPOPT_STATIC_DIRECT_SITES_PATH = " . var_export($sites_path, true) . ";\n"

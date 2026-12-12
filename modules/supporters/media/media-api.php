@@ -1,14 +1,26 @@
 <?php
 /**
+ * Media API.
+ *
  * @author    sh1zen
  * @copyright Copyright (C) 2026.
  * @license   http://www.gnu.org/licenses/gpl.html GNU/GPL
+ *
+ * @package WPOptimizer
  */
 
 use WPS\core\CronActions;
 use WPS\core\CronLock;
 use WPOptimizer\modules\supporters\ImagesProcessor;
 
+/**
+ * Wpopt optimize image.
+ *
+ * @param string $path Path.
+ * @param bool   $replace Replace.
+ * @param array  $settings Settings.
+ * @return mixed
+ */
 function wpopt_optimize_image(string $path, bool $replace = true, array $settings = [])
 {
     if (!wps('wpopt')) {
@@ -30,7 +42,10 @@ function wpopt_optimize_image(string $path, bool $replace = true, array $setting
 
 /**
  * Optimize a folder and resume the packed job supplied by WordPress Cron.
- * @param string|array $path Folder path on public calls, or the stored Cron job.
+ *
+ * @param string|array $path     Folder path on public calls, or the stored Cron job.
+ * @param array        $settings Settings.
+ * @return bool
  */
 function wpopt_optimize_media_path($path, array $settings = []): bool
 {
@@ -47,7 +62,7 @@ function wpopt_optimize_media_path($path, array $settings = []): bool
     if (!is_string($path) || strpos($path, "\0") !== false || !is_array($settings)) {
         return false;
     }
-    if ($checkpoint !== null && (!is_array($checkpoint) || !is_string($checkpoint['root'] ?? null)
+    if (null !== $checkpoint && (!is_array($checkpoint) || !is_string($checkpoint['root'] ?? null)
         || !is_string($checkpoint['next'] ?? null) || !is_array($checkpoint['offsets'] ?? null))) {
         return false;
     }
@@ -72,7 +87,7 @@ function wpopt_optimize_media_path($path, array $settings = []): bool
             wps_log('Could not resume media folder optimization: ' . $error->getMessage(), 'cron', 'error');
             return false;
         }
-        if ($status === \WPOptimizer\modules\supporters\IPC_TIME_LIMIT) {
+        if (\WPOptimizer\modules\supporters\IPC_TIME_LIMIT === $status) {
             return CronActions::schedule_function($hook, $hook, time() + 30, [$path, $settings, $checkpoint]);
         }
 
@@ -80,7 +95,7 @@ function wpopt_optimize_media_path($path, array $settings = []): bool
         if ($options->get('status', 'optimization', 'media', '', false) === 'running') {
             $options->upsert('status', 'optimization', 'paused', 'media');
         }
-        return $status === \WPOptimizer\modules\supporters\IPC_SUCCESS;
+        return \WPOptimizer\modules\supporters\IPC_SUCCESS === $status;
     });
 
     // A library batch may own the lock when WordPress consumes a folder continuation.
@@ -89,6 +104,11 @@ function wpopt_optimize_media_path($path, array $settings = []): bool
         : $result;
 }
 
+/**
+ * Wpopt cleanup media cron hooks.
+ *
+ * @return bool
+ */
 function wpopt_cleanup_media_cron_hooks(): bool
 {
     return wpopt_remove_cron_hooks(array(

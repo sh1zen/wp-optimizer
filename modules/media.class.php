@@ -1,8 +1,12 @@
 <?php
 /**
+ * Media.
+ *
  * @author    sh1zen
  * @copyright Copyright (C) 2026.
  * @license   http://www.gnu.org/licenses/gpl.html GNU/GPL
+ *
+ * @package WPOptimizer
  */
 
 namespace WPOptimizer\modules;
@@ -24,9 +28,19 @@ use WPOptimizer\modules\supporters\ImagesProcessor;
  */
 class Mod_Media extends Module
 {
+    /**
+     * Name.
+     *
+     * @var string|null
+     */
     public static ?string $name = "Media Optimizer";
 
 
+    /**
+     * Context.
+     *
+     * @var string
+     */
     protected string $context = 'wpopt';
 
     /** @internal Current library scan format for scheduling and upgrades. */
@@ -41,8 +55,18 @@ class Mod_Media extends Module
     private const CONTINUATION_DELAY = ['optimization' => 30, 'orphan-media-scanner' => 5];
     private const RETRY_DELAY = 300;
 
+    /**
+     * Image processor loaded.
+     *
+     * @var bool
+     */
     private bool $image_processor_loaded = false;
 
+    /**
+     * Load image processor.
+     *
+     * @return void
+     */
     private function load_image_processor(): void
     {
         if ($this->image_processor_loaded) {
@@ -54,6 +78,13 @@ class Mod_Media extends Module
         $this->image_processor_loaded = true;
     }
 
+    /**
+     * Cleanup.
+     *
+     * @param array $settings Settings.
+     * @param array $all_settings All settings.
+     * @return bool
+     */
     public function cleanup(array $settings = array(), array $all_settings = array()): bool
     {
         $this->status('orphan-media-scanner', 'paused');
@@ -62,6 +93,11 @@ class Mod_Media extends Module
         return wpopt_cleanup_media_cron_hooks();
     }
 
+    /**
+     * Cron setting fields.
+     *
+     * @return array
+     */
     public function cron_setting_fields(): array
     {
         return [
@@ -69,6 +105,12 @@ class Mod_Media extends Module
         ];
     }
 
+    /**
+     * Handle the handler AJAX request.
+     *
+     * @param array $args Args.
+     * @return void
+     */
     public function ajax_handler($args = array()): void
     {
         $response = array();
@@ -140,6 +182,13 @@ class Mod_Media extends Module
         }
     }
 
+    /**
+     * Status.
+     *
+     * @param mixed $context Context.
+     * @param bool  $value Value.
+     * @return mixed
+     */
     public function status($context, $value = false)
     {
         if ($value) {
@@ -147,9 +196,14 @@ class Mod_Media extends Module
         }
 
         $status = wps('wpopt')->options->get("status", $context, "media", '');
-        return $status === self::LIBRARY_RUNNING ? 'running' : $status;
+        return self::LIBRARY_RUNNING === $status ? 'running' : $status;
     }
 
+    /**
+     * Orphaned media scanner cron handler.
+     *
+     * @return void
+     */
     public function orphaned_media_scanner_cron_handler(): void
     {
         $this->run_scan('orphan-media-scanner');
@@ -168,22 +222,42 @@ class Mod_Media extends Module
         }
     }
 
+    /**
+     * Scan is active.
+     *
+     * @param string $scan Scan.
+     * @param bool   $cache Cache.
+     * @return bool
+     */
     private function scan_is_active(string $scan, bool $cache = true): bool
     {
         $status = wps('wpopt')->options->get('status', $scan, 'media', '', $cache);
-        return $status === ($scan === 'optimization' ? self::LIBRARY_RUNNING : 'running');
+        return ('optimization' === $scan ? self::LIBRARY_RUNNING : 'running') === $status;
     }
 
+    /**
+     * Next scan.
+     *
+     * @param string $scan Scan.
+     * @return mixed
+     */
     private function next_scan(string $scan)
     {
         $hook = self::SCAN_HOOKS[$scan];
-        return wp_next_scheduled($hook, $scan === 'optimization' ? self::LIBRARY_CONTINUATION_ARGS : []);
+        return wp_next_scheduled($hook, 'optimization' === $scan ? self::LIBRARY_CONTINUATION_ARGS : []);
     }
 
+    /**
+     * Schedule scan.
+     *
+     * @param string $scan Scan.
+     * @param int    $delay Delay.
+     * @return bool
+     */
     private function schedule_scan(string $scan, int $delay): bool
     {
         $hook = self::SCAN_HOOKS[$scan];
-        $args = $scan === 'optimization' ? self::LIBRARY_CONTINUATION_ARGS : [];
+        $args = 'optimization' === $scan ? self::LIBRARY_CONTINUATION_ARGS : [];
         if (CronActions::schedule_function($hook, [$this, $hook], time() + $delay, ...$args)) {
             return true;
         }
@@ -192,11 +266,23 @@ class Mod_Media extends Module
         return false;
     }
 
+    /**
+     * Mark scan active.
+     *
+     * @param string $scan Scan.
+     * @return bool
+     */
     private function mark_scan_active(string $scan): bool
     {
-        return wps('wpopt')->options->upsert('status', $scan, $scan === 'optimization' ? self::LIBRARY_RUNNING : 'running', 'media');
+        return wps('wpopt')->options->upsert('status', $scan, 'optimization' === $scan ? self::LIBRARY_RUNNING : 'running', 'media');
     }
 
+    /**
+     * Start scan.
+     *
+     * @param string $scan Scan.
+     * @return bool
+     */
     private function start_scan(string $scan): bool
     {
         return CronLock::run('wpopt:' . $scan, function () use ($scan): bool {
@@ -204,13 +290,25 @@ class Mod_Media extends Module
         });
     }
 
+    /**
+     * Pause scan.
+     *
+     * @param string $scan Scan.
+     * @return bool
+     */
     private function pause_scan(string $scan): bool
     {
         return wps('wpopt')->options->upsert('status', $scan, 'paused', 'media')
             && wpopt_remove_cron_hooks([self::SCAN_HOOKS[$scan]]);
     }
 
-    /** Stop in-flight work before removing checkpoints and results. */
+    /**
+     * Stop in-flight work before removing checkpoints and results.
+     *
+     * @param string $scan Scan.
+     *
+     * @param array  $items Items.
+     */
     private function reset_scan(string $scan, array $items): bool
     {
         if (!$this->pause_scan($scan)) {
@@ -223,7 +321,7 @@ class Mod_Media extends Module
             if (!$this->pause_scan($scan)) {
                 return false;
             }
-            if ($scan === 'orphan-media-scanner') {
+            if ('orphan-media-scanner' === $scan) {
                 require_once WPOPT_SUPPORTERS . '/media/MediaDirectoryWalk.class.php';
                 if (!MediaDirectoryWalk::clear(MediaDirectoryWalk::ORPHAN_JOB)) {
                     return false;
@@ -240,7 +338,13 @@ class Mod_Media extends Module
         }, 10);
     }
 
-    /** Keep failed or interrupted work active so the next event can resume its checkpoint. */
+    /**
+     * Keep failed or interrupted work active so the next event can resume its checkpoint.
+     *
+     * @param string $scan  Scan name.
+     * @param bool   $start Whether to start a new scan.
+     * @return void
+     */
     private function run_scan(string $scan, bool $start = false): void
     {
         CronLock::run('wpopt:' . $scan, function () use ($scan, $start): bool {
@@ -258,7 +362,7 @@ class Mod_Media extends Module
             try {
                 $this->load_image_processor();
                 $processor = ImagesProcessor::getInstance($this->option());
-                $result = $scan === 'optimization' ? $processor->scan_media() : $processor->find_orphaned_media();
+                $result = 'optimization' === $scan ? $processor->scan_media() : $processor->find_orphaned_media();
             }
             catch (\Throwable $error) {
                 wps_log("The $scan media scan was interrupted: " . $error->getMessage(), 'cron', 'error');
@@ -268,10 +372,10 @@ class Mod_Media extends Module
             if (!$this->scan_is_active($scan, false)) {
                 return true;
             }
-            if ($result === \WPOptimizer\modules\supporters\IPC_TIME_LIMIT) {
+            if (\WPOptimizer\modules\supporters\IPC_TIME_LIMIT === $result) {
                 return $this->schedule_scan($scan, self::CONTINUATION_DELAY[$scan]);
             }
-            if ($result === \WPOptimizer\modules\supporters\IPC_FAIL) {
+            if (\WPOptimizer\modules\supporters\IPC_FAIL === $result) {
                 wps_log("The $scan media scan failed and will retry from its checkpoint.", 'cron', 'error');
                 return false;
             }
@@ -280,6 +384,11 @@ class Mod_Media extends Module
         });
     }
 
+    /**
+     * Enqueue scripts.
+     *
+     * @return void
+     */
     public function enqueue_scripts(): void
     {
         parent::enqueue_scripts();
@@ -287,6 +396,11 @@ class Mod_Media extends Module
         wp_enqueue_script('wpopt-media-page', $script_asset['url'], array('vendor-wps-js'), $script_asset['version'] ?: WPOPT_VERSION);
     }
 
+    /**
+     * Render media cleaner panel.
+     *
+     * @return string
+     */
     public function render_mediaCleaner_Panel(): string
     {
         $this->load_image_processor();
@@ -370,6 +484,11 @@ class Mod_Media extends Module
         return (string)ob_get_clean();
     }
 
+    /**
+     * Render images optimizer panel.
+     *
+     * @return string
+     */
     public function render_imagesOptimizer_Panel(): string
     {
         $nonce = wp_create_nonce('wpopt-ajax-nonce');
@@ -460,6 +579,12 @@ class Mod_Media extends Module
         return (string)ob_get_clean();
     }
 
+    /**
+     * Render sub modules.
+     *
+     * @param bool $standalone Standalone.
+     * @return void
+     */
     public function render_sub_modules(bool $standalone = true): void
     {
         ?>
@@ -499,6 +624,12 @@ class Mod_Media extends Module
         <?php
     }
 
+    /**
+     * Cron handler.
+     *
+     * @param array $args Args.
+     * @return void
+     */
     public function cron_handler($args = array()): void
     {
         $this->run_scan('optimization', true);
@@ -506,6 +637,7 @@ class Mod_Media extends Module
 
     /**
      * Image Cleaner Processor Cron Job handler
+     *
      * @return void
      */
     public function ipc_scanner_cron_handler(): void
@@ -513,6 +645,12 @@ class Mod_Media extends Module
         $this->run_scan('optimization');
     }
 
+    /**
+     * Render stats.
+     *
+     * @param array $args Args.
+     * @return string
+     */
     public function render_stats($args = array()): string
     {
         [$all_media_count, $optimized_images_count] = MediaStatistics::library_counts();
@@ -597,6 +735,12 @@ class Mod_Media extends Module
         return (string)ob_get_clean();
     }
 
+    /**
+     * Restricted access.
+     *
+     * @param string $context Context.
+     * @return bool
+     */
     public function restricted_access($context = ''): bool
     {
         switch ($context) {
@@ -611,6 +755,11 @@ class Mod_Media extends Module
         }
     }
 
+    /**
+     * Initialize the component.
+     *
+     * @return void
+     */
     public function init(): void
     {
         if (wp_doing_cron()) {
@@ -621,6 +770,12 @@ class Mod_Media extends Module
         }
     }
 
+    /**
+     * Setting fields.
+     *
+     * @param string $filter Filter.
+     * @return array
+     */
     protected function setting_fields($filter = ''): array
     {
         return $this->group_setting_fields(
@@ -658,6 +813,11 @@ class Mod_Media extends Module
         );
     }
 
+    /**
+     * Quality intensity value.
+     *
+     * @return int
+     */
     private function quality_intensity_value(): int
     {
         $quality = absint($this->option('quality', 8));
@@ -669,6 +829,11 @@ class Mod_Media extends Module
         return min(10, max(0, $quality));
     }
 
+    /**
+     * Infos.
+     *
+     * @return array
+     */
     protected function infos(): array
     {
         return [

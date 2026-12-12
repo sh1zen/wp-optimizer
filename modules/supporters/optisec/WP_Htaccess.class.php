@@ -1,8 +1,12 @@
 <?php
 /**
+ * Wp htaccess.
+ *
  * @author    sh1zen
  * @copyright Copyright (C) 2026.
  * @license   http://www.gnu.org/licenses/gpl.html GNU/GPL
+ *
+ * @package WPOptimizer
  */
 
 namespace WPOptimizer\modules\supporters;
@@ -16,13 +20,38 @@ use WPS\core\RuleUtil;
  */
 class WP_Htaccess
 {
+    /**
+     * Rules.
+     *
+     * @var string
+     */
     private string $rules = '';
 
+    /**
+     * Edited.
+     *
+     * @var bool
+     */
     private bool $edited = false;
 
+    /**
+     * Settings.
+     *
+     * @var array
+     */
     private array $settings;
+    /**
+     * Order.
+     *
+     * @var array
+     */
     private array $order;
 
+    /**
+     * Set up the instance.
+     *
+     * @param mixed $settings Settings.
+     */
     public function __construct($settings)
     {
         $this->settings = $settings;
@@ -43,11 +72,22 @@ class WP_Htaccess
         }
     }
 
+    /**
+     * Get rules.
+     *
+     * @return mixed
+     */
     public function get_rules()
     {
         return $this->rules;
     }
 
+    /**
+     * Check whether it has rule.
+     *
+     * @param mixed $rule_name Rule name.
+     * @return bool
+     */
     public function has_rule($rule_name): bool
     {
         $start_marker = '# WPOPT_MARKER_BEGIN_' . strtoupper($rule_name);
@@ -56,6 +96,12 @@ class WP_Htaccess
         return RuleUtil::has_rule($this->rules, $start_marker, $end_marker);
     }
 
+    /**
+     * Add rule.
+     *
+     * @param mixed $name Name.
+     * @return void
+     */
     public function add_rule($name): void
     {
         $start_marker = '# WPOPT_MARKER_BEGIN_' . strtoupper($name);
@@ -72,6 +118,15 @@ class WP_Htaccess
         $this->edited = ($this->edited or $res);
     }
 
+    /**
+     * Generate rules.
+     *
+     * @param mixed $item Item.
+     * @param mixed $start_marker Start marker.
+     * @param mixed $end_marker End marker.
+     * @param array $settings Settings.
+     * @return string
+     */
     private static function generate_rules($item, $start_marker, $end_marker, $settings = array()): string
     {
         $rules = "\n$start_marker\n";
@@ -102,6 +157,11 @@ class WP_Htaccess
         return $rules;
     }
 
+    /**
+     * Generate rules mime types.
+     *
+     * @return string
+     */
     private static function generate_rules_mime_types(): string
     {
         $ext_types = self::get_ext_types(array('image', 'fonts', 'audio', 'document', 'spreadsheet', 'text', 'code'));
@@ -124,6 +184,13 @@ class WP_Htaccess
         return $rules->export();
     }
 
+    /**
+     * Get ext types.
+     *
+     * @param array $filter Filter.
+     * @param bool  $key_value Key value.
+     * @return array
+     */
     private static function get_ext_types($filter = array(), $key_value = false): array
     {
         $types = array(
@@ -158,6 +225,13 @@ class WP_Htaccess
         );
     }
 
+    /**
+     * Get mime types.
+     *
+     * @param array  $categories Categories.
+     * @param string $return Return.
+     * @return mixed
+     */
     private static function get_mime_types($categories = array(), $return = 'both')
     {
         $mime_types = array(
@@ -262,7 +336,7 @@ class WP_Htaccess
             'key'                          => 'application/vnd.apple.keynote',
             'numbers'                      => 'application/vnd.apple.numbers',
             'pages'                        => 'application/vnd.apple.pages',
-            //fonts
+            // fonts.
             'ttf'                          => 'font/x-font-ttf',
             'woff'                         => 'font/woff',
             'woff2'                        => 'font/woff2',
@@ -270,7 +344,7 @@ class WP_Htaccess
             'svg'                          => 'image/svg+xml',
             'eot'                          => 'application/vnd.ms-fontobject',
             'sfnt'                         => 'application/font-sfnt',
-            //code
+            // code.
             'php'                          => 'application/x-httpd-php',
             'pl'                           => 'text/x-script.perl',
             'cgi'                          => 'application/x-httpd-cgi',
@@ -290,18 +364,24 @@ class WP_Htaccess
             }
         }
 
-        if ($return === 'keys')
+        if ('keys' === $return)
             return array_keys($matched_types);
 
-        if ($return === 'values')
+        if ('values' === $return)
             return array_values($matched_types);
 
-        if ($return === 'flat_values')
+        if ('flat_values' === $return)
             return call_user_func_array('array_merge', array_values($matched_types));
 
         return $matched_types;
     }
 
+    /**
+     * Get cache policy.
+     *
+     * @param mixed $type Type.
+     * @return array
+     */
     private static function get_cache_policy($type): array
     {
         switch ($type) {
@@ -344,6 +424,12 @@ class WP_Htaccess
         return $cache_policy;
     }
 
+    /**
+     * Generate rules browser cache.
+     *
+     * @param mixed $settings Settings.
+     * @return string
+     */
     private static function generate_rules_browser_cache($settings): string
     {
         $default_lifetime = Settings::get_option($settings, "srv_browser_cache.lifetime_default", WEEK_IN_SECONDS);
@@ -456,6 +542,12 @@ class WP_Htaccess
         return $rules . $cache_control_rules;
     }
 
+    /**
+     * Generate rules compression.
+     *
+     * @param mixed $settings Settings.
+     * @return string
+     */
     private static function generate_rules_compression($settings): string
     {
         $ext_types = self::get_ext_types(array('image', 'document', 'spreadsheet', 'text', 'code'));
@@ -527,6 +619,12 @@ class WP_Htaccess
         return $rules;
     }
 
+    /**
+     * Generate rules security.
+     *
+     * @param mixed $settings Settings.
+     * @return string
+     */
     private static function generate_rules_security($settings): string
     {
         $rules = '';
@@ -589,6 +687,12 @@ class WP_Htaccess
         return $rules;
     }
 
+    /**
+     * Generate rules enhancements.
+     *
+     * @param mixed $settings Settings.
+     * @return string
+     */
     private static function generate_rules_enhancements($settings): string
     {
         $rules = '';
@@ -646,21 +750,44 @@ class WP_Htaccess
         return $rules;
     }
 
+    /**
+     * Write.
+     *
+     * @return bool
+     */
     public function write(): bool
     {
         return $this->edited and RuleUtil::write_rules($this->rules);
     }
 
+    /**
+     * Edited.
+     *
+     * @return bool
+     */
     public function edited(): bool
     {
         return $this->edited;
     }
 
+    /**
+     * Toggle rule.
+     *
+     * @param string $server_hooks Server hooks.
+     * @param mixed  $activate Activate.
+     * @return void
+     */
     public function toggle_rule(string $server_hooks, $activate)
     {
         $activate ? $this->add_rule($server_hooks) : $this->remove_rule($server_hooks);
     }
 
+    /**
+     * Remove rule.
+     *
+     * @param mixed $name Name.
+     * @return void
+     */
     public function remove_rule($name): void
     {
         $start_marker = '# WPOPT_MARKER_BEGIN_' . strtoupper($name);

@@ -1,8 +1,12 @@
 <?php
 /**
+ * Local conf.
+ *
  * @author    sh1zen
  * @copyright Copyright (C) 2026.
  * @license   http://www.gnu.org/licenses/gpl.html GNU/GPL
+ *
+ * @package WPOptimizer
  */
 
 namespace WPOptimizer\modules\supporters;
@@ -19,13 +23,38 @@ require_once dirname(__DIR__) . '/cache/staticcache_direct.class.php';
  */
 class WP_Htaccess
 {
+    /**
+     * Rules.
+     *
+     * @var string
+     */
     private string $rules = '';
 
+    /**
+     * Edited.
+     *
+     * @var bool
+     */
     private bool $edited = false;
 
+    /**
+     * Settings.
+     *
+     * @var array
+     */
     private array $settings;
+    /**
+     * Order.
+     *
+     * @var array
+     */
     private array $order;
 
+    /**
+     * Set up the instance.
+     *
+     * @param mixed $settings Settings.
+     */
     public function __construct($settings)
     {
         $this->settings = $settings;
@@ -47,11 +76,21 @@ class WP_Htaccess
         }
     }
 
+    /**
+     * Get rules path.
+     *
+     * @return mixed
+     */
     public static function get_rules_path()
     {
         return RuleUtil::get_rules_path() ?: '';
     }
 
+    /**
+     * Get rules file name.
+     *
+     * @return string
+     */
     public static function get_rules_file_name(): string
     {
         $path = self::get_rules_path();
@@ -59,6 +98,11 @@ class WP_Htaccess
         return $path ? basename($path) : '.htaccess';
     }
 
+    /**
+     * Get server label.
+     *
+     * @return string
+     */
     public static function get_server_label(): string
     {
         if (self::is_nginx()) {
@@ -72,6 +116,11 @@ class WP_Htaccess
         return self::is_litespeed() ? 'LiteSpeed' : 'Apache';
     }
 
+    /**
+     * Check whether rules file writable.
+     *
+     * @return bool
+     */
     public static function is_rules_file_writable(): bool
     {
         $path = self::get_rules_path();
@@ -87,26 +136,52 @@ class WP_Htaccess
         return is_writable(dirname($path));
     }
 
+    /**
+     * Check whether nginx.
+     *
+     * @return bool
+     */
     public static function is_nginx(): bool
     {
         return UtilEnv::is_nginx();
     }
 
+    /**
+     * Check whether litespeed.
+     *
+     * @return bool
+     */
     public static function is_litespeed(): bool
     {
         return UtilEnv::is_litespeed();
     }
 
+    /**
+     * Check whether openlitespeed.
+     *
+     * @return bool
+     */
     public static function is_openlitespeed(): bool
     {
         return UtilEnv::is_openlitespeed();
     }
 
+    /**
+     * Get rules.
+     *
+     * @return mixed
+     */
     public function get_rules()
     {
         return $this->rules;
     }
 
+    /**
+     * Check whether it has rule.
+     *
+     * @param mixed $rule_name Rule name.
+     * @return bool
+     */
     public function has_rule($rule_name): bool
     {
         $start_marker = '# WPOPT_MARKER_BEGIN_' . strtoupper($rule_name);
@@ -115,6 +190,12 @@ class WP_Htaccess
         return RuleUtil::has_rule($this->rules, $start_marker, $end_marker);
     }
 
+    /**
+     * Add rule.
+     *
+     * @param mixed $name Name.
+     * @return void
+     */
     public function add_rule($name): void
     {
         $start_marker = '# WPOPT_MARKER_BEGIN_' . strtoupper($name);
@@ -131,6 +212,15 @@ class WP_Htaccess
         $this->edited = ($this->edited or $res);
     }
 
+    /**
+     * Generate rules.
+     *
+     * @param mixed $item Item.
+     * @param mixed $start_marker Start marker.
+     * @param mixed $end_marker End marker.
+     * @param array $settings Settings.
+     * @return string
+     */
     private static function generate_rules($item, $start_marker, $end_marker, $settings = array()): string
     {
         $rules = "\n$start_marker\n";
@@ -182,6 +272,9 @@ class WP_Htaccess
     /**
      * Generate only directives that OpenLiteSpeed supports when loading .htaccess.
      * Other server settings must be configured in the OpenLiteSpeed WebAdmin.
+     *
+     * @param mixed $item Item.
+     * @param array $settings Settings.
      */
     private static function generate_openlitespeed_rules($item, $settings = array()): string
     {
@@ -208,6 +301,12 @@ class WP_Htaccess
         return '';
     }
 
+    /**
+     * Generate openlitespeed rules security.
+     *
+     * @param mixed $settings Settings.
+     * @return string
+     */
     private static function generate_openlitespeed_rules_security($settings): string
     {
         $rules = '';
@@ -230,6 +329,12 @@ class WP_Htaccess
         return $rules;
     }
 
+    /**
+     * Generate openlitespeed rules enhancements.
+     *
+     * @param mixed $settings Settings.
+     * @return string
+     */
     private static function generate_openlitespeed_rules_enhancements($settings): string
     {
         $rules = '';
@@ -247,7 +352,7 @@ class WP_Htaccess
             $rules .= "RewriteRule ^(.*)$ {$scheme}://%1%{REQUEST_URI} [R=301,QSA,NC,L]\n";
         }
 
-        if ($rules !== '') {
+        if ('' !== $rules) {
             $rules = "RewriteEngine On\n" . $rules;
         }
 
@@ -256,6 +361,13 @@ class WP_Htaccess
         return $rules;
     }
 
+    /**
+     * Generate nginx rules.
+     *
+     * @param mixed $item Item.
+     * @param array $settings Settings.
+     * @return string
+     */
     private static function generate_nginx_rules($item, $settings = array()): string
     {
         switch ($item) {
@@ -281,10 +393,16 @@ class WP_Htaccess
         return '';
     }
 
+    /**
+     * Generate rules static direct access.
+     *
+     * @param mixed $settings Settings.
+     * @return string
+     */
     private static function generate_rules_static_direct_access($settings): string
     {
         $rewrite_target = StaticCacheDirectAccess::get_rewrite_target();
-        if ($rewrite_target === '') {
+        if ('' === $rewrite_target) {
             return '# WP Optimizer static direct access is unavailable because the direct cache script is outside ABSPATH.';
         }
 
@@ -305,7 +423,7 @@ class WP_Htaccess
         $rules->add('RewriteCond %{REQUEST_URI} !/(' . self::static_direct_excluded_paths_pattern() . ')(/|$) [NC]', 4);
         $rules->add('RewriteCond %{QUERY_STRING} !(^|&)(s|' . self::static_direct_automatic_query_keys_pattern() . ')(=|&|$) [NC]', 4);
 
-        if ($cookie_condition !== '') {
+        if ('' !== $cookie_condition) {
             $rules->add('RewriteCond %{HTTP_COOKIE} !(' . $cookie_condition . ') [NC]', 4);
         }
 
@@ -315,10 +433,16 @@ class WP_Htaccess
         return $rules->export();
     }
 
+    /**
+     * Generate nginx rules static direct access.
+     *
+     * @param mixed $settings Settings.
+     * @return string
+     */
     private static function generate_nginx_rules_static_direct_access($settings): string
     {
         $script_uri_path = StaticCacheDirectAccess::get_script_uri_path();
-        if ($script_uri_path === '') {
+        if ('' === $script_uri_path) {
             return '# WP Optimizer static direct access is unavailable because the direct cache script is outside ABSPATH.';
         }
 
@@ -336,7 +460,7 @@ class WP_Htaccess
         $rules .= "if (\$args ~* \"(^|&)(s|" . self::static_direct_automatic_query_keys_pattern() . ")(=|&|$)\") { set \$wpopt_static_direct 0; }\n";
 
         $cookie_condition = StaticCacheDirectAccess::apache_cookie_rewrite_condition($static_settings);
-        if ($cookie_condition !== '') {
+        if ('' !== $cookie_condition) {
             $rules .= "if (\$http_cookie ~* \"(" . str_replace('"', '\"', $cookie_condition) . ")\") { set \$wpopt_static_direct 0; }\n";
         }
 
@@ -345,6 +469,11 @@ class WP_Htaccess
         return $rules;
     }
 
+    /**
+     * Static direct excluded paths pattern.
+     *
+     * @return string
+     */
     private static function static_direct_excluded_paths_pattern(): string
     {
         $paths = array_map(static function (string $path): string {
@@ -354,6 +483,11 @@ class WP_Htaccess
         return implode('|', array_merge(array('wp-admin', 'wp-login\\.php', 'wp-cron\\.php', 'xmlrpc\\.php', 'wp-json'), array_filter($paths)));
     }
 
+    /**
+     * Static direct automatic query keys pattern.
+     *
+     * @return string
+     */
     private static function static_direct_automatic_query_keys_pattern(): string
     {
         return implode('|', array_map(static function (string $key): string {
@@ -361,11 +495,21 @@ class WP_Htaccess
         }, array_merge(Compatibility::woocommerce_cache_query_keys(), Compatibility::page_builder_query_keys())));
     }
 
+    /**
+     * Static direct asset extensions pattern.
+     *
+     * @return string
+     */
     private static function static_direct_asset_extensions_pattern(): string
     {
         return 'avif|bmp|gif|heic|ico|jpe?g|png|svg|tiff?|webp|css|js|mjs|map|json|xml|txt|woff2?|ttf|otf|eot|mp4|webm|mp3|ogg|wav|pdf';
     }
 
+    /**
+     * Generate rules mime types.
+     *
+     * @return string
+     */
     private static function generate_rules_mime_types(): string
     {
         // Server-executable extensions must keep the handler selected by the host.
@@ -390,6 +534,11 @@ class WP_Htaccess
         return $rules->export();
     }
 
+    /**
+     * Generate nginx rules mime types.
+     *
+     * @return string
+     */
     private static function generate_nginx_rules_mime_types(): string
     {
         // Nginx "types" replaces the inherited MIME map in the current context,
@@ -412,6 +561,13 @@ class WP_Htaccess
         return $rules;
     }
 
+    /**
+     * Get ext types.
+     *
+     * @param array $filter Filter.
+     * @param bool  $key_value Key value.
+     * @return array
+     */
     private static function get_ext_types($filter = array(), $key_value = false): array
     {
         $types = array(
@@ -445,6 +601,13 @@ class WP_Htaccess
         );
     }
 
+    /**
+     * Get mime types.
+     *
+     * @param array  $categories Categories.
+     * @param string $return Return.
+     * @return mixed
+     */
     private static function get_mime_types($categories = array(), $return = 'both')
     {
         $mime_types = array(
@@ -549,7 +712,7 @@ class WP_Htaccess
             'key'                          => 'application/vnd.apple.keynote',
             'numbers'                      => 'application/vnd.apple.numbers',
             'pages'                        => 'application/vnd.apple.pages',
-            //fonts
+            // fonts.
             'ttf'                          => 'font/x-font-ttf',
             'woff'                         => 'font/woff',
             'woff2'                        => 'font/woff2',
@@ -572,18 +735,24 @@ class WP_Htaccess
             }
         }
 
-        if ($return === 'keys')
+        if ('keys' === $return)
             return array_keys($matched_types);
 
-        if ($return === 'values')
+        if ('values' === $return)
             return array_values($matched_types);
 
-        if ($return === 'flat_values')
+        if ('flat_values' === $return)
             return call_user_func_array('array_merge', array_values($matched_types));
 
         return $matched_types;
     }
 
+    /**
+     * Get cache policy.
+     *
+     * @param mixed $type Type.
+     * @return array
+     */
     private static function get_cache_policy($type): array
     {
         switch ($type) {
@@ -626,6 +795,11 @@ class WP_Htaccess
         return $cache_policy;
     }
 
+    /**
+     * Apache page test env rule.
+     *
+     * @return string
+     */
     private static function apache_page_test_env_rule(): string
     {
         return "<IfModule mod_setenvif.c>\n"
@@ -633,16 +807,31 @@ class WP_Htaccess
             . "</IfModule>\n";
     }
 
+    /**
+     * Apache header env.
+     *
+     * @return string
+     */
     private static function apache_header_env(): string
     {
         return ' env=!wpopt_page_test_disabled';
     }
 
+    /**
+     * Apache page test rewrite cond.
+     *
+     * @return string
+     */
     private static function apache_page_test_rewrite_cond(): string
     {
         return "      RewriteCond %{QUERY_STRING} !(^|&)wpopt_page_test=disabled(&|$) [NC]\n";
     }
 
+    /**
+     * Apache page test cache bypass headers.
+     *
+     * @return string
+     */
     private static function apache_page_test_cache_bypass_headers(): string
     {
         return "        Header set Pragma \"no-cache\" env=wpopt_page_test_disabled\n"
@@ -651,6 +840,11 @@ class WP_Htaccess
             . "        Header unset ETag env=wpopt_page_test_disabled\n";
     }
 
+    /**
+     * Nginx page test break.
+     *
+     * @return string
+     */
     private static function nginx_page_test_break(): string
     {
         return "    if (\$arg_wpopt_page_test = disabled) {\n"
@@ -661,6 +855,11 @@ class WP_Htaccess
             . "    }\n";
     }
 
+    /**
+     * Nginx page test rewrite break.
+     *
+     * @return string
+     */
     private static function nginx_page_test_rewrite_break(): string
     {
         return "if (\$arg_wpopt_page_test = disabled) {\n"
@@ -668,6 +867,12 @@ class WP_Htaccess
             . "}\n";
     }
 
+    /**
+     * Generate rules browser cache.
+     *
+     * @param mixed $settings Settings.
+     * @return string
+     */
     private static function generate_rules_browser_cache($settings): string
     {
         $default_lifetime = Settings::get_option($settings, "srv_browser_cache.lifetime_default", WEEK_IN_SECONDS);
@@ -781,6 +986,12 @@ class WP_Htaccess
         return $rules . $cache_control_rules;
     }
 
+    /**
+     * Generate nginx rules browser cache.
+     *
+     * @param mixed $settings Settings.
+     * @return string
+     */
     private static function generate_nginx_rules_browser_cache($settings): string
     {
         $default_lifetime = Settings::get_option($settings, "srv_browser_cache.lifetime_default", WEEK_IN_SECONDS);
@@ -876,6 +1087,12 @@ class WP_Htaccess
         return $rules;
     }
 
+    /**
+     * Generate rules compression.
+     *
+     * @param mixed $settings Settings.
+     * @return string
+     */
     private static function generate_rules_compression($settings): string
     {
         $ext_types = self::get_ext_types(array('image', 'document', 'spreadsheet', 'text'));
@@ -948,6 +1165,12 @@ class WP_Htaccess
         return $rules;
     }
 
+    /**
+     * Generate nginx rules compression.
+     *
+     * @param mixed $settings Settings.
+     * @return string
+     */
     private static function generate_nginx_rules_compression($settings): string
     {
         $ext_types = self::get_ext_types(array('image', 'document', 'spreadsheet', 'text'));
@@ -972,6 +1195,12 @@ class WP_Htaccess
         return $rules;
     }
 
+    /**
+     * Generate rules security.
+     *
+     * @param mixed $settings Settings.
+     * @return string
+     */
     private static function generate_rules_security($settings): string
     {
         $rules = self::apache_page_test_env_rule();
@@ -1036,6 +1265,12 @@ class WP_Htaccess
         return $rules;
     }
 
+    /**
+     * Generate nginx rules security.
+     *
+     * @param mixed $settings Settings.
+     * @return string
+     */
     private static function generate_nginx_rules_security($settings): string
     {
         $rules = '';
@@ -1087,6 +1322,12 @@ class WP_Htaccess
         return $rules;
     }
 
+    /**
+     * Generate rules enhancements.
+     *
+     * @param mixed $settings Settings.
+     * @return string
+     */
     private static function generate_rules_enhancements($settings): string
     {
         $rules = self::apache_page_test_env_rule();
@@ -1142,6 +1383,12 @@ class WP_Htaccess
         return $rules;
     }
 
+    /**
+     * Generate nginx rules enhancements.
+     *
+     * @param mixed $settings Settings.
+     * @return string
+     */
     private static function generate_nginx_rules_enhancements($settings): string
     {
         $rules = '';
@@ -1192,31 +1439,66 @@ class WP_Htaccess
         return $rules;
     }
 
+    /**
+     * Quote nginx regex part.
+     *
+     * @param string $value Value.
+     * @return string
+     */
     private static function quote_nginx_regex_part(string $value): string
     {
         return preg_quote($value, '~');
     }
 
+    /**
+     * Quote nginx value.
+     *
+     * @param string $value Value.
+     * @return string
+     */
     private static function quote_nginx_value(string $value): string
     {
         return '"' . str_replace(['\\', '"'], ['\\\\', '\"'], $value) . '"';
     }
 
+    /**
+     * Write.
+     *
+     * @return bool
+     */
     public function write(): bool
     {
         return $this->edited and RuleUtil::write_rules($this->rules);
     }
 
+    /**
+     * Edited.
+     *
+     * @return bool
+     */
     public function edited(): bool
     {
         return $this->edited;
     }
 
+    /**
+     * Toggle rule.
+     *
+     * @param string $server_hooks Server hooks.
+     * @param mixed  $activate Activate.
+     * @return void
+     */
     public function toggle_rule(string $server_hooks, $activate)
     {
         $activate ? $this->add_rule($server_hooks) : $this->remove_rule($server_hooks);
     }
 
+    /**
+     * Remove rule.
+     *
+     * @param mixed $name Name.
+     * @return void
+     */
     public function remove_rule($name): void
     {
         $start_marker = '# WPOPT_MARKER_BEGIN_' . strtoupper($name);

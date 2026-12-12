@@ -1,8 +1,12 @@
 <?php
 /**
+ * Bring existing Performance Monitor tables up to date without rebuilding history.
+ *
  * @author    sh1zen
  * @copyright Copyright (C) 2026.
  * @license   http://www.gnu.org/licenses/gpl.html GNU/GPL
+ *
+ * @package WPOptimizer
  */
 
 use WPOptimizer\modules\Mod_Performance_Monitor;

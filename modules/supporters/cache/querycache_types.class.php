@@ -1,8 +1,12 @@
 <?php
 /**
+ * Querycache types.
+ *
  * @author    sh1zen
  * @copyright Copyright (C) 2026.
  * @license   http://www.gnu.org/licenses/gpl.html GNU/GPL
+ *
+ * @package WPOptimizer
  */
 
 namespace WPOptimizer\modules\supporters;
@@ -24,11 +28,17 @@ final class QueryCacheTypes
         'feed_query',
     );
 
-    /** Normalize settings in input order, or in catalog order for runtime query selection. */
+    /**
+     * Normalize settings in input order, or in catalog order for runtime query selection.
+     *
+     * @param mixed $types Types.
+     *
+     * @param bool  $catalog_order Catalog order.
+     */
     public static function normalize($types, bool $catalog_order = false): array
     {
         if (is_string($types)) {
-            $types = $types === '' ? array() : preg_split("#[\s,]+#", $types);
+            $types = '' === $types ? array() : preg_split("#[\s,]+#", $types);
         }
 
         if (!is_array($types)) {

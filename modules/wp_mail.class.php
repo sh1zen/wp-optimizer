@@ -1,8 +1,12 @@
 <?php
 /**
+ * Wp mail.
+ *
  * @author    sh1zen
  * @copyright Copyright (C) 2026.
  * @license   http://www.gnu.org/licenses/gpl.html GNU/GPL
+ *
+ * @package WPOptimizer
  */
 
 namespace WPOptimizer\modules;
@@ -17,18 +21,45 @@ use WPS\core\StringHelper;
 use WPS\core\UtilEnv;
 use WPS\modules\Module;
 
+/**
+ * Mod wp mail class.
+ */
 class Mod_WP_Mail extends Module
 {
+    /**
+     * Name.
+     *
+     * @var string|null
+     */
     public static ?string $name = 'WP Mail';
 
 
+    /**
+     * Context.
+     *
+     * @var string
+     */
     protected string $context = 'wpopt';
 
+    /**
+     * Cleanup.
+     *
+     * @param array $settings Settings.
+     * @param array $all_settings All settings.
+     * @return bool
+     */
     public function cleanup(array $settings = array(), array $all_settings = array()): bool
     {
         return wpopt_remove_cron_hooks(array('WPOPT-WP-Mails'));
     }
 
+    /**
+     * Activate.
+     *
+     * @param array $settings Settings.
+     * @param array $all_settings All settings.
+     * @return bool
+     */
     public function activate(array $settings = array(), array $all_settings = array()): bool
     {
         $this->schedule_auto_clear(!empty($settings) ? $settings : $this->option());
@@ -36,6 +67,11 @@ class Mod_WP_Mail extends Module
         return true;
     }
 
+    /**
+     * Actions.
+     *
+     * @return void
+     */
     public function actions(): void
     {
         $this->schedule_auto_clear($this->option());
@@ -75,6 +111,12 @@ class Mod_WP_Mail extends Module
         });
     }
 
+    /**
+     * Schedule auto clear.
+     *
+     * @param array $settings Settings.
+     * @return void
+     */
     private function schedule_auto_clear(array $settings): void
     {
         if (empty($settings['auto_clear'])) {
@@ -87,6 +129,12 @@ class Mod_WP_Mail extends Module
         }, '08:00');
     }
 
+    /**
+     * Mail logger.
+     *
+     * @param mixed $mail_info Mail info.
+     * @return mixed
+     */
     public function mail_logger($mail_info)
     {
         $original_mail_info = $mail_info;
@@ -117,6 +165,13 @@ class Mod_WP_Mail extends Module
         return $original_mail_info;
     }
 
+    /**
+     * Insert mail log.
+     *
+     * @param array $mail_log Mail log.
+     * @param int   $sent_at Sent at.
+     * @return bool
+     */
     private function insert_mail_log(array $mail_log, int $sent_at): bool
     {
         global $wpdb;
@@ -145,6 +200,12 @@ class Mod_WP_Mail extends Module
         return false;
     }
 
+    /**
+     * Set up phpmailer.
+     *
+     * @param PHPMailer $phpmailer Phpmailer.
+     * @return void
+     */
     public function set_up_phpmailer(PHPMailer $phpmailer): void
     {
         $phpmailer->Host = $this->option('server.host', '');
@@ -181,6 +242,11 @@ class Mod_WP_Mail extends Module
         $phpmailer->Timeout = $this->option('server.timeout', 10);
     }
 
+    /**
+     * Initialize the component.
+     *
+     * @return void
+     */
     protected function init(): void
     {
         if ($this->option('active', false)) {
@@ -199,6 +265,11 @@ class Mod_WP_Mail extends Module
         }
     }
 
+    /**
+     * Enqueue scripts.
+     *
+     * @return void
+     */
     public function enqueue_scripts(): void
     {
         parent::enqueue_scripts();
@@ -214,6 +285,12 @@ class Mod_WP_Mail extends Module
         );
     }
 
+    /**
+     * Render sub modules.
+     *
+     * @param bool $standalone Standalone.
+     * @return void
+     */
     public function render_sub_modules(bool $standalone = true): void
     {
         require_once WPOPT_SUPPORTERS . 'wp-mails/WPMails_Table.class.php';
@@ -248,6 +325,12 @@ class Mod_WP_Mail extends Module
         <?php
     }
 
+    /**
+     * Get mail daily series.
+     *
+     * @param int $days Days.
+     * @return array
+     */
     private function get_mail_daily_series(int $days = 30): array
     {
         global $wpdb;
@@ -289,6 +372,12 @@ class Mod_WP_Mail extends Module
         return $series;
     }
 
+    /**
+     * Render mail daily chart.
+     *
+     * @param array $series Series.
+     * @return string
+     */
     private function render_mail_daily_chart(array $series): string
     {
         if (empty($series)) {
@@ -344,7 +433,7 @@ class Mod_WP_Mail extends Module
                     $y = $padding_top + $plot_height - (($plot_height * ((int)$point['total'] / $max_value)));
                     ?>
                     <circle cx="<?php echo round($x, 2); ?>" cy="<?php echo round($y, 2); ?>" r="3.5" fill="#0f766e"></circle>
-                    <?php if ($index % max(1, (int)floor(count($series) / 8)) === 0 || $index === count($series) - 1): ?>
+                    <?php if (0 === $index % max(1, (int)floor(count($series) / 8)) || count($series) - 1 === $index): ?>
                         <text x="<?php echo round($x, 2); ?>" y="<?php echo $padding_top + $plot_height + 18; ?>" text-anchor="middle" fill="#64748b" font-size="10"><?php echo esc_html($point['label']); ?></text>
                     <?php endif; ?>
                 <?php endforeach; ?>
@@ -354,6 +443,12 @@ class Mod_WP_Mail extends Module
         return ob_get_clean();
     }
 
+    /**
+     * Setting fields.
+     *
+     * @param string $filter Filter.
+     * @return array
+     */
     protected function setting_fields($filter = ''): array
     {
         return $this->group_setting_fields(
@@ -382,6 +477,11 @@ class Mod_WP_Mail extends Module
         );
     }
 
+    /**
+     * Infos.
+     *
+     * @return array
+     */
     protected function infos(): array
     {
         return [

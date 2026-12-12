@@ -1,8 +1,12 @@
 <?php
 /**
+ * Images processor.
+ *
  * @author    sh1zen
  * @copyright Copyright (C) 2026.
  * @license   http://www.gnu.org/licenses/gpl.html GNU/GPL
+ *
+ * @package WPOptimizer
  */
 
 namespace WPOptimizer\modules\supporters;
@@ -21,15 +25,33 @@ require_once __DIR__ . '/MediaDirectoryWalk.class.php';
 use WPS\core\Settings;
 use WPS\core\UtilEnv;
 
+/**
+ * Images processor class.
+ */
 class ImagesProcessor
 {
     private const ORPHAN_SCAN_LIMIT = 128;
     private const ORPHAN_LOOKUP_SIZE = 32;
 
+    /**
+     * Settings.
+     *
+     * @var array
+     */
     private array $settings;
 
+    /**
+     * Metadata.
+     *
+     * @var array
+     */
     private array $metadata = [];
 
+    /**
+     * Set up the instance.
+     *
+     * @param array $settings Settings.
+     */
     private function __construct($settings = array())
     {
         $this->settings = array_merge(
@@ -55,17 +77,30 @@ class ImagesProcessor
         );
     }
 
+    /**
+     * Get instance.
+     *
+     * @param array $settings Settings.
+     * @return ImagesProcessor
+     */
     public static function getInstance(array $settings = array()): ImagesProcessor
     {
         return new static($settings);
     }
 
+    /**
+     * Remove.
+     *
+     * @param mixed $media_id Media id.
+     * @param bool  $unlink Unlink.
+     * @return void
+     */
     public static function remove($media_id, bool $unlink): void
     {
         $options = wps('wpopt')->options;
         $media = $options->get_by_id($media_id);
 
-        if (!$media || $media['context'] !== 'media' || $media['item'] !== 'orphaned_media') {
+        if (!$media || 'media' !== $media['context'] || 'orphaned_media' !== $media['item']) {
             return;
         }
 
@@ -78,7 +113,7 @@ class ImagesProcessor
                 $path = UtilEnv::normalize_path($path);
                 if (strpos($path, $root) === 0 && self::is_media_clean_candidate($path) && is_file($path)) {
                     $attached = self::is_attached_file($uploads, substr($path, strlen($root)));
-                    if ($attached === null || ($attached === false && !self::unlink_file_safely($path))) {
+                    if (null === $attached || (false === $attached && !self::unlink_file_safely($path))) {
                         return;
                     }
                 }
@@ -114,7 +149,7 @@ class ImagesProcessor
         $uploads_prefix = UtilEnv::normalize_path($uploads, true);
         $walk = new MediaDirectoryWalk($root, MediaDirectoryWalk::ORPHAN_JOB);
         foreach ($walk->entries($checkpoint) as $relative => [$file, $position]) {
-            $paused = ($visited++ % self::ORPHAN_LOOKUP_SIZE === 0) && $this->do_pause('orphan-media-scanner');
+            $paused = (0 === $visited++ % self::ORPHAN_LOOKUP_SIZE) && $this->do_pause('orphan-media-scanner');
             if ($paused || !$remaining || UtilEnv::safe_time_limit(3, 60) === false) {
                 if (!$options->upsert('next', 'orphaned_media_progress', $paths ? $batch_start : $position, 'media')) {
                     return IPC_FAIL;
@@ -147,7 +182,15 @@ class ImagesProcessor
         return IPC_SUCCESS;
     }
 
-    /** Persist the batch start before querying, then record only provably unreferenced files. */
+    /**
+     * Persist the batch start before querying, then record only provably unreferenced files.
+     *
+     * @param string $root Root.
+     *
+     * @param array  $paths Paths.
+     *
+     * @param array  $position Position.
+     */
     private static function record_orphans(string $root, array $paths, array $position): bool
     {
         $options = wps('wpopt')->options;
@@ -157,12 +200,12 @@ class ImagesProcessor
 
         $metadata = MediaMetadata::bootstrap();
         $direct = $metadata->directly_attached_paths($paths);
-        if ($direct === null) {
+        if (null === $direct) {
             return false;
         }
         $paths = array_diff_key($paths, $direct);
         $candidates = $metadata->attachment_reference_candidates_for_paths($paths);
-        if ($candidates === null) {
+        if (null === $candidates) {
             return false;
         }
 
@@ -174,7 +217,7 @@ class ImagesProcessor
                     $attachment_files[$id] = self::attachment_references((int)$id);
                 }
                 $references = $attachment_files[$id];
-                if ($references === null || isset($references[$key])) {
+                if (null === $references || isset($references[$key])) {
                     continue 2;
                 }
             }
@@ -190,6 +233,13 @@ class ImagesProcessor
         return true;
     }
 
+    /**
+     * Check whether attached file.
+     *
+     * @param string $uploads Uploads.
+     * @param string $relative Relative.
+     * @return bool|null
+     */
     private static function is_attached_file(string $uploads, string $relative): ?bool
     {
         $path = UtilEnv::normalize_path($uploads, true) . $relative;
@@ -198,19 +248,25 @@ class ImagesProcessor
         }
 
         $candidates = MediaMetadata::bootstrap()->attachment_reference_candidates($relative, $path);
-        if ($candidates === null) {
+        if (null === $candidates) {
             return null;
         }
         $key = self::file_reference_key($path);
         foreach ($candidates as $id) {
             $references = self::attachment_references((int)$id);
-            if ($references === null || isset($references[$key])) {
+            if (null === $references || isset($references[$key])) {
                 return true;
             }
         }
         return false;
     }
 
+    /**
+     * Do pause.
+     *
+     * @param mixed $context Context.
+     * @return bool
+     */
     public function do_pause($context): bool
     {
         return wps('wpopt')->options->get("status", $context, "media", '', false) === 'paused';
@@ -240,7 +296,7 @@ class ImagesProcessor
                 }
 
                 $result = $this->scan_post($post_id);
-                if ($result === IPC_TIME_LIMIT || $result === IPC_FAIL) {
+                if (IPC_TIME_LIMIT === $result || IPC_FAIL === $result) {
                     $status = $result;
                     break;
                 }
@@ -256,7 +312,7 @@ class ImagesProcessor
                     return IPC_FAIL;
                 }
             }
-            if ($status !== IPC_SUCCESS) {
+            if (IPC_SUCCESS !== $status) {
                 return $status;
             }
         }
@@ -264,7 +320,11 @@ class ImagesProcessor
         return IPC_TIME_LIMIT;
     }
 
-    /** Optimize an attachment and publish completed changes before releasing their sources. */
+    /**
+     * Optimize an attachment and publish completed changes before releasing their sources.
+     *
+     * @param mixed $attachment_id Attachment id.
+     */
     public function scan_post($attachment_id)
     {
         if (UtilEnv::safe_time_limit(6, 60) === false) {
@@ -289,12 +349,12 @@ class ImagesProcessor
         }
 
         $sub_path = dirname($file);
-        $sub_path = $sub_path === '.' ? '' : UtilEnv::normalize_path($sub_path, true);
+        $sub_path = '.' === $sub_path ? '' : UtilEnv::normalize_path($sub_path, true);
         $container = UtilEnv::normalize_path(UtilEnv::wp_upload_dir('basedir'), true) . $sub_path;
         $processed = [];
         $removed_sizes = [];
         $main = $this->process_attachment_image($container . basename($file), $processed);
-        if ($main === IPC_MEDIA_NOT_FOUND || $main === IPC_TIME_LIMIT) {
+        if (IPC_MEDIA_NOT_FOUND === $main || IPC_TIME_LIMIT === $main) {
             return $main;
         }
 
@@ -311,10 +371,10 @@ class ImagesProcessor
             if (is_array($image)) {
                 $metadata['original_image'] = basename($image['file']);
             }
-            elseif ($image === IPC_MEDIA_NOT_FOUND) {
+            elseif (IPC_MEDIA_NOT_FOUND === $image) {
                 unset($metadata['original_image']);
             }
-            elseif ($image === IPC_TIME_LIMIT) {
+            elseif (IPC_TIME_LIMIT === $image) {
                 $status = IPC_TIME_LIMIT;
             }
         }
@@ -324,7 +384,7 @@ class ImagesProcessor
         $remove_oversized = Settings::check($this->settings, 'resize_larger_images') &&
             is_numeric($max_width) && is_numeric($max_height);
 
-        if ($status === IPC_SUCCESS) {
+        if (IPC_SUCCESS === $status) {
             foreach ($metadata['sizes'] as $size => $image) {
                 $path = $container . $image['file'];
                 if ($remove_oversized && strpos((string)$size, 'x') !== false) {
@@ -342,10 +402,10 @@ class ImagesProcessor
                     unset($result['wpopt']);
                     $metadata['sizes'][$size] = array_merge($image, $result);
                 }
-                elseif ($result === IPC_MEDIA_NOT_FOUND) {
+                elseif (IPC_MEDIA_NOT_FOUND === $result) {
                     unset($metadata['sizes'][$size]);
                 }
-                elseif ($result === IPC_TIME_LIMIT) {
+                elseif (IPC_TIME_LIMIT === $result) {
                     $status = IPC_TIME_LIMIT;
                     break;
                 }
@@ -358,9 +418,9 @@ class ImagesProcessor
             $references = self::attachment_references($attachment_id);
             $post = get_post($attachment_id);
             foreach ($processed as $source => $image) {
-                if ($references !== null && $post && $source !== $image['file'] &&
+                if (null !== $references && $post && $source !== $image['file'] &&
                     !isset($references[self::file_reference_key($image['file'])]) &&
-                    $post->guid !== UtilEnv::path_to_url($image['file'], true)) {
+                    UtilEnv::path_to_url($image['file'], true) !== $post->guid) {
                     self::unlink_file_safely($image['file']);
                 }
             }
@@ -369,7 +429,7 @@ class ImagesProcessor
 
         if ($processed || $removed_sizes) {
             $references = self::attachment_references($attachment_id);
-            if ($references === null) {
+            if (null === $references) {
                 return IPC_FAIL;
             }
 
@@ -392,7 +452,13 @@ class ImagesProcessor
         return $status;
     }
 
-    /** Reuse the result when several attachment entries share one file. */
+    /**
+     * Reuse the result when several attachment entries share one file.
+     *
+     * @param string $path Path.
+     *
+     * @param array  $processed Processed.
+     */
     private function process_attachment_image(string $path, array &$processed)
     {
         $path = UtilEnv::normalize_path($path);
@@ -407,12 +473,24 @@ class ImagesProcessor
         return $result;
     }
 
-    /** Persist through WordPress's metadata routing and restore previous values on failure. */
+    /**
+     * Persist through WordPress's metadata routing and restore previous values on failure.
+     *
+     * @param int        $id Id.
+     *
+     * @param array      $original Original.
+     *
+     * @param array      $metadata Metadata.
+     *
+     * @param string     $attached Attached.
+     *
+     * @param array|null $main Main.
+     */
     private function save_attachment(int $id, array $original, array $metadata, string $attached, ?array $main): bool
     {
         global $wpdb;
 
-        if ($main !== null) {
+        if (null !== $main) {
             $post = get_post($id);
             if (!$post || $wpdb->update($wpdb->posts, [
                 'post_mime_type' => $main['mime-type'],
@@ -424,10 +502,10 @@ class ImagesProcessor
 
         $saved = wp_update_attachment_metadata($id, wp_slash($metadata)) !== false ||
             wp_get_attachment_metadata($id, true) === $metadata;
-        if ($saved && ($main === null || $attached === $metadata['file'] ||
+        if ($saved && (null === $main || $attached === $metadata['file'] ||
             update_post_meta($id, '_wp_attached_file', wp_slash($metadata['file'])) !== false ||
             get_post_meta($id, '_wp_attached_file', true) === $metadata['file'])) {
-            if ($main !== null) {
+            if (null !== $main) {
                 clean_post_cache($post);
             }
             return true;
@@ -436,7 +514,7 @@ class ImagesProcessor
         if ($saved && $metadata !== $original) {
             update_post_meta($id, '_wp_attachment_metadata', wp_slash($original));
         }
-        if ($main !== null) {
+        if (null !== $main) {
             $wpdb->update($wpdb->posts, ['post_mime_type' => $post->post_mime_type, 'guid' => $post->guid], ['ID' => $id]);
             clean_post_cache($post);
         }
@@ -444,7 +522,11 @@ class ImagesProcessor
         return false;
     }
 
-    /** Read the paths that WordPress still uses after publication or rollback. */
+    /**
+     * Read the paths that WordPress still uses after publication or rollback.
+     *
+     * @param int $id Id.
+     */
     private static function attachment_references(int $id): ?array
     {
         global $wpdb;
@@ -462,7 +544,7 @@ class ImagesProcessor
         $files = [];
         $directories = [];
         foreach ([$metadata['file'] ?? '', $attached] as $file) {
-            if (is_string($file) && $file !== '') {
+            if (is_string($file) && '' !== $file) {
                 $path = path_is_absolute($file) ? $file : $uploads . $file;
                 $path = UtilEnv::normalize_path($path);
                 $files[self::file_reference_key($path)] = true;
@@ -489,7 +571,7 @@ class ImagesProcessor
         }
         foreach (array_keys($directories) as $directory) {
             foreach ($names as $name) {
-                if (is_string($name) && $name !== '') {
+                if (is_string($name) && '' !== $name) {
                     $files[self::file_reference_key($directory . $name)] = true;
                 }
             }
@@ -497,13 +579,25 @@ class ImagesProcessor
         return $files;
     }
 
-    /** Match equivalent attachment paths on the local filesystem. */
+    /**
+     * Match equivalent attachment paths on the local filesystem.
+     *
+     * @param string $path Path.
+     */
     private static function file_reference_key(string $path): string
     {
         $path = str_replace('/./', '/', UtilEnv::normalize_path($path));
         return DIRECTORY_SEPARATOR === '\\' ? strtolower($path) : $path;
     }
 
+    /**
+     * Optimize image.
+     *
+     * @param mixed $image_path Image path.
+     * @param bool  $remove_converted Remove converted.
+     * @param bool  $save_processed Save processed.
+     * @return mixed
+     */
     public function optimize_image($image_path, $remove_converted = false, $save_processed = true)
     {
         $image_path = UtilEnv::normalize_path($image_path);
@@ -521,7 +615,11 @@ class ImagesProcessor
         return IPC_SUCCESS;
     }
 
-    /** Produce image data while leaving attachment publication to its caller. */
+    /**
+     * Produce image data while leaving attachment publication to its caller.
+     *
+     * @param string $image_path Image path.
+     */
     private function process_image(string $image_path)
     {
         if (UtilEnv::safe_time_limit(3, 60) === false) {
@@ -554,7 +652,13 @@ class ImagesProcessor
         return $metadata;
     }
 
-    /** Record optimized files that have been published successfully. */
+    /**
+     * Record optimized files that have been published successfully.
+     *
+     * @param array $metadata Metadata.
+     *
+     * @param bool  $save_processed Save processed.
+     */
     private function publish_optimization(array $metadata, bool $save_processed = true): void
     {
         if ($save_processed) {
@@ -564,6 +668,12 @@ class ImagesProcessor
         $this->metadata = $metadata;
     }
 
+    /**
+     * Allow optimization.
+     *
+     * @param mixed $image_path Image path.
+     * @return mixed
+     */
     private function allow_optimization($image_path)
     {
         if (wps('wpopt')->options->get($image_path, 'optimized_images', 'media', null) !== null) {
@@ -602,6 +712,12 @@ class ImagesProcessor
         return false;
     }
 
+    /**
+     * Optimize imagick.
+     *
+     * @param mixed $image_path Image path.
+     * @return mixed
+     */
     private function optimize_imagick($image_path)
     {
         $wpopt = array();
@@ -637,10 +753,10 @@ class ImagesProcessor
                 }
             }
 
-            //$imagick->resampleImage(50, 50, \Imagick::FILTER_LANCZOS, 1);
+            // $imagick->resampleImage(50, 50, \Imagick::FILTER_LANCZOS, 1);
 
             $conversion_format = $this->conversion_format();
-            if ($conversion_format !== null) {
+            if (null !== $conversion_format) {
                 if (!$imagick->setImageFormat($conversion_format)) {
                     return false;
                 }
@@ -695,6 +811,12 @@ class ImagesProcessor
         return ['width' => $width, 'height' => $height, 'mime-type' => $mimetype, 'file' => $image_path, 'filesize' => $wpopt['size'], 'wpopt' => $wpopt];
     }
 
+    /**
+     * Optimize gd.
+     *
+     * @param mixed $image_path Image path.
+     * @return mixed
+     */
     private function optimize_gd($image_path)
     {
         $wpopt = array();
@@ -717,7 +839,7 @@ class ImagesProcessor
         }
 
         $conversion_format = $this->conversion_format();
-        if ($conversion_format !== null) {
+        if (null !== $conversion_format) {
             if (!$imageGD->setImageFormat($conversion_format)) {
                 return false;
             }
@@ -774,6 +896,13 @@ class ImagesProcessor
         return Settings::check($this->settings, 'convert_to_webp') ? 'webp' : null;
     }
 
+    /**
+     * Get metadata.
+     *
+     * @param string $filter Filter.
+     * @param string $default Default.
+     * @return mixed
+     */
     public function get_metadata($filter = '', $default = '')
     {
         if (empty($filter)) {
@@ -783,10 +912,16 @@ class ImagesProcessor
         return $this->metadata[$filter] ?? $default;
     }
 
-    /** Resume a folder optimization at the file whose time budget expired. */
+    /**
+     * Resume a folder optimization at the file whose time budget expired.
+     *
+     * @param string     $path Path.
+     *
+     * @param array|null $checkpoint Checkpoint.
+     */
     public function scan_dir($path = '', ?array &$checkpoint = null)
     {
-        $root = $path !== '' && path_is_absolute($path) ? realpath($path) : false;
+        $root = '' !== $path && path_is_absolute($path) ? realpath($path) : false;
         if (!$root) {
             $root = realpath(ABSPATH . '/' . $path . '/');
         }
@@ -825,7 +960,11 @@ class ImagesProcessor
         return MediaDirectoryWalk::clear(MediaDirectoryWalk::FOLDER_JOB) ? IPC_SUCCESS : IPC_FAIL;
     }
 
-    /** Share the image allowlist between scanning, display and deletion. */
+    /**
+     * Share the image allowlist between scanning, display and deletion.
+     *
+     * @param string $path Path.
+     */
     public static function is_media_clean_candidate(string $path): bool
     {
         return in_array(
@@ -835,12 +974,16 @@ class ImagesProcessor
         );
     }
 
-    /** Remove a regular media file using PHP's warning-suppression contract. */
+    /**
+     * Remove a regular media file using PHP's warning-suppression contract.
+     *
+     * @param string $file_path File path.
+     */
     private static function unlink_file_safely(string $file_path): bool
     {
         $file_path = UtilEnv::normalize_path($file_path);
 
-        if ($file_path === '') {
+        if ('' === $file_path) {
             return false;
         }
 

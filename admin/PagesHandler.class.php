@@ -1,8 +1,12 @@
 <?php
 /**
+ * Pages handler.
+ *
  * @author    sh1zen
  * @copyright Copyright (C) 2026.
  * @license   http://www.gnu.org/licenses/gpl.html GNU/GPL
+ *
+ * @package WPOptimizer
  */
 
 namespace WPOptimizer\core;
@@ -30,6 +34,9 @@ class PagesHandler
         'wp_info',
     );
 
+    /**
+     * Set up the instance.
+     */
     public function __construct()
     {
         add_action('admin_menu', array($this, 'add_plugin_pages'));
@@ -41,6 +48,11 @@ class PagesHandler
         add_action('admin_footer', [$this, 'render_monthly_summary_overlay'], 10, 0);
     }
 
+    /**
+     * Handle notice actions.
+     *
+     * @return void
+     */
     public function handle_notice_actions(): void
     {
         if (!get_option(self::ACTIVATED_AT_OPTION, false)) {
@@ -75,6 +87,11 @@ class PagesHandler
         }
     }
 
+    /**
+     * Render monthly summary overlay.
+     *
+     * @return void
+     */
     public function render_monthly_summary_overlay(): void
     {
         if (!current_user_can('customize')) {
@@ -408,6 +425,11 @@ class PagesHandler
         <?php
     }
 
+    /**
+     * Add plugin pages.
+     *
+     * @return void
+     */
     public function add_plugin_pages(): void
     {
         $menu_slug = wps_admin_menu_slug('wpopt');
@@ -437,6 +459,11 @@ class PagesHandler
         }, 10, 2);
     }
 
+    /**
+     * Get logo url.
+     *
+     * @return string
+     */
     private function get_logo_url(): string
     {
         $logo_asset = UtilEnv::resolve_asset(WPOPT_ABSPATH, 'assets/logo.png', false);
@@ -448,6 +475,13 @@ class PagesHandler
         return $logo_asset['url'];
     }
 
+    /**
+     * Add plugin submenu pages.
+     *
+     * @param string $parent_slug Parent slug.
+     * @param string $context Context.
+     * @return void
+     */
     private function add_plugin_submenu_pages(string $parent_slug, string $context): void
     {
         add_submenu_page(
@@ -520,6 +554,13 @@ class PagesHandler
         }
     }
 
+    /**
+     * Register core setting pages.
+     *
+     * @param array $pages Pages.
+     * @param mixed $settings Settings.
+     * @return array
+     */
     public function register_core_setting_pages(array $pages, $settings = null): array
     {
         $definitions = array(
@@ -573,12 +614,23 @@ class PagesHandler
         wp_enqueue_script('wpopt_admin_js');
     }
 
+    /**
+     * Render core settings.
+     *
+     * @return void
+     */
     public function render_core_settings(): void
     {
         wp_safe_redirect(wps_admin_route_url('wpopt', 'setting-settings'));
         exit;
     }
 
+    /**
+     * Register assets.
+     *
+     * @param string $hook_suffix Hook suffix.
+     * @return void
+     */
     public function register_assets($hook_suffix = ''): void
     {
         $style_asset = UtilEnv::resolve_asset(WPOPT_ABSPATH, 'assets/style.css', wps_core()->online);
@@ -615,6 +667,12 @@ class PagesHandler
         ]);
     }
 
+    /**
+     * Check whether wp optimizer admin screen.
+     *
+     * @param mixed $hook_suffix Hook suffix.
+     * @return bool
+     */
     private function is_wp_optimizer_admin_screen($hook_suffix): bool
     {
         $hook_suffix = (string)$hook_suffix;
@@ -625,9 +683,15 @@ class PagesHandler
 
         $page = isset($_GET['page']) ? sanitize_key(wp_unslash($_GET['page'])) : '';
 
-        return $page === 'wp-optimizer' || strpos($page, 'wpopt-') === 0;
+        return 'wp-optimizer' === $page || 0 === strpos($page, 'wpopt-');
     }
 
+    /**
+     * Admin body classes.
+     *
+     * @param string $classes Classes.
+     * @return string
+     */
     public function admin_body_classes(string $classes): string
     {
         if (!$this->is_wp_optimizer_admin_screen('')) {
@@ -637,6 +701,11 @@ class PagesHandler
         return trim($classes . ' wpopt-admin-screen');
     }
 
+    /**
+     * Render faqs.
+     *
+     * @return void
+     */
     public function render_faqs(): void
     {
         $this->enqueue_scripts();
@@ -915,6 +984,12 @@ class PagesHandler
         );
     }
 
+    /**
+     * Faq icon.
+     *
+     * @param string $icon Icon.
+     * @return string
+     */
     private function faq_icon(string $icon): string
     {
         return '<span class="wpopt-faq-row-icon">' . Graphic::icon($icon) . '</span>';
@@ -938,6 +1013,11 @@ class PagesHandler
         $this->render_admin_app();
     }
 
+    /**
+     * Get dashboard view model.
+     *
+     * @return array
+     */
     private function get_dashboard_view_model(): array
     {
         $cache_key = $this->dashboard_cache_key();
@@ -1018,6 +1098,11 @@ class PagesHandler
         return $view_model;
     }
 
+    /**
+     * Get static cache storage bytes.
+     *
+     * @return int
+     */
     private function get_static_cache_storage_bytes(): int
     {
         $class = '\\WPOptimizer\\modules\\supporters\\StaticCache';
@@ -1043,6 +1128,11 @@ class PagesHandler
         }
     }
 
+    /**
+     * Count static cache entries.
+     *
+     * @return int
+     */
     private function count_static_cache_entries(): int
     {
         global $wpdb;
@@ -1070,6 +1160,11 @@ class PagesHandler
         )));
     }
 
+    /**
+     * Get dashboard cron overview.
+     *
+     * @return array
+     */
     private function get_dashboard_cron_overview(): array
     {
         $cron_settings = (array)wps('wpopt')->settings->get('cron', array());
@@ -1090,6 +1185,16 @@ class PagesHandler
         );
     }
 
+    /**
+     * Calculate dashboard health score.
+     *
+     * @param array  $modules Modules.
+     * @param mixed  $module_handler Module handler.
+     * @param bool   $tracking_enabled Tracking enabled.
+     * @param bool   $persistent_cache Persistent cache.
+     * @param string $server_load Server load.
+     * @return int
+     */
     private function calculate_dashboard_health_score(array $modules, $module_handler, bool $tracking_enabled, bool $persistent_cache, string $server_load): int
     {
         $recommended_modules_count = 0;
@@ -1121,6 +1226,12 @@ class PagesHandler
         return max(0, min(100, $recommended_modules_score + $scheduler_score + $tracking_score + $persistent_cache_score + $server_load_score));
     }
 
+    /**
+     * Calculate dashboard server load score.
+     *
+     * @param string $server_load Server load.
+     * @return int
+     */
     private function calculate_dashboard_server_load_score(string $server_load): int
     {
         if ('' === $server_load || !is_numeric($server_load)) {
@@ -1144,11 +1255,21 @@ class PagesHandler
         return 0;
     }
 
+    /**
+     * Dashboard cache key.
+     *
+     * @return string
+     */
     private function dashboard_cache_key(): string
     {
         return 'wpopt_dashboard_' . get_current_blog_id() . '_' . WPOPT_VERSION;
     }
 
+    /**
+     * Clear dashboard cache.
+     *
+     * @return void
+     */
     private function clear_dashboard_cache(): void
     {
         delete_transient($this->dashboard_cache_key());
@@ -1189,7 +1310,7 @@ class PagesHandler
     {
         $route = $route ?? $this->get_app_route();
         $route_label = $this->get_app_route_label($route);
-        $dashboard = $route === 'dashboard' ? $this->get_dashboard_view_model() : null;
+        $dashboard = 'dashboard' === $route ? $this->get_dashboard_view_model() : null;
 
         Graphic::render_admin_app([
             'title'      => 'WP Optimizer',
@@ -1209,12 +1330,17 @@ class PagesHandler
         ]);
     }
 
+    /**
+     * Get app route.
+     *
+     * @return string
+     */
     private function get_app_route(): string
     {
         $route = isset($_GET['wps-page']) ? sanitize_key(wp_unslash($_GET['wps-page'])) : '';
 
-        if ($route !== '') {
-            if (!PluginInit::should_do_welcome() && $route === 'welcome') {
+        if ('' !== $route) {
+            if (!PluginInit::should_do_welcome() && 'welcome' === $route) {
                 return 'dashboard';
             }
 
@@ -1230,6 +1356,11 @@ class PagesHandler
         return 'dashboard';
     }
 
+    /**
+     * Get app nav.
+     *
+     * @return array
+     */
     private function get_app_nav(): array
     {
         $tools = array();
@@ -1272,6 +1403,12 @@ class PagesHandler
         return $nav;
     }
 
+    /**
+     * Get app route label.
+     *
+     * @param string $route Route.
+     * @return string
+     */
     private function get_app_route_label(string $route): string
     {
         $labels = array(
@@ -1332,14 +1469,21 @@ class PagesHandler
         return __('Dashboard', 'wp-optimizer');
     }
 
+    /**
+     * Render app content.
+     *
+     * @param string     $route Route.
+     * @param array|null $dashboard Dashboard.
+     * @return void
+     */
     private function render_app_content(string $route, ?array $dashboard): void
     {
-        if ($route === 'core-settings') {
+        if ('core-settings' === $route) {
             $this->render_first_core_setting_page('wpopt');
             return;
         }
 
-        if ($route === 'tools') {
+        if ('tools' === $route) {
             wps('wpopt')->settings->render_core_setting_page('modules_handler', false);
             return;
         }
@@ -1366,17 +1510,17 @@ class PagesHandler
             }
         }
 
-        if ($route === 'faq') {
+        if ('faq' === $route) {
             $this->render_faqs();
             return;
         }
 
-        if ($route === 'page-test') {
+        if ('page-test' === $route) {
             PageTest::render();
             return;
         }
 
-        if ($route === 'welcome') {
+        if ('welcome' === $route) {
             $this->render_welcome_page();
             return;
         }
@@ -1393,6 +1537,11 @@ class PagesHandler
         $this->render_app_dashboard($dashboard ?? $this->get_dashboard_view_model());
     }
 
+    /**
+     * Render welcome page.
+     *
+     * @return void
+     */
     private function render_welcome_page(): void
     {
         $modules = $this->get_welcome_modules();
@@ -1470,6 +1619,11 @@ class PagesHandler
         <?php
     }
 
+    /**
+     * Get welcome modules.
+     *
+     * @return array
+     */
     private function get_welcome_modules(): array
     {
         $module_handler = wps('wpopt')->moduleHandler;
@@ -1482,7 +1636,7 @@ class PagesHandler
         foreach ($modules as $module) {
             $slug = sanitize_key((string)($module['slug'] ?? ''));
 
-            if ($slug === '') {
+            if ('' === $slug) {
                 continue;
             }
 
@@ -1517,6 +1671,11 @@ class PagesHandler
         return $welcome_modules;
     }
 
+    /**
+     * Get welcome module short labels.
+     *
+     * @return array
+     */
     private function get_welcome_module_short_labels(): array
     {
         return array(
@@ -1538,6 +1697,11 @@ class PagesHandler
         );
     }
 
+    /**
+     * Get welcome module descriptions.
+     *
+     * @return array
+     */
     private function get_welcome_module_descriptions(): array
     {
         return array(
@@ -1559,7 +1723,11 @@ class PagesHandler
         );
     }
 
-    /** Render the dashboard snapshot and keep administrative actions and details available. */
+    /**
+     * Render the dashboard snapshot and keep administrative actions and details available.
+     *
+     * @param array $dashboard Dashboard.
+     */
     private function render_app_dashboard(array $dashboard): void
     {
         $active_modules_count = $dashboard['active_modules_count'];
@@ -1748,6 +1916,12 @@ class PagesHandler
         <?php
     }
 
+    /**
+     * Get settings nav items.
+     *
+     * @param string $context Context.
+     * @return array
+     */
     private function get_settings_nav_items(string $context): array
     {
         $items = array();
@@ -1764,6 +1938,12 @@ class PagesHandler
         return $items;
     }
 
+    /**
+     * Get core settings nav items.
+     *
+     * @param string $context Context.
+     * @return array
+     */
     private function get_core_settings_nav_items(string $context): array
     {
         $items = array();
@@ -1780,6 +1960,12 @@ class PagesHandler
         return $items;
     }
 
+    /**
+     * Render first core setting page.
+     *
+     * @param string $context Context.
+     * @return void
+     */
     private function render_first_core_setting_page(string $context): void
     {
         $pages = wps($context)->settings->get_core_setting_pages();
@@ -1789,11 +1975,21 @@ class PagesHandler
     }
 
 
+    /**
+     * Get donation url.
+     *
+     * @return string
+     */
     private function get_donation_url(): string
     {
         return 'https://www.paypal.com/donate/?hosted_button_id=8G8VR4APG9JRU';
     }
 
+    /**
+     * Get review url.
+     *
+     * @return string
+     */
     private function get_review_url(): string
     {
         return 'https://wordpress.org/support/plugin/wp-optimizer/reviews/';
