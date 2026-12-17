@@ -81,14 +81,31 @@ An index write failure keeps the source rows for retry. The
 [2.8.9 upgrade](admin/upgrades/2.8.9.php) applies the saved security settings
 through the shared server rule writer.
 
-## Error tracking
+The [3.0.2 upgrade](admin/upgrades/3.0.2.php) removes the obsolete WP Optimizer
+update event and restores the standard WordPress plugin check when it is
+missing. The upgrade runs before module setup and also applies when Update
+Control is disabled. Deactivating Update Control restores the core and theme
+checks that the module can remove.
 
-The WPS error handler checks PHP's active `error_reporting()` mask before callbacks,
-notification bookkeeping, mail/log output or forwarding to an earlier handler.
-Warnings suppressed with `@`, including concurrent cache-file deletion failures,
-do not enter tracking. Reportable errors retain the component filter, notification
-deduplication and handler chain. WP Optimizer supplies the report recipient
-when it registers the handler.
+The same upgrade removes stored folder-size snapshots. Dashboard folder size
+widgets calculate current sizes from disk each time they render.
+
+## Deactivation feedback
+
+The Plugins screen shows an optional feedback form. The information panel
+displays the installed WP Optimizer, WordPress and PHP versions and whole days
+since the recorded activation date, when available. Available details are
+selected by default. **Apply** keeps changes in the open form.
+
+On submission, the AJAX handler checks the capability and nonce. It validates
+the reason and stores the reason and sharing choices in a short-lived
+transient for the current user. The response supplies a token for the
+deactivation request.
+
+Deactivation clears the transient before site cleanup. On an online
+installation, the matching token permits one email with the reason and only the
+optional details selected in the form. Skipping feedback uses the original
+deactivation link and sends no email.
 
 ## Storage publication
 
@@ -328,9 +345,11 @@ up to 128 writable image files per batch. It checks direct paths and serialized
 reference candidates for groups of up to 32 files, then checks each candidate
 against the attachment's current paths. Directory listings are captured when
 opened. The checkpoint stores the next root-relative path and offsets into the
-active listings under the WordPress content directory. The scanner accepts
-earlier path-only checkpoints. Pause keeps progress. Reset clears progress and
-results, and completion clears the checkpoint. Bulk actions verify the
+active listings under the WordPress content directory. Pause keeps progress.
+Reset clears progress and results, and completion clears the checkpoint. The
+[3.0.2 upgrade](admin/upgrades/3.0.2.php) converts path-only checkpoints and
+removes the obsolete `file` and `path` fields. It preserves the next path and
+collected results. Bulk actions verify the
 administrator capability and form nonce, then validate all selected IDs before
 processing the batch. Ignore removes the result from the list and keeps the file.
 Bulk deletion revalidates the selected result, its image extension, its location
@@ -339,7 +358,8 @@ attachment references, including derivatives and backups.
 
 Folder optimization keeps the filesystem's sibling order. Its Cron event
 carries the next path and directory offsets, so the resumed batch starts at
-the file where processing stopped.
+the file where processing stopped. The 3.0.2 upgrade converts queued folder
+jobs to the current argument format and preserves their scheduled time.
 
 The Dashboard and Media reports share a five-minute snapshot of the total and
 processed image counts. Attachment changes invalidate the snapshot. Cursor
@@ -408,8 +428,11 @@ The worker reads each source once and checks its signature before and after the
 read. Outputs live in daily directories. Each day shares a Cron expiry event
 after its newest possible output reaches 30 days. Each run inspects at most 100
 entries in that expired directory and schedules a continuation when needed.
-An independent legacy pass ages out files from the earlier flat layout. See
-[minification](#minification) for related background asset processing.
+The [3.0.2 upgrade](admin/upgrades/3.0.2.php) schedules a separate Cron event
+to expire files from the earlier flat layout. It removes queued reductions
+that still use content hashes. A later eligible request queues a fresh job
+with file signatures. See [minification](#minification)
+for related background asset processing.
 
 ## Component profiling and history
 
@@ -457,7 +480,18 @@ with its HTML stages disabled. FastCGI and LiteSpeed finish the response before
 shutdown maintenance. Other SAPIs flush output. Shutdown records the hit and
 repairs a missing or changed direct index.
 
-The standalone reader reads protected index files as Storage data and falls back to
+With Direct access enabled, server rules send eligible GET requests to the
+standalone PHP reader before WordPress loads. A single-site reader opens its
+configured route directly. Multisite selects the longest matching site path.
+Both check the host. The reader uses decoded paths for site selection and
+automatic exclusions. It keeps URL escapes for path rules and index lookups,
+as the page writer does. The [3.0.2 upgrade](admin/upgrades/3.0.2.php) removes
+the old shared configuration and index paths. It refreshes installed readers
+and compiles active path rules when it writes the site configuration.
+Exclusions take precedence. If a network site's rules still
+need compilation, the reader sends the request to WordPress.
+
+The reader reads protected index files as Storage data and falls back to
 WordPress for missing, expired or invalid entries. Index entries share the page
 snapshot's expiry and filesystem age. Storage publishes each index entry under
 the same lock as its target and verifies that the target exists. URL and rule

@@ -150,7 +150,7 @@ class Mod_Settings extends Module
     public function ajax_handler($args = array()): void
     {
         if (($args['action'] ?? '') === 'reset_module') {
-            $this->handle_module_reset_ajax($args, array('tracking'), array(
+            $this->handle_module_reset_ajax($args, array(), array(
                 'invalid' => __('Invalid module reset request.', 'wp-optimizer'),
                 'failed'  => __('Factory reset failed for %s.', 'wp-optimizer'),
                 'success' => __('%s has been reset to factory settings.', 'wp-optimizer'),

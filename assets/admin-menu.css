@@ -86,15 +86,6 @@
     font-weight: bold;
 }
 
-.wpopt-dashboard-widgets #wpopt_folder_sizes .dashboard-widget-control-form,
-.wpopt-dashboard-widgets #wpopt_root_sizes .dashboard-widget-control-form {
-    padding: 5px 0 20px 20px;
-}
-
-.wpopt-dashboard-widget-cache-note {
-    margin-left: 23px;
-}
-
 .categorydiv .fc-search-field,
 .inline-edit-categories .fc-search-field {
     width: 100%;

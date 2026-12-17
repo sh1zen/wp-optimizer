@@ -14,16 +14,11 @@ use WPS\modules\Module;
  */
 class Mod_WP_Updates extends Module
 {
-    private const LEGACY_OPTIMIZER_UPDATE_CHECK_HOOK = 'wpopt_optimizer_update_check';
-
-
     protected string $context = 'wpopt';
 
     public function cleanup(array $settings = array(), array $all_settings = array()): bool
     {
-        $this->clear_scheduled_hook(self::LEGACY_OPTIMIZER_UPDATE_CHECK_HOOK);
         $this->restore_scheduled_hook('wp_version_check');
-        $this->restore_scheduled_hook('wp_update_plugins');
         $this->restore_scheduled_hook('wp_update_themes');
 
         return true;
@@ -51,11 +46,6 @@ class Mod_WP_Updates extends Module
 
     private function disable_updates()
     {
-        // Remove events created by older versions, regardless of the current settings.
-        $this->clear_scheduled_hook(self::LEGACY_OPTIMIZER_UPDATE_CHECK_HOOK);
-        // Restore WordPress plugin checks if an older version cleared their schedule.
-        $this->restore_scheduled_hook('wp_update_plugins');
-
         if ($this->option('core-updates')) {
             remove_action('init', 'wp_version_check');
 

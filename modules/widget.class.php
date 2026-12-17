@@ -27,13 +27,6 @@ class Mod_Widget extends Module
 
     protected string $context = 'wpopt';
 
-    public function cleanup(array $settings = array(), array $all_settings = array()): bool
-    {
-        wps('wpopt')->options->remove_all('cache', 'folder_size');
-
-        return true;
-    }
-
     protected function init(): void
     {
         $this->paths = array_filter($this->option('folder-size.paths', []));
@@ -50,7 +43,7 @@ class Mod_Widget extends Module
 
             foreach ($this->paths as $path) {
 
-                wp_add_dashboard_widget($this->generate_id($path), basename($path) . " size", array($this, "wp_dashboard_foldersize"), array($this, 'widget_handle'), array('path' => $path));
+                wp_add_dashboard_widget($this->generate_id($path), basename($path) . " size", array($this, "wp_dashboard_foldersize"), null, array('path' => $path));
             }
 
             $hasWidget = true;
@@ -189,22 +182,6 @@ class Mod_Widget extends Module
         }
 
         return $rows;
-    }
-
-    /**
-     * Used for both Widgets configuration
-     */
-    public function widget_handle(): void
-    {
-        if (isset($_POST['wpopt_folder_sizes'])) {
-
-            foreach ($this->paths as $path) {
-                wps('wpopt')->options->remove(basename($path), 'folder_size', 'cache');
-            }
-        }
-        $name = 'wpopt_folder_sizes';
-        $cache_msg = __('Removes saved folder-size snapshots from older versions. Current sizes are calculated from disk each time.', 'wp-optimizer');
-        echo "<p><label><input name='$name' id='$name' type='checkbox' value='1' />" . __('Check to empty the saved snapshots', 'wp-optimizer') . "</label><br /><em class='wpopt-dashboard-widget-cache-note'>$cache_msg</em></p>";
     }
 
     protected function setting_fields($filter = ''): array

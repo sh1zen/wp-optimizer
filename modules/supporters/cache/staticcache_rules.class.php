@@ -171,7 +171,7 @@ class StaticCacheRules
         return $matched;
     }
 
-    private static function compile_pattern(string $pattern): string
+    public static function compile_pattern(string $pattern): string
     {
         $pattern = trim($pattern);
         if ($pattern === '') {
