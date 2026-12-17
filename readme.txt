@@ -5,7 +5,7 @@ Donate link: https://www.paypal.com/donate/?hosted_button_id=8G8VR4APG9JRU
 Requires at least: 5.0.0
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 3.0.1
+Stable tag: 3.0.3
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -271,6 +271,8 @@ Core optimization tasks such as page caching, image optimization, WebP conversio
 
 Optional integrations or reporting functionality can communicate externally only when those features are configured or enabled.
 
+WP Optimizer emails your reason to the developer only if you choose to send deactivation feedback. The report includes the installed versions and the number of days since activation, when available, by default. Open the information icon, clear any details you want to omit, then select Apply.
+
 = How do I exclude a page from cache? =
 
 Open the Static Page Cache configuration and create an exclusion rule for the required URL or path.
@@ -319,11 +321,19 @@ The uninstall routine removes plugin options, scheduled media hooks and plugin d
 
 == Upgrade Notice ==
 
-= 3.0.1 =
+= 3.0.3 =
 
 Recommended update with compatibility improvements, Multisite enhancements, performance refinements and bug fixes.
 
 == Changelog ==
+
+= 3.0.3 =
+
+* Serve cached HTML before WordPress loads for matching encoded URLs and path rules.
+* Remove the obsolete WP Optimizer update event and restore missing WordPress plugin checks during the upgrade.
+* Remove old folder-size snapshots and obsolete orphan scan fields during the upgrade.
+* Convert saved media scan cursors and queued folder jobs. Rebuild outdated Used CSS jobs on later requests.
+* Fixed performance monitor memory exhaustion.
 
 = 3.0.1 =
 

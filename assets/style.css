@@ -479,7 +479,8 @@ body.wpopt-deactivation-dialog-open {
 }
 
 .wpopt-deactivation-feedback[hidden],
-.wpopt-deactivation-other[hidden] {
+.wpopt-deactivation-sharing[hidden],
+.wpopt-deactivation-error[hidden] {
     display: none;
 }
 
@@ -545,29 +546,47 @@ body.wpopt-deactivation-dialog-open {
     margin: 0;
 }
 
-.wpopt-deactivation-other {
-    display: grid;
-    gap: 8px;
-}
-
-.wpopt-deactivation-other label {
-    color: #344054;
-    font-weight: 700;
-}
-
-.wpopt-deactivation-other textarea {
-    width: 100%;
-    min-height: 112px;
-    box-sizing: border-box;
-    padding: 12px;
-    border-color: #b8c5d6;
-    border-radius: 8px;
-    resize: vertical;
-}
-
 .wpopt-advertise-page.is-deactivation .wpopt-advertise-actions {
     justify-content: flex-start;
     margin-top: 6px;
+}
+
+.wpopt-deactivation-sharing {
+    display: grid;
+    justify-items: start;
+    gap: 12px;
+    margin: 0;
+    padding: 14px;
+    border: 1px solid #d9e2ef;
+    border-radius: 8px;
+}
+
+.wpopt-deactivation-sharing legend {
+    padding: 0 6px;
+    font-weight: 700;
+}
+
+.wpopt-deactivation-sharing p,
+.wpopt-deactivation-error {
+    margin: 0;
+}
+
+.wpopt-deactivation-error {
+    color: #b32d2e;
+}
+
+.wpopt-deactivation-info {
+    display: grid;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    margin-inline-start: auto;
+    border: 1px solid #d9e2ef;
+    border-radius: 50%;
+    background: #fff;
+    color: #243f8f;
+    cursor: pointer;
+    font-size: 23px;
 }
 
 @media (max-width: 782px) {

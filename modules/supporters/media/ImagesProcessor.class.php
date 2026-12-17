@@ -99,13 +99,12 @@ class ImagesProcessor
 
         $root = UtilEnv::normalize_path($root, true);
         $options = wps('wpopt')->options;
-        $checkpoint = $options->get('next', 'orphaned_media_progress', 'media', '');
-        if ((!$checkpoint || (is_array($checkpoint) && $checkpoint['root'] !== $root))
-            && !MediaDirectoryWalk::clear(MediaDirectoryWalk::ORPHAN_JOB)) {
-            return IPC_FAIL;
-        }
-        if (is_array($checkpoint) && $checkpoint['root'] !== $root) {
-            $checkpoint = '';
+        $checkpoint = $options->get('next', 'orphaned_media_progress', 'media', null);
+        if (($checkpoint['root'] ?? null) !== $root) {
+            if (!MediaDirectoryWalk::clear(MediaDirectoryWalk::ORPHAN_JOB)) {
+                return IPC_FAIL;
+            }
+            $checkpoint = null;
         }
 
         $remaining = self::ORPHAN_SCAN_LIMIT;
@@ -143,7 +142,7 @@ class ImagesProcessor
             || !MediaDirectoryWalk::clear(MediaDirectoryWalk::ORPHAN_JOB)) {
             return IPC_FAIL;
         }
-        $options->remove_all('media', 'orphaned_media_progress');
+        $options->remove('next', 'orphaned_media_progress', 'media');
         return IPC_SUCCESS;
     }
 
@@ -802,7 +801,7 @@ class ImagesProcessor
         }
 
         $walk = new MediaDirectoryWalk($root, MediaDirectoryWalk::FOLDER_JOB, false);
-        foreach ($walk->entries($checkpoint ?? '') as [$file, $position]) {
+        foreach ($walk->entries($checkpoint) as [$file, $position]) {
             if ($this->do_pause('optimization')) {
                 break;
             }

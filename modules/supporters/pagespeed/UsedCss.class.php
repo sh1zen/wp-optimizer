@@ -20,6 +20,7 @@ use WPOptimizerVendor\Sabberworm\CSS\Value\URL;
 final class UsedCss
 {
     public const CLEANUP_HOOK = 'wps_used_css_cleanup';
+    public const BUILD_HOOK = 'wps_used_css_build';
     private const MAX_SOURCE_BYTES = 1048576;
 
     public static function transform(string $html, array $config): string
@@ -117,7 +118,7 @@ final class UsedCss
     /** A saved payload can be retried until Cron accepts its event. */
     private static function enqueue(string $key, array $job): string
     {
-        $hook = 'wps_used_css_build';
+        $hook = self::BUILD_HOOK;
         $args = array($key);
         $job_key = 'wps_used_css_job_' . $key;
         if ((int)get_option('wps_used_css_lock_' . $key) > time() - 300) {
@@ -155,22 +156,16 @@ final class UsedCss
             $dir = $uploads['basedir'] . '/wps-used-css/' . $day;
             if (!wp_mkdir_p($dir)) { throw new \RuntimeException('Generated CSS directory unavailable'); }
             self::schedule_cleanup($day, ((int)$day + 31) * DAY_IN_SECONDS);
-            if (!get_option('wps_used_css_legacy_cleaned')) {
-                self::schedule_cleanup('', time() + 30 * DAY_IN_SECONDS);
-            }
             $static_selectors = array_fill_keys(FrontendAssets::rules($job['config']['static_selectors'] ?? array()), true);
             $keep_selectors = FrontendAssets::rules($job['config']['keep_selectors'] ?? array());
             foreach ($job['assets'] as $url => $asset) {
-                // Older queued jobs carry a content hash instead of a file signature.
                 $file = FrontendAssets::local($url);
                 $signature = $file ? FrontendAssets::file_signature($file) : null;
-                if ($signature === null || $file !== $asset['file'] || $signature['size'] > self::MAX_SOURCE_BYTES
-                    || (isset($asset['size']) && $signature !== $asset)) {
+                if ($signature === null || $signature !== $asset || $signature['size'] > self::MAX_SOURCE_BYTES) {
                     throw new \RuntimeException('Stylesheet changed while queued');
                 }
                 $css = @file_get_contents($file, false, null, 0, self::MAX_SOURCE_BYTES + 1);
-                if ($css === false || strlen($css) !== $signature['size'] || FrontendAssets::file_signature($file) !== $signature
-                    || (!isset($asset['size']) && hash('sha256', $css) !== $asset['version'])) {
+                if ($css === false || strlen($css) !== $signature['size'] || FrontendAssets::file_signature($file) !== $signature) {
                     throw new \RuntimeException('Stylesheet changed while being read');
                 }
                 $result = self::reduce_prepared($css, $job['tokens'], $job['dynamic'], $static_selectors, $keep_selectors, $url);

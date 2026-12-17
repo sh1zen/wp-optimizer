@@ -56,7 +56,7 @@ Manage WordPress cron events, control updates and restore configuration backups 
 ## Performance diagnostics
 
 The **Dashboard** shows optimization health, enabled modules, scheduler state,
-persistent cache and tracking. Use the module shortcuts for configuration and
+persistent cache. Use the module shortcuts for configuration and
 the sidebar for support, translation, source code and review links. The schedule
 and system status blocks show their values directly on the dashboard.
 
