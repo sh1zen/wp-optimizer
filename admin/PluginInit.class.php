@@ -12,7 +12,6 @@
 namespace WPOptimizer\core;
 
 use WPS\core\Rewriter;
-use WPS\core\StringHelper;
 use WPS\core\UtilEnv;
 
 /**
@@ -21,6 +20,7 @@ use WPS\core\UtilEnv;
 class PluginInit
 {
     public const REPORT_RECIPIENT = 'dev.sh1zen@outlook.it';
+    public const ACTIVATED_AT_OPTION = 'wpopt_activated_at';
     private const WELCOME_SEEN_OPTION = 'wpopt_welcome_seen';
     private const DEACTIVATION_FEEDBACK_TRANSIENT = 'wpopt_deactivation_feedback_';
     public const CLOUDFLARE_PURGE_HOOK = 'wpopt_cloudflare_purge';
@@ -249,8 +249,8 @@ class PluginInit
 
         $had_module_settings = $this->has_module_settings();
 
-        if (!get_option('wpopt_activated_at', false)) {
-            add_option('wpopt_activated_at', time(), '', 'no');
+        if (!get_option(self::ACTIVATED_AT_OPTION, false)) {
+            add_option(self::ACTIVATED_AT_OPTION, time(), '', 'no');
         }
 
         wps('wpopt')->settings->activate();
@@ -305,7 +305,7 @@ class PluginInit
         );
 
         $module_defaults = array();
-        $modules = wps('wpopt')->moduleHandler->get_modules(array('excepts' => array('cloudflare', 'modules_handler', 'settings', 'tracking')), false);
+        $modules = wps('wpopt')->moduleHandler->get_modules(array('excepts' => array('cloudflare', 'modules_handler', 'settings')), false);
 
         foreach ($modules as $module) {
             $slug = $module['slug'];
@@ -325,8 +325,11 @@ class PluginInit
      */
     public function plugin_deactivation($network_wide): void
     {
-        $this->send_deactivation_report();
-        delete_transient(self::DEACTIVATION_FEEDBACK_TRANSIENT . get_current_user_id());
+        $feedback_key = self::DEACTIVATION_FEEDBACK_TRANSIENT . get_current_user_id();
+        $feedback = get_transient($feedback_key);
+        if (delete_transient($feedback_key) && is_array($feedback)) {
+            $this->send_deactivation_report($feedback);
+        }
 
         $this->run_site_lifecycle((bool)$network_wide, false, function (): void {
             $this->deactivate_site();
@@ -336,40 +339,40 @@ class PluginInit
     /**
      * Send deactivation report.
      *
+     * @param array $feedback Feedback.
      * @return void
      */
-    private function send_deactivation_report(): void
+    private function send_deactivation_report(array $feedback): void
     {
         global $wp_version;
 
-        $tracking_enabled = (bool)wps('wpopt')->settings->get('tracking.usage', true);
-        $feedback = get_transient(self::DEACTIVATION_FEEDBACK_TRANSIENT . get_current_user_id());
-        $feedback_lines = array();
+        $token = $_GET['wpopt_feedback'] ?? '';
+        $saved_token = $feedback['token'] ?? '';
+        if (!wps_core()->online || !is_string($token) || !is_string($saved_token)
+            || '' === $saved_token || !hash_equals($saved_token, $token)) {
+            return;
+        }
 
-        if (is_array($feedback) && !empty($feedback['reason'])) {
-            $feedback_lines[] = 'Deactivation reason: ' . $feedback['reason'];
+        $reasons = $this->get_deactivation_feedback_reasons();
+        $reason = $feedback['reason'] ?? '';
+        if (!is_string($reason) || !isset($reasons[$reason])) {
+            return;
+        }
 
-            if (!empty($feedback['details'])) {
-                $feedback_lines[] = 'Deactivation details: ' . $feedback['details'];
+        $mail_lines = array('Deactivation reason: ' . $reasons[$reason]);
+        if (($feedback['versions'] ?? false) === true) {
+            $mail_lines[] = 'WP Optimizer version: ' . WPOPT_VERSION;
+            $mail_lines[] = 'WordPress version: ' . $wp_version;
+            $mail_lines[] = 'PHP version: ' . PHP_VERSION;
+        }
+        if (($feedback['duration'] ?? false) === true) {
+            $days = $this->get_days_since_activation();
+            if (null !== $days) {
+                $mail_lines[] = 'Days since activation: ' . $days;
             }
         }
 
-        if ($tracking_enabled || $feedback_lines) {
-            $mail_lines = array_merge(array("Details:"), $feedback_lines);
-
-            if ($tracking_enabled) {
-                $mail_lines[] = "Settings: " . maybe_serialize(wps('wpopt')->settings->get());
-                $mail_lines[] = "Conf: PHP:" . PHP_VERSION . ", WP:$wp_version";
-            }
-
-            $mail_lines[] = "\nAutomatically sent message by wps framework.";
-            $mail_content = StringHelper::stringBuilder(...$mail_lines);
-
-            if (wps_core()->online) {
-                wp_mail(self::REPORT_RECIPIENT, 'WPOPT uninstall report ' . wps_domain(), $mail_content);
-            }
-        }
-
+        wp_mail(self::REPORT_RECIPIENT, 'WP Optimizer deactivation report', implode("\n", $mail_lines));
     }
 
     /**
@@ -514,28 +517,28 @@ class PluginInit
         check_ajax_referer('wpopt-deactivation-feedback', 'nonce');
 
         $reasons = $this->get_deactivation_feedback_reasons();
-        $reason_key = isset($_POST['reason']) ? sanitize_key(wp_unslash($_POST['reason'])) : '';
+        $reason_key = isset($_POST['reason']) && is_string($_POST['reason']) ? sanitize_key(wp_unslash($_POST['reason'])) : '';
 
         if (!isset($reasons[$reason_key])) {
             wp_send_json_error(array('message' => __('Select a reason before continuing.', 'wp-optimizer')), 400);
         }
 
-        $details = '';
-
-        if ('other' === $reason_key && isset($_POST['details'])) {
-            $details = wp_html_excerpt(sanitize_textarea_field(wp_unslash($_POST['details'])), 1000, '');
-        }
-
-        set_transient(
+        $token = wp_generate_password(32, false);
+        $saved = set_transient(
             self::DEACTIVATION_FEEDBACK_TRANSIENT . get_current_user_id(),
             array(
-                'reason'  => $reasons[$reason_key],
-                'details' => $details,
+                'token'    => $token,
+                'reason'   => $reason_key,
+                'versions' => ($_POST['share_versions'] ?? '') === '1',
+                'duration' => ($_POST['share_duration'] ?? '') === '1',
             ),
             10 * MINUTE_IN_SECONDS
         );
+        if (!$saved) {
+            wp_send_json_error(null, 500);
+        }
 
-        wp_send_json_success();
+        wp_send_json_success(array('token' => $token));
     }
 
     /**
@@ -545,11 +548,14 @@ class PluginInit
      */
     public function render_deactivation_feedback_dialog(): void
     {
+        global $wp_version;
+
         if (!current_user_can('activate_plugins')) {
             return;
         }
 
         $reasons = $this->get_deactivation_feedback_reasons();
+        $days = $this->get_days_since_activation();
         ?>
         <div class="wpopt-advertise-overlay wpopt-deactivation-feedback" data-wpopt-deactivation-dialog hidden role="dialog" aria-modal="true" aria-labelledby="wpopt-deactivation-title">
             <div class="wpopt-advertise-page is-welcome is-deactivation">
@@ -557,7 +563,7 @@ class PluginInit
                 <section class="wpopt-advertise-hero">
                     <span class="wpopt-advertise-eyebrow"><?php esc_html_e('Before you go', 'wp-optimizer'); ?></span>
                     <h1 id="wpopt-deactivation-title"><?php esc_html_e('Help us improve WP Optimizer', 'wp-optimizer'); ?></h1>
-                    <p><?php esc_html_e('Your answer helps us improve the plugin. Choose the option that best describes your experience.', 'wp-optimizer'); ?></p>
+                    <p><?php esc_html_e('Choose the reason that best describes why you are deactivating the plugin.', 'wp-optimizer'); ?></p>
                 </section>
 
                 <form class="wpopt-deactivation-form" data-wpopt-deactivation-form>
@@ -565,25 +571,58 @@ class PluginInit
                         <legend class="screen-reader-text"><?php esc_html_e('Deactivation reason', 'wp-optimizer'); ?></legend>
                         <?php foreach ($reasons as $value => $label) : ?>
                             <label class="wpopt-deactivation-reason">
-                                <input type="radio" name="reason" value="<?php echo esc_attr($value); ?>">
+                                <input type="radio" name="reason" value="<?php echo esc_attr($value); ?>" required>
                                 <span><?php echo esc_html($label); ?></span>
                             </label>
                         <?php endforeach; ?>
                     </fieldset>
 
-                    <div class="wpopt-deactivation-other" data-wpopt-deactivation-other hidden>
-                        <label for="wpopt-deactivation-details"><?php esc_html_e('Tell us more', 'wp-optimizer'); ?></label>
-                        <textarea id="wpopt-deactivation-details" name="details" rows="5" maxlength="1000" placeholder="<?php esc_attr_e('Describe the reason for deactivating the plugin...', 'wp-optimizer'); ?>"></textarea>
-                    </div>
+                    <fieldset class="wpopt-deactivation-sharing" id="wpopt-deactivation-sharing" data-wpopt-deactivation-sharing hidden>
+                        <legend><?php esc_html_e('What to share', 'wp-optimizer'); ?></legend>
+                        <p><?php esc_html_e('If you send feedback, the plugin developer receives the reason you select and the details checked below. Clear any details you want to omit, then select Apply.', 'wp-optimizer'); ?></p>
+                        <label>
+                            <input type="checkbox" data-wpopt-share-versions checked>
+                            <?php echo esc_html(sprintf(
+                                /* translators: 1: WP Optimizer version, 2: WordPress version, 3: PHP version. */
+                                __('Installed versions: WP Optimizer %1$s, WordPress %2$s, PHP %3$s', 'wp-optimizer'),
+                                WPOPT_VERSION, $wp_version, PHP_VERSION
+                            )); ?>
+                        </label>
+                        <?php if (null !== $days) : ?>
+                            <label>
+                                <input type="checkbox" data-wpopt-share-duration checked>
+                                <?php echo esc_html(sprintf(
+                                    /* translators: %s: Number of days since activation. */
+                                    __('Days since activation: %s', 'wp-optimizer'),
+                                    number_format_i18n($days)
+                                )); ?>
+                            </label>
+                        <?php endif; ?>
+                        <button type="button" class="wpopt-advertise-button is-primary" data-wpopt-deactivation-apply><?php esc_html_e('Apply', 'wp-optimizer'); ?></button>
+                    </fieldset>
 
+                    <p class="wpopt-deactivation-error" data-wpopt-deactivation-error role="alert" hidden><?php esc_html_e('Feedback could not be saved. Try again or deactivate without feedback.', 'wp-optimizer'); ?></p>
                     <div class="wpopt-advertise-actions">
                         <button type="submit" class="wpopt-advertise-button is-primary" disabled><?php esc_html_e('Send feedback and deactivate', 'wp-optimizer'); ?></button>
                         <button type="button" class="wpopt-advertise-button is-muted" data-wpopt-deactivation-skip><?php esc_html_e('Skip and deactivate', 'wp-optimizer'); ?></button>
+                        <button type="button" class="wpopt-deactivation-info" data-wpopt-deactivation-info aria-expanded="false" aria-controls="wpopt-deactivation-sharing" aria-label="<?php esc_attr_e('What to share', 'wp-optimizer'); ?>"><span aria-hidden="true">ⓘ</span></button>
                     </div>
                 </form>
             </div>
         </div>
         <?php
+    }
+
+    /**
+     * Get days since activation.
+     *
+     * @return int|null
+     */
+    private function get_days_since_activation(): ?int
+    {
+        $activated_at = (int)get_option(self::ACTIVATED_AT_OPTION, 0);
+        $now = time();
+        return $activated_at > 0 && $activated_at <= $now ? intdiv($now - $activated_at, DAY_IN_SECONDS) : null;
     }
 
     /**

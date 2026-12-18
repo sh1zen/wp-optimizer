@@ -25,7 +25,6 @@ use WPOptimizer\modules\supporters\MediaStatistics;
 class PagesHandler
 {
     private const DASHBOARD_CACHE_TTL = 30;
-    private const ACTIVATED_AT_OPTION = 'wpopt_activated_at';
     private const DASHBOARD_HEALTH_OPTIONAL_MODULES = array(
         'activitylog',
         'performance_monitor',
@@ -55,11 +54,11 @@ class PagesHandler
      */
     public function handle_notice_actions(): void
     {
-        if (!get_option(self::ACTIVATED_AT_OPTION, false)) {
+        if (!get_option(PluginInit::ACTIVATED_AT_OPTION, false)) {
             $file_timestamp = file_exists(WPOPT_FILE) ? (int)filemtime(WPOPT_FILE) : 0;
             $activated_at = $file_timestamp > 0 ? min($file_timestamp, time()) : time();
 
-            add_option(self::ACTIVATED_AT_OPTION, $activated_at, '', 'no');
+            add_option(PluginInit::ACTIVATED_AT_OPTION, $activated_at, '', 'no');
         }
 
         $user_id = wps_core()->get_cuID();
@@ -104,7 +103,7 @@ class PagesHandler
             return;
         }
 
-        $activated_at = absint(get_option(self::ACTIVATED_AT_OPTION, 0));
+        $activated_at = absint(get_option(PluginInit::ACTIVATED_AT_OPTION, 0));
 
         if ($activated_at <= 0 || time() < ($activated_at + MONTH_IN_SECONDS)) {
             return;
@@ -129,7 +128,7 @@ class PagesHandler
             ? __('Your first month with WP Optimizer', 'wp-optimizer')
             : sprintf(__('Your WP Optimizer report after %s days', 'wp-optimizer'), number_format_i18n($days_active));
         $module_handler = wps('wpopt')->moduleHandler;
-        $excluded_modules = array('cron', 'cloudflare', 'modules_handler', 'settings', 'tracking');
+        $excluded_modules = array('cron', 'cloudflare', 'modules_handler', 'settings');
         $all_modules = $module_handler->get_modules(array('excepts' => $excluded_modules), false);
         $active_modules = array();
 
@@ -267,14 +266,6 @@ class PagesHandler
             ));
         }
 
-        if ($dashboard['tracking_enabled']) {
-            $add_card($fallback_cards, array(
-                'label' => __('Diagnostics', 'wp-optimizer'),
-                'value' => __('Enabled', 'wp-optimizer'),
-                'note'  => __('Diagnostics and tracking controls are configured.', 'wp-optimizer'),
-            ));
-        }
-
         $add_card($fallback_cards, array(
             'label' => __('Scheduler', 'wp-optimizer'),
             'value' => $dashboard['is_cron_running'] ? __('Running', 'wp-optimizer') : __('Ready', 'wp-optimizer'),
@@ -330,7 +321,6 @@ class PagesHandler
         ), $dynamic_cards);
 
         $completed_items = array(
-            $dashboard['tracking_enabled'] ? __('Diagnostics and tracking controls are configured.', 'wp-optimizer') : __('Diagnostics are available but currently disabled.', 'wp-optimizer'),
             $dashboard['is_cron_running'] ? __('A scheduled optimization task is currently running.', 'wp-optimizer') : __('Scheduled optimization tasks are ready.', 'wp-optimizer'),
             $dashboard['persistent_cache'] ? __('Persistent cache support is active.', 'wp-optimizer') : __('Persistent cache support is ready to be configured.', 'wp-optimizer'),
         );
@@ -584,11 +574,6 @@ class PagesHandler
                 'icon'        => 'settings',
                 'description' => __('Manage import, export, reset and shared plugin options.', 'wp-optimizer'),
             ),
-            'tracking'        => array(
-                'label'       => __('Tracking', 'wp-optimizer'),
-                'icon'        => 'radar',
-                'description' => __('Control diagnostics and anonymous usage tracking.', 'wp-optimizer'),
-            ),
         );
 
         foreach ($definitions as $module_slug => $definition) {
@@ -607,6 +592,11 @@ class PagesHandler
         return $pages;
     }
 
+    /**
+     * Enqueue scripts.
+     *
+     * @return void
+     */
     public function enqueue_scripts(): void
     {
         wp_enqueue_style('wpopt_css');
@@ -763,7 +753,7 @@ class PagesHandler
                             </div>
                             <div class="wps-faq-answer wps-collapse">
                                 <p><?php echo sprintf(__('Most optimization options are configurable in the <a href="%s">Modules Options panel</a>.', 'wp-optimizer'), wps_module_setting_url('wpopt')); ?></p>
-                                <p><?php echo sprintf(__('Global tasks such as cron, module activation, telemetry, reset, export, and restore are available from the <a href="%s">Settings page</a>.', 'wp-optimizer'), wps_admin_route_url('wpopt', 'setting-settings')); ?></p>
+                                <p><?php echo sprintf(__('Global tasks such as cron, module activation, reset, export, and restore are available from the <a href="%s">Settings page</a>.', 'wp-optimizer'), wps_admin_route_url('wpopt', 'setting-settings')); ?></p>
                             </div>
                         </div>
                     </div>
@@ -1029,7 +1019,7 @@ class PagesHandler
         }
 
         $module_handler = wps('wpopt')->moduleHandler;
-        $excluded_modules = array('cron', 'cloudflare', 'modules_handler', 'settings', 'tracking');
+        $excluded_modules = array('cron', 'cloudflare', 'modules_handler', 'settings');
         $all_modules = $module_handler->get_modules(array('excepts' => $excluded_modules), false);
         $featured_modules = array(
             'cache'       => 'dashicons-admin-network',
@@ -1069,21 +1059,18 @@ class PagesHandler
             }
         }
 
-        $tracking_enabled = wps('wpopt')->settings->get('tracking.errors', true) || wps('wpopt')->settings->get('tracking.usage', true);
         $persistent_cache = defined('WP_PERSISTENT_CACHE');
         $server_load = UtilEnv::get_server_load();
         $cron_overview = $this->get_dashboard_cron_overview();
         $health_score = $this->calculate_dashboard_health_score(
             $all_modules,
             $module_handler,
-            (bool)$tracking_enabled,
             $persistent_cache,
             (string)$server_load
         );
 
         $view_model = array(
             'active_modules_count' => $active_modules_count,
-            'tracking_enabled'     => $tracking_enabled,
             'persistent_cache'     => $persistent_cache,
             'server_load'          => $server_load,
             'health_score'         => $health_score,
@@ -1190,12 +1177,11 @@ class PagesHandler
      *
      * @param array  $modules Modules.
      * @param mixed  $module_handler Module handler.
-     * @param bool   $tracking_enabled Tracking enabled.
      * @param bool   $persistent_cache Persistent cache.
      * @param string $server_load Server load.
      * @return int
      */
-    private function calculate_dashboard_health_score(array $modules, $module_handler, bool $tracking_enabled, bool $persistent_cache, string $server_load): int
+    private function calculate_dashboard_health_score(array $modules, $module_handler, bool $persistent_cache, string $server_load): int
     {
         $recommended_modules_count = 0;
         $active_recommended_modules_count = 0;
@@ -1215,15 +1201,14 @@ class PagesHandler
         }
 
         $recommended_modules_score = $recommended_modules_count > 0
-            ? (int)round(($active_recommended_modules_count / $recommended_modules_count) * 40)
+            ? (int)round(($active_recommended_modules_count / $recommended_modules_count) * 50)
             : 0;
 
         $scheduler_score = $module_handler->module_is_active('cron') ? 20 : 0;
-        $tracking_score = $tracking_enabled ? 10 : 0;
         $persistent_cache_score = $persistent_cache ? 15 : 0;
         $server_load_score = $this->calculate_dashboard_server_load_score($server_load);
 
-        return max(0, min(100, $recommended_modules_score + $scheduler_score + $tracking_score + $persistent_cache_score + $server_load_score));
+        return max(0, min(100, $recommended_modules_score + $scheduler_score + $persistent_cache_score + $server_load_score));
     }
 
     /**
@@ -1306,6 +1291,13 @@ class PagesHandler
         <?php
     }
 
+    /**
+     * Render admin app.
+     *
+     * @param string|null   $route Route.
+     * @param callable|null $content Content.
+     * @return void
+     */
     private function render_admin_app(?string $route = null, ?callable $content = null): void
     {
         $route = $route ?? $this->get_app_route();
@@ -1627,7 +1619,7 @@ class PagesHandler
     private function get_welcome_modules(): array
     {
         $module_handler = wps('wpopt')->moduleHandler;
-        $excluded_modules = array('modules_handler', 'settings', 'tracking');
+        $excluded_modules = array('modules_handler', 'settings');
         $modules = $module_handler->get_modules(array('excepts' => $excluded_modules), false);
         $descriptions = $this->get_welcome_module_descriptions();
         $short_labels = $this->get_welcome_module_short_labels();
@@ -1732,7 +1724,6 @@ class PagesHandler
     {
         $active_modules_count = $dashboard['active_modules_count'];
         $is_cron_running = $dashboard['is_cron_running'];
-        $tracking_enabled = $dashboard['tracking_enabled'];
         $persistent_cache = $dashboard['persistent_cache'];
         $health_score = $dashboard['health_score'];
         $formatted_score = number_format_i18n($health_score);
@@ -1745,7 +1736,7 @@ class PagesHandler
             $scheduler_note = __('Optimization job in progress', 'wp-optimizer');
         }
         $health_detail = sprintf(
-            __('Current health score is %s%%. It is calculated from recommended module coverage, scheduler readiness, tracking status, persistent cache availability, and current server load.', 'wp-optimizer'),
+            __('Current health score is %s%%. It is calculated from recommended module coverage, scheduler readiness, persistent cache availability, and current server load.', 'wp-optimizer'),
             $formatted_score
         );
         $overview_cards = array(
@@ -1779,13 +1770,6 @@ class PagesHandler
                 'detail' => $persistent_cache
                     ? __('A persistent object cache layer is detected for this WordPress installation.', 'wp-optimizer')
                     : __('No persistent object cache layer is detected. Configure Redis or Memcached support to reduce repeated database work. To activate persistent cache for your site copy this define(\'WP_PERSISTENT_CACHE\', true); in wp-config.php', 'wp-optimizer'),
-            ),
-            array(
-                'label'  => __('Tracking', 'wp-optimizer'),
-                'icon'   => 'dashicons-chart-area',
-                'value'  => $tracking_enabled ? __('Enabled', 'wp-optimizer') : __('Disabled', 'wp-optimizer'),
-                'note'   => $tracking_enabled ? __('Monitoring is active', 'wp-optimizer') : __('Optional', 'wp-optimizer'),
-                'detail' => __('Tracking sends small pieces of information when errors occur to help improve the plugin.', 'wp-optimizer'),
             ),
         );
         $status = array(

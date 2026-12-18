@@ -26,9 +26,35 @@
         const closeButton = dialog.querySelector('[data-wpopt-deactivation-close]');
         const skipButton = dialog.querySelector('[data-wpopt-deactivation-skip]');
         const submitButton = form.querySelector('[type="submit"]');
-        const otherField = dialog.querySelector('[data-wpopt-deactivation-other]');
-        const detailsField = otherField.querySelector('textarea');
+        const infoButton = form.querySelector('[data-wpopt-deactivation-info]');
+        const sharing = form.querySelector('[data-wpopt-deactivation-sharing]');
+        const applyButton = sharing.querySelector('[data-wpopt-deactivation-apply]');
+        const versionsCheckbox = sharing.querySelector('[data-wpopt-share-versions]');
+        const durationCheckbox = sharing.querySelector('[data-wpopt-share-duration]');
+        const errorMessage = form.querySelector('[data-wpopt-deactivation-error]');
         const deactivationUrl = deactivateLink.href;
+        let shareVersions = versionsCheckbox.defaultChecked;
+        let shareDuration = Boolean(durationCheckbox && durationCheckbox.defaultChecked);
+        let submitting = false;
+
+        function updateSubmit() {
+            submitButton.disabled = submitting || !sharing.hidden || !form.querySelector('[name="reason"]:checked');
+        }
+
+        function setSharingOpen(open) {
+            sharing.hidden = !open;
+            infoButton.setAttribute('aria-expanded', String(open));
+            if (open) {
+                versionsCheckbox.checked = shareVersions;
+                if (durationCheckbox) {
+                    durationCheckbox.checked = shareDuration;
+                }
+                versionsCheckbox.focus();
+            } else {
+                infoButton.focus();
+            }
+            updateSubmit();
+        }
 
         function openDialog() {
             dialog.hidden = false;
@@ -37,13 +63,12 @@
         }
 
         function closeDialog() {
+            if (!sharing.hidden) {
+                setSharingOpen(false);
+            }
             dialog.hidden = true;
             document.body.classList.remove('wpopt-deactivation-dialog-open');
             deactivateLink.focus();
-        }
-
-        function deactivate() {
-            window.location.assign(deactivationUrl);
         }
 
         deactivateLink.addEventListener('click', function (event) {
@@ -52,40 +77,61 @@
         });
 
         closeButton.addEventListener('click', closeDialog);
-        skipButton.addEventListener('click', deactivate);
+        skipButton.addEventListener('click', function () {
+            window.location.assign(deactivationUrl);
+        });
+
+        infoButton.addEventListener('click', function () {
+            setSharingOpen(sharing.hidden);
+        });
+        applyButton.addEventListener('click', function () {
+            shareVersions = versionsCheckbox.checked;
+            shareDuration = Boolean(durationCheckbox && durationCheckbox.checked);
+            setSharingOpen(false);
+        });
 
         form.addEventListener('change', function (event) {
             if (event.target.name !== 'reason') {
                 return;
             }
 
-            const isOther = event.target.value === 'other';
-            otherField.hidden = !isOther;
-            detailsField.required = isOther;
-            submitButton.disabled = false;
-
-            if (isOther) {
-                detailsField.focus();
-            }
+            updateSubmit();
         });
 
         form.addEventListener('submit', function (event) {
             event.preventDefault();
 
-            if (!form.reportValidity()) {
+            if (submitButton.disabled || !form.reportValidity()) {
                 return;
             }
 
-            submitButton.disabled = true;
+            submitting = true;
+            updateSubmit();
+            errorMessage.hidden = true;
             const data = new FormData(form);
             data.append('action', 'wpopt_submit_deactivation_feedback');
             data.append('nonce', config.nonce || '');
+            data.append('share_versions', shareVersions ? '1' : '0');
+            data.append('share_duration', shareDuration ? '1' : '0');
 
             fetch(config.ajaxUrl, {
                 method: 'POST',
                 credentials: 'same-origin',
                 body: data
-            }).finally(deactivate);
+            }).then(function (response) {
+                return response.json();
+            }).then(function (response) {
+                if (!response.success || !response.data || !response.data.token) {
+                    throw new Error('Missing feedback confirmation');
+                }
+                const url = new URL(deactivationUrl);
+                url.searchParams.set('wpopt_feedback', response.data.token);
+                window.location.assign(url.href);
+            }).catch(function () {
+                submitting = false;
+                errorMessage.hidden = false;
+                updateSubmit();
+            });
         });
 
         dialog.addEventListener('click', function (event) {
@@ -96,7 +142,11 @@
 
         document.addEventListener('keydown', function (event) {
             if (event.key === 'Escape' && !dialog.hidden) {
-                closeDialog();
+                if (sharing.hidden) {
+                    closeDialog();
+                } else {
+                    setSharingOpen(false);
+                }
             }
         });
     });

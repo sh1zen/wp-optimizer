@@ -31,7 +31,11 @@ class Mod_Performance_Monitor extends Module
      */
     public static ?string $name = 'Performance Monitor';
 
-    /** @internal Also used by the schema upgrade. */
+    /**
+     * Component column cache prefix. Also used by the schema upgrade.
+     *
+     * @internal
+     */
     public const COMPONENT_COLUMN_CACHE_PREFIX = 'wpopt_perf_component_column_';
 
     private const SLOW_QUERY_CAPTURE_THRESHOLD_MS = 1.0;
@@ -117,11 +121,18 @@ class Mod_Performance_Monitor extends Module
     private array $callback_profile_stack = array();
 
     /**
-     * Active callback component stack.
+     * Reference depth.
      *
-     * @var array
+     * @var int
      */
-    private array $active_callback_component_stack = array();
+    private int $reference_depth = 0;
+
+    /**
+     * Current callback component.
+     *
+     * @var array|null
+     */
+    private ?array $current_callback_component = null;
 
     /**
      * Component load checkpoint.
@@ -129,13 +140,6 @@ class Mod_Performance_Monitor extends Module
      * @var array
      */
     private array $component_load_checkpoint = array();
-
-    /**
-     * Instrumented hook callbacks.
-     *
-     * @var array
-     */
-    private array $instrumented_hook_callbacks = array();
 
     /**
      * Callable component cache.
@@ -405,27 +409,28 @@ class Mod_Performance_Monitor extends Module
         }
 
         $hook = $wp_filter[$hook_name] ?? null;
-        if ('all' === $hook_name || !$hook instanceof \WP_Hook) {
-            return;
-        }
-
-        $previous = $this->instrumented_hook_callbacks[$hook_name] ?? array();
-        if ($previous === $hook->callbacks || $hook->current_priority() !== false) {
+        if ('all' === $hook_name || !$hook instanceof \WP_Hook || $hook->current_priority() !== false) {
             return;
         }
 
         foreach ($hook->callbacks as $priority => $callbacks) {
-            if (($previous[$priority] ?? null) === $callbacks) {
-                continue;
-            }
-
-            $rewritten = array();
+            // Keep state on live registrations only. A snapshot retains removed closures.
+            $rewritten = null;
+            $offset = 0;
             foreach ($callbacks as $id => $callback) {
-                if (strpos((string)$id, '__wpopt_prof_') === 0) {
+                $target = $callback['wpopt_target'] ?? null;
+                $orphan = null !== $target && empty($callbacks[$target]['wpopt_profiled']);
+                if (!$orphan && (isset($callback['wpopt_profiled']) || !isset($callback['function']))) {
+                    if (null !== $rewritten) {
+                        $rewritten[$id] = $callback;
+                    }
+                    ++$offset;
                     continue;
                 }
-                if (!empty($callback['wpopt_profiled']) || !isset($callback['function'])) {
-                    $rewritten[$id] = $callback;
+                if (null === $rewritten) {
+                    $rewritten = array_slice($callbacks, 0, $offset, true);
+                }
+                if ($orphan) {
                     continue;
                 }
 
@@ -433,20 +438,30 @@ class Mod_Performance_Monitor extends Module
                 // Query attribution needs the component that issued the SQL.
                 $profile = array($this, 'filter_query_custom_data') === $callable ? null : $this->get_callable_profile($callable);
                 if (null === $profile) {
+                    $callback['wpopt_profiled'] = false;
                     $rewritten[$id] = $callback;
                     continue;
                 }
 
                 $component = $profile['component'];
-                $profile_id = '__wpopt_prof_' . md5($hook_name . '|' . $priority . '|' . $id);
                 if (!$profile['reference']) {
                     $rewritten[$id] = array(
-                        "function" => function (...$args) use ($callable, $profile_id, $component) {
-                            $this->start_component_callback_profile($profile_id, $component);
+                        'function' => function (...$args) use ($callable, $component) {
+                            $previous = $this->current_callback_component;
+                            $reference_depth = $this->reference_depth;
+                            $this->current_callback_component = $component;
+                            $start = microtime(true);
+                            $memory = memory_get_usage(true);
+                            $peak = memory_get_peak_usage(true);
                             try {
                                 return $callable(...$args);
                             } finally {
-                                $this->stop_component_callback_profile($profile_id, $component);
+                                // An exception skips WordPress's trailing reference hooks.
+                                while ($this->reference_depth > $reference_depth) {
+                                    $this->stop_reference_profile();
+                                }
+                                $this->current_callback_component = $previous;
+                                $this->record_callback_profile($component, microtime(true) - $start, $memory, $peak);
                             }
                         },
                         'accepted_args' => $callback['accepted_args'],
@@ -456,31 +471,36 @@ class Mod_Performance_Monitor extends Module
                 }
 
                 // Let WordPress pass references directly to callbacks that require them.
+                $profile_id = '__wpopt_prof_' . md5($hook_name . '|' . $priority . '|' . $id);
                 $rewritten[$profile_id . '_before'] = array(
-                    'function' => function ($value = null) use ($profile_id, $component) {
-                        $this->start_component_callback_profile($profile_id, $component);
+                    'function' => function ($value = null) use ($component) {
+                        $this->start_reference_profile($component);
                         return $value;
                     },
                     'accepted_args' => 1,
+                    'wpopt_profiled' => true,
+                    'wpopt_target' => $id,
                 );
+                $callback['wpopt_profiled'] = true;
                 $rewritten[$id] = $callback;
                 $rewritten[$profile_id . '_after'] = array(
-                    'function' => function ($value = null) use ($profile_id, $component) {
-                        $this->stop_component_callback_profile($profile_id, $component);
+                    'function' => function ($value = null) {
+                        $this->stop_reference_profile();
                         return $value;
                     },
                     'accepted_args' => 1,
+                    'wpopt_profiled' => true,
+                    'wpopt_target' => $id,
                 );
             }
 
-            if (!$rewritten) {
+            if (array() === $rewritten) {
                 $hook->remove_all_filters($priority);
             }
-            elseif ($rewritten !== $callbacks) {
+            elseif (null !== $rewritten) {
                 $hook->callbacks[$priority] = $rewritten;
             }
         }
-        $this->instrumented_hook_callbacks[$hook_name] = $hook->callbacks;
     }
 
     /**
@@ -3000,7 +3020,14 @@ class Mod_Performance_Monitor extends Module
         return $supports[$table] = $exists;
     }
 
-    /** @internal Read the actual table schema for runtime checks and schema upgrades. */
+    /**
+     * Read the actual table schema for runtime checks and schema upgrades.
+     *
+     * @internal
+     *
+     * @param string $table Table.
+     * @return bool
+     */
     public static function has_component_profile_column(string $table): bool
     {
         global $wpdb;
@@ -3395,6 +3422,8 @@ class Mod_Performance_Monitor extends Module
      */
     private function create_component_metric_row(array $component): array
     {
+        // Catalog and history readers sanitize metadata. Calling filters here can
+        // re-enter touch_component_metric() before it has stored the first row.
         return array(
             'key'              => (string)($component['key'] ?? ''),
             'type'             => (string)($component['type'] ?? 'plugin'),
@@ -3402,9 +3431,9 @@ class Mod_Performance_Monitor extends Module
             'label'            => (string)($component['label'] ?? ''),
             'version'          => (string)($component['version'] ?? ''),
             'author'           => (string)($component['author'] ?? ''),
-            'author_url'       => esc_url_raw((string)($component['author_url'] ?? '')),
-            'site_url'         => esc_url_raw((string)($component['site_url'] ?? '')),
-            'description'      => sanitize_text_field((string)($component['description'] ?? '')),
+            'author_url'       => (string)($component['author_url'] ?? ''),
+            'site_url'         => (string)($component['site_url'] ?? ''),
+            'description'      => (string)($component['description'] ?? ''),
             'is_active'        => !empty($component['is_active']) ? 1 : 0,
             'load_time_ms'     => 0.0,
             'callback_time_ms' => 0.0,
@@ -3710,7 +3739,7 @@ class Mod_Performance_Monitor extends Module
      */
     private function resolve_component_for_query(string $query, $query_callstack): ?array
     {
-        $current_component = $this->get_current_profiled_component();
+        $current_component = $this->current_callback_component;
         if (null !== $current_component && !$this->is_wp_optimizer_component($current_component)) {
             return $current_component;
         }
@@ -3938,48 +3967,73 @@ class Mod_Performance_Monitor extends Module
     }
 
     /**
-     * Start component callback profile.
+     * Start reference profile.
      *
-     * @param string $profile_key Profile key.
-     * @param array  $component Component.
+     * @param array $component Component.
      * @return void
      */
-    private function start_component_callback_profile(string $profile_key, array $component): void
+    private function start_reference_profile(array $component): void
     {
-        $frame = array(
-            'started_at' => microtime(true),
-            'memory'     => memory_get_usage(true),
-            'peak'       => memory_get_peak_usage(true),
-            'component'  => $component,
-        );
-
-        $this->callback_profile_stack[$profile_key][] = $frame;
-        $this->active_callback_component_stack[] = array(
-            'profile_key' => $profile_key,
-            'component'   => $component,
-        );
-    }
-
-    /**
-     * Stop component callback profile.
-     *
-     * @param string $profile_key Profile key.
-     * @param array  $component Component.
-     * @return void
-     */
-    private function stop_component_callback_profile(string $profile_key, array $component): void
-    {
-        if (empty($this->callback_profile_stack[$profile_key])) {
+        ++$this->reference_depth;
+        $index = count($this->callback_profile_stack) - 1;
+        $now = microtime(true);
+        if ($index >= 0 && $this->current_callback_component === $component
+            && $this->callback_profile_stack[$index]['component'] === $component) {
+            // Sum start offsets so inclusive timings need no per-level timestamps.
+            $frame = &$this->callback_profile_stack[$index];
+            $frame['elapsed'] -= $now - $frame['start'];
+            ++$frame['calls'];
             return;
         }
 
-        $frame = array_pop($this->callback_profile_stack[$profile_key]);
-        $this->remove_active_callback_profile($profile_key);
+        $this->callback_profile_stack[] = array(
+            'previous'  => $this->current_callback_component,
+            'component' => $component,
+            'start'     => $now,
+            'elapsed'   => 0.0,
+            'memory'    => memory_get_usage(true),
+            'peak'      => memory_get_peak_usage(true),
+            'depth'     => $this->reference_depth,
+            'calls'     => 1,
+        );
+        $this->current_callback_component = $component;
+    }
 
-        if (!empty($frame['component']) && is_array($frame['component'])) {
-            $component = $frame['component'];
+    /**
+     * Stop reference profile.
+     *
+     * @return void
+     */
+    private function stop_reference_profile(): void
+    {
+        $index = count($this->callback_profile_stack) - 1;
+        if ($index < 0) {
+            return;
         }
 
+        $frame = &$this->callback_profile_stack[$index];
+        $frame['elapsed'] += microtime(true) - $frame['start'];
+        if (--$this->reference_depth >= $frame['depth']) {
+            return;
+        }
+
+        array_pop($this->callback_profile_stack);
+        $this->current_callback_component = $frame['previous'];
+        $this->record_callback_profile($frame['component'], $frame['elapsed'], $frame['memory'], $frame['peak'], $frame['calls']);
+    }
+
+    /**
+     * Record callback profile.
+     *
+     * @param array $component Component.
+     * @param float $elapsed Elapsed.
+     * @param int   $memory Memory.
+     * @param int   $peak Peak.
+     * @param int   $calls Calls.
+     * @return void
+     */
+    private function record_callback_profile(array $component, float $elapsed, int $memory, int $peak, int $calls = 1): void
+    {
         $component_key = (string)($component['key'] ?? '');
 
         if ('' === $component_key) {
@@ -3988,14 +4042,14 @@ class Mod_Performance_Monitor extends Module
 
         $this->touch_component_metric($component);
 
-        $elapsed_ms = max(0, round((microtime(true) - (float)$frame['started_at']) * 1000, 3));
+        $elapsed_ms = max(0, round($elapsed * 1000, 3));
         $current_memory = memory_get_usage(true);
         $current_peak = memory_get_peak_usage(true);
-        $delta_memory = max(0, $current_memory - (int)$frame['memory']);
-        $delta_peak = max($delta_memory, max(0, $current_peak - (int)$frame['peak']));
+        $delta_memory = max(0, $current_memory - $memory);
+        $delta_peak = max($delta_memory, max(0, $current_peak - $peak));
 
         $this->component_metrics[$component_key]['callback_time_ms'] += $elapsed_ms;
-        $this->component_metrics[$component_key]['callback_calls'] += 1;
+        $this->component_metrics[$component_key]['callback_calls'] += $calls;
         $this->component_metrics[$component_key]['memory_allocated'] += $delta_memory;
         $this->component_metrics[$component_key]['peak_memory'] = max(
             (int)$this->component_metrics[$component_key]['peak_memory'],
@@ -4003,53 +4057,6 @@ class Mod_Performance_Monitor extends Module
             $delta_memory
         );
         $this->component_metrics[$component_key]['requests'] = max(1, (int)$this->component_metrics[$component_key]['requests']);
-    }
-
-    /**
-     * Get current profiled component.
-     *
-     * @return array|null
-     */
-    private function get_current_profiled_component(): ?array
-    {
-        if (empty($this->active_callback_component_stack)) {
-            return null;
-        }
-
-        $frame = $this->active_callback_component_stack[count($this->active_callback_component_stack) - 1] ?? null;
-
-        return !empty($frame['component']) && is_array($frame['component'])
-            ? $frame['component']
-            : null;
-    }
-
-    /**
-     * Remove active callback profile.
-     *
-     * @param string $profile_key Profile key.
-     * @return void
-     */
-    private function remove_active_callback_profile(string $profile_key): void
-    {
-        if (empty($this->active_callback_component_stack)) {
-            return;
-        }
-
-        $last_index = count($this->active_callback_component_stack) - 1;
-
-        if (($this->active_callback_component_stack[$last_index]['profile_key'] ?? '') === $profile_key) {
-            array_pop($this->active_callback_component_stack);
-            return;
-        }
-
-        for ($index = $last_index; $index >= 0; $index--) {
-            if (($this->active_callback_component_stack[$index]['profile_key'] ?? '') !== $profile_key) {
-                continue;
-            }
-
-            array_splice($this->active_callback_component_stack, $index, 1);
-            return;
-        }
     }
 
     /**

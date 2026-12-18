@@ -23,4 +23,4 @@ require_once __DIR__ . '/LcpImages.class.php';
 require_once __DIR__ . '/ScriptTiming.class.php';
 require_once __DIR__ . '/UsedCss.class.php';
 \WPOptimizer\modules\supporters\FrontendAssets::boot();
-add_action('wps_used_css_build', array(\WPOptimizer\modules\supporters\UsedCss::class, 'build'), 10, 1);
+add_action(\WPOptimizer\modules\supporters\UsedCss::BUILD_HOOK, array(\WPOptimizer\modules\supporters\UsedCss::class, 'build'), 10, 1);

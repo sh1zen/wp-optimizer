@@ -20,6 +20,17 @@ If work stays pending, use **Cron Manager** to check the hook and **System Info*
 
 For an incompatible configuration, use the available recovery controls to restore or reset plugin settings. Configuration backups contain plugin options. Use [Database Manager](database.md) to restore an SQL backup.
 
+## Send deactivation feedback
+
+1. On the **Plugins** screen, choose to deactivate WP Optimizer and select a reason.
+2. Select the information icon at the bottom right of the feedback form.
+   Review the installed WP Optimizer, WordPress and PHP versions and the days
+   since activation, when available. Both details are selected by default.
+   Clear any details you want to omit, then select **Apply**.
+3. Select **Send feedback and deactivate** to email the developer your reason
+   and any details you selected. Use **Skip and deactivate** to deactivate
+   without sending feedback.
+
 ## Find related WordPress controls
 
 | Area | Where to look |

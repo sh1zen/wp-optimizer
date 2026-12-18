@@ -255,7 +255,7 @@ class StaticCacheRules
      * @param string $pattern Pattern.
      * @return string
      */
-    private static function compile_pattern(string $pattern): string
+    public static function compile_pattern(string $pattern): string
     {
         $pattern = trim($pattern);
         if ('' === $pattern) {
@@ -365,12 +365,29 @@ class StaticCacheRules
         }
     }
 
-    /** Replace persisted rows without recording a new cache write or changing their timestamps. */
+    /**
+     * Replace persisted rows without recording a new cache write or changing their timestamps.
+     *
+     * @param string $cache_key Cache key.
+     * @param string $namespace Namespace.
+     * @param array  $entry Entry.
+     * @param array  $metadata Metadata.
+     * @return bool
+     */
     public static function replace_index_entry(string $cache_key, string $namespace, array $entry, array $metadata): bool
     {
         return self::insert_index_rows($cache_key, $namespace, $entry, self::normalize_dependency_map($metadata), true);
     }
 
+    /**
+     * Increment stats.
+     *
+     * @param string $rule_id Rule id.
+     * @param string $counter Counter.
+     * @param string $timestamp_field Timestamp field.
+     * @param string $namespace Namespace.
+     * @return void
+     */
     private static function increment_stats(string $rule_id, string $counter, string $timestamp_field, string $namespace = 'static'): void
     {
         if ('' === $rule_id) {
@@ -637,7 +654,16 @@ class StaticCacheRules
         return md5($value);
     }
 
-    /** Build shared entry fields once and insert bounded batches of dependency rows. */
+    /**
+     * Build shared entry fields once and insert bounded batches of dependency rows.
+     *
+     * @param string $cache_key Cache key.
+     * @param string $namespace Namespace.
+     * @param array  $entry Entry.
+     * @param array  $dependencies Dependencies.
+     * @param bool   $replace Replace.
+     * @return bool
+     */
     private static function insert_index_rows(string $cache_key, string $namespace, array $entry, array $dependencies, bool $replace = false): bool
     {
         $request_path = trim((string)($entry['path'] ?? ''), '/');
@@ -660,7 +686,13 @@ class StaticCacheRules
         return !$rows || self::write_index_batch($rows, $replace);
     }
 
-    /** Publish a parameterized batch without per-dependency database calls. */
+    /**
+     * Publish a parameterized batch without per-dependency database calls.
+     *
+     * @param array $rows Rows.
+     * @param bool  $replace Replace.
+     * @return bool
+     */
     private static function write_index_batch(array $rows, bool $replace): bool
     {
         global $wpdb;

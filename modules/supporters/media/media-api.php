@@ -56,8 +56,10 @@ function wpopt_optimize_media_path($path, array $settings = []): bool
     $checkpoint = null;
     $continuation = is_array($path);
     if ($continuation) {
-        // CronActions passes one array argument. Older events contain only path and settings.
-        [$path, $settings, $checkpoint] = $path + [null, [], null];
+        if (array_keys($path) !== [0, 1, 2]) {
+            return false;
+        }
+        [$path, $settings, $checkpoint] = $path;
     }
     if (!is_string($path) || strpos($path, "\0") !== false || !is_array($settings)) {
         return false;

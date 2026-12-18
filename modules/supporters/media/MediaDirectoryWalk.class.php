@@ -94,15 +94,15 @@ final class MediaDirectoryWalk
     }
 
     /**
-     * Walk from an existing checkpoint, accepting the old root-relative path as well.
+     * Walk from the saved checkpoint or from the beginning.
      *
-     * @param mixed $checkpoint Checkpoint.
+     * @param array|null $checkpoint Checkpoint.
      * @throws \RuntimeException If the operation cannot be completed.
      */
-    public function entries($checkpoint): \Generator
+    public function entries(?array $checkpoint): \Generator
     {
-        $next = is_array($checkpoint) ? $checkpoint['next'] : $checkpoint;
-        $offsets = is_array($checkpoint) && $checkpoint['root'] === $this->root ? $checkpoint['offsets'] : [];
+        $next = $checkpoint['next'] ?? '';
+        $offsets = $checkpoint['offsets'] ?? [];
         if (is_link(dirname($this->work)) || is_link($this->work)
             || (!is_dir($this->work) && !@mkdir($this->work, 0750, true) && !is_dir($this->work))) {
             throw new \RuntimeException('Could not open the media scan workspace.');

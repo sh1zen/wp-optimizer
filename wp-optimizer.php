@@ -1,29 +1,19 @@
 <?php
 /**
- * Main plugin file.
- *
- * @author    sh1zen
- * @copyright Copyright (C) 2026.
- * @license   http://www.gnu.org/licenses/gpl.html GNU/GPL
- *
- * @package WPOptimizer
- */
-
-/**
  * Plugin Name: WP Optimizer
  * Plugin URI: https://github.com/sh1zen/wp-optimizer/
  * Description: Page cache, lazy load, minify CSS/JS/HTML, image optimization & CDN, LCP preload and more — everything you need to improve Core Web Vitals, in one plugin.
  * Author: sh1zen
  * Author URI: https://sh1zen.github.io/
  * Text Domain: wp-optimizer
- * Version: 3.0.1
+ * Version: 3.0.3
  * Requires at least: 5.0.0
  * Requires PHP: 7.4
  *
  * @package WPOptimizer
  */
 
-const WPOPT_VERSION = '3.0.1';
+const WPOPT_VERSION = '3.0.3';
 const WPOPT_FILE = __FILE__;
 
 // WordPress blocks new activations through the plugin header. This additional
@@ -69,12 +59,3 @@ require_once WPOPT_ADMIN . 'PluginInit.class.php';
 WPOptimizer\core\PluginInit::Initialize();
 
 wps_core()->meter->lap('wpopt-loaded');
-
-if (wps('wpopt')->settings->get('tracking.errors', true)) {
-    // on user consent allow error tracking report.
-    wps_error_handler('wp-optimizer', null, true, [
-        'plugin_name'    => 'WP Optimizer',
-        'plugin_version' => WPOPT_VERSION,
-        'recipient'      => WPOptimizer\core\PluginInit::REPORT_RECIPIENT,
-    ]);
-}

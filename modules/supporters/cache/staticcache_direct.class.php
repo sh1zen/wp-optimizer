@@ -85,8 +85,6 @@ class StaticCacheDirectAccess
             return false;
         }
 
-        self::remove_legacy_runtime();
-
         if (
             !Disk::make_path(self::base_dir(), true)
             || !Disk::make_path(self::sites_dir(), true)
@@ -497,6 +495,14 @@ class StaticCacheDirectAccess
     private static function build_config(array $options): array
     {
         $identity = self::current_site_identity();
+        $rules = (array)Settings::get_option($options, 'rules', array());
+        $patterns = array();
+        if ($rules) {
+            require_once __DIR__ . '/staticcache_rules.class.php';
+            foreach (StaticCacheRules::get_active_rules($rules) as $rule) {
+                $patterns[$rule['mode']][] = StaticCacheRules::compile_pattern($rule['pattern']);
+            }
+        }
 
         return array(
             'enabled'                       => !empty($options['direct_access_enabled']) || !empty($options['enabled']),
@@ -509,7 +515,8 @@ class StaticCacheDirectAccess
             'cache_query_args'              => !empty($options['cache_query_args']),
             'disable_admin_cache'           => (bool)Settings::get_option($options, 'disable_admin_cache', true),
             'cache_include_rules_only'      => !empty($options['cache_include_rules_only']),
-            'rules'                         => (array)Settings::get_option($options, 'rules', array()),
+            'rules'                         => $rules,
+            'path_patterns'                 => $patterns,
             'user_scope'                    => Settings::get_option($options, 'user_scope', self::DEFAULT_USER_SCOPE),
             'user_agent_exclusions_enabled' => !empty($options['user_agent_exclusions_enabled']),
             'user_agent_exclusions'         => array_values((array)Settings::get_option($options, 'user_agent_exclusions', array())),
@@ -1090,7 +1097,9 @@ class StaticCacheDirectAccess
      */
     private static function script_source(string $sites_path): string
     {
+        $single_config = self::is_multisite_runtime() ? '' : self::relative_path(ABSPATH, self::config_path());
         return "<?php\n\nconst WPOPT_STATIC_DIRECT_SITES_PATH = " . var_export($sites_path, true) . ";\n"
+            . 'const WPOPT_STATIC_DIRECT_CONFIG = ' . var_export($single_config, true) . ";\n"
             . 'const WPOPT_STATIC_DIRECT_INDEX_PREFIX = ' . var_export(Storage::PHP_RECORD_PREFIX, true) . ";\n"
             . 'const WPOPT_STATIC_DIRECT_PAGE_TEST_ARGS = ' . var_export(PageTest::QUERY_ARGS, true) . ";\n" . <<<'PHP'
 
@@ -1112,20 +1121,20 @@ function wpopt_static_direct_resolve_path(string $path, ?string $base_path = nul
     return rtrim($base_path ?: __DIR__, '/\\') . DIRECTORY_SEPARATOR . ltrim($path, '/\\');
 }
 
-function wpopt_static_direct_load_config(): array
+function wpopt_static_direct_load_config(string $request_path): array
 {
-    $sites_dir = wpopt_static_direct_resolve_path(WPOPT_STATIC_DIRECT_SITES_PATH);
-    $config_files = glob(rtrim($sites_dir, '/\\') . DIRECTORY_SEPARATOR . '*' . DIRECTORY_SEPARATOR . 'config.php');
-    if (!is_array($config_files)) {
-        $config_files = array();
+    if (WPOPT_STATIC_DIRECT_CONFIG !== '') {
+        $file = wpopt_static_direct_resolve_path(WPOPT_STATIC_DIRECT_CONFIG);
+        $config_files = is_file($file) ? array($file) : array();
+    }
+    else {
+        $sites_dir = wpopt_static_direct_resolve_path(WPOPT_STATIC_DIRECT_SITES_PATH);
+        $config_files = glob(rtrim($sites_dir, '/\\') . DIRECTORY_SEPARATOR . '*' . DIRECTORY_SEPARATOR . 'config.php') ?: array();
     }
 
     $authority = trim((string)($_SERVER['HTTP_HOST'] ?? ''));
     $request_host = $authority !== '' ? parse_url('http://' . $authority, PHP_URL_HOST) : '';
     $request_host = strtolower(rtrim((string)$request_host, '.'));
-
-    $request_path = parse_url((string)($_SERVER['REQUEST_URI'] ?? '/'), PHP_URL_PATH);
-    $request_path = preg_replace('#/+#', '/', rawurldecode((string)($request_path ?: '/')));
 
     $matched = null;
     $matched_path_length = -1;
@@ -1201,12 +1210,8 @@ function wpopt_static_direct_pattern_matches(string $pattern, string $value): bo
     return $matched;
 }
 
-function wpopt_static_direct_request_path(array $config): string
+function wpopt_static_direct_request_path(array $config, string $path): string
 {
-    $path = parse_url((string)($_SERVER['REQUEST_URI'] ?? '/'), PHP_URL_PATH);
-    $path = rawurldecode((string)($path ?: '/'));
-    $path = preg_replace('#/+#', '/', $path);
-
     $site_path = '/' . trim((string)($config['site_path'] ?? '/'), '/');
     if ($site_path !== '/' && (stripos($path, $site_path . '/') === 0 || strcasecmp($path, $site_path) === 0)) {
         $path = substr($path, strlen($site_path));
@@ -1374,34 +1379,24 @@ function wpopt_static_direct_is_automatically_excluded(array $config, string $pa
 
 function wpopt_static_direct_rules_allow(array $config, string $path): bool
 {
-    $rules = array_values(array_filter((array)($config['rules'] ?? array()), static function ($rule): bool {
-        return is_array($rule) && !empty($rule['pattern']) && !empty($rule['active']);
-    }));
-
-    $include_rules = array();
-    $exclude_rules = array();
-    foreach ($rules as $rule) {
-        if (($rule['mode'] ?? 'include') === 'exclude') {
-            $exclude_rules[] = $rule['pattern'];
-        }
-        else {
-            $include_rules[] = $rule['pattern'];
-        }
+    // A shared reader can run before another site has upgraded its rules.
+    if (!isset($config['path_patterns']) && !empty($config['rules'])) {
+        return false;
     }
 
-    foreach ($exclude_rules as $pattern) {
-        if (wpopt_static_direct_pattern_matches((string)$pattern, $path)) {
-            return false;
-        }
-    }
-
-    if (empty($config['cache_include_rules_only'])) {
+    $patterns = $config['path_patterns'] ?? array();
+    if (!$patterns) {
         return true;
     }
 
-    foreach ($include_rules as $pattern) {
-        if (wpopt_static_direct_pattern_matches((string)$pattern, $path)) {
+    foreach (array('exclude', 'include') as $mode) {
+        if ($mode === 'include' && empty($config['cache_include_rules_only'])) {
             return true;
+        }
+        foreach ($patterns[$mode] ?? array() as $pattern) {
+            if ($pattern !== '' && (preg_match($pattern, $path) || preg_match($pattern, '/' . $path))) {
+                return $mode === 'include';
+            }
         }
     }
 
@@ -1435,7 +1430,10 @@ function wpopt_static_direct_header_is_allowed(string $header): bool
     return in_array($name, array('content-type', 'location', 'x-robots-tag'), true);
 }
 
-$config = wpopt_static_direct_load_config();
+// Rewriter indexes the original URL path. Site selection and automatic exclusions use the decoded path.
+$url_path = (string)parse_url((string)($_SERVER['REQUEST_URI'] ?? '/'), PHP_URL_PATH);
+$decoded_path = preg_replace('#/+#', '/', rawurldecode($url_path));
+$config = wpopt_static_direct_load_config($decoded_path);
 
 if (empty($config['enabled']) || ($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'GET') {
     wpopt_static_direct_fallback($config);
@@ -1463,8 +1461,9 @@ if (
     wpopt_static_direct_fallback($config);
 }
 
-$request_path = wpopt_static_direct_request_path($config);
-if (wpopt_static_direct_is_automatically_excluded($config, $request_path)) {
+$request_path = wpopt_static_direct_request_path($config, $url_path);
+$policy_path = $url_path === $decoded_path ? $request_path : wpopt_static_direct_request_path($config, $decoded_path);
+if (wpopt_static_direct_is_automatically_excluded($config, $policy_path)) {
     wpopt_static_direct_fallback($config);
 }
 
