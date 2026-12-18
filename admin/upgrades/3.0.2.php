@@ -29,7 +29,7 @@ if ($wpdb->last_error) {
 }
 if (is_string($orphan_cursor)) {
     $uploads_root = realpath(wp_get_upload_dir()['basedir']);
-    if ($uploads_root === false || !$legacy_options->upsert('next', 'orphaned_media_progress', array(
+    if (false === $uploads_root || !$legacy_options->upsert('next', 'orphaned_media_progress', array(
         'root' => UtilEnv::normalize_path($uploads_root, true),
         'next' => $orphan_cursor,
         'offsets' => array(),

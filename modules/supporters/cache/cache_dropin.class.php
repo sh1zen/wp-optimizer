@@ -1,8 +1,12 @@
 <?php
 /**
+ * Cache dropin.
+ *
  * @author    sh1zen
  * @copyright Copyright (C) 2026.
  * @license   http://www.gnu.org/licenses/gpl.html GNU/GPL
+ *
+ * @package WPOptimizer
  */
 
 namespace WPOptimizer\modules\supporters;
@@ -14,7 +18,14 @@ final class CacheDropIn
     public const DATABASE = 'db.php';
 
     private const MARKER = '// WP-Optimizer cache drop-in';
-    /** An upgrade can replace an older loader by supplying its exact contents. */
+    /**
+     * An upgrade can replace an older loader by supplying its exact contents.
+     *
+     * @param string      $name              Drop-in file name.
+     * @param string      $configuration     Loader configuration.
+     * @param string|null $previous_contents Exact contents of the loader being replaced.
+     * @return bool
+     */
     public static function install(string $name, string $configuration, ?string $previous_contents = null): bool
     {
         $path = self::path($name);
@@ -22,12 +33,12 @@ final class CacheDropIn
         if ($replacing && !self::can_replace($name, $previous_contents)) {
             return false;
         }
-        if (!$replacing && $previous_contents !== null) {
+        if (!$replacing && null !== $previous_contents) {
             return false;
         }
 
         $staged = @tempnam(WP_CONTENT_DIR, '.wpopt-dropin-');
-        if ($staged === false) {
+        if (false === $staged) {
             return false;
         }
 
@@ -54,6 +65,12 @@ final class CacheDropIn
         }
     }
 
+    /**
+     * Remove.
+     *
+     * @param string $name Name.
+     * @return bool
+     */
     public static function remove(string $name): bool
     {
         $path = self::path($name);
@@ -81,9 +98,16 @@ final class CacheDropIn
         return is_link($path) || file_exists($path);
     }
 
+    /**
+     * Path.
+     *
+     * @param string $name Name.
+     * @return string
+     * @throws \InvalidArgumentException If the operation cannot be completed.
+     */
     private static function path(string $name): string
     {
-        if ($name !== self::OBJECT_CACHE && $name !== self::DATABASE) {
+        if (self::OBJECT_CACHE !== $name && self::DATABASE !== $name) {
             throw new \InvalidArgumentException('Unknown cache drop-in: ' . $name);
         }
 
@@ -109,6 +133,12 @@ final class CacheDropIn
             && strpos($contents, "<?php\n\n" . self::MARKER . "\n") === 0;
     }
 
+    /**
+     * Include line.
+     *
+     * @param string $name Name.
+     * @return string
+     */
     private static function include_line(string $name): string
     {
         return 'include_once(' . var_export(WPOPT_SUPPORTERS . 'cache/' . $name, true) . ');';

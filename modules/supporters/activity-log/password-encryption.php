@@ -1,10 +1,19 @@
 <?php
 /**
+ * Activity log password encryption.
+ *
  * @author    sh1zen
  * @copyright Copyright (C) 2026.
  * @license   http://www.gnu.org/licenses/gpl.html GNU/GPL
+ *
+ * @package WPOptimizer
  */
 
+/**
+ * Get the key used to encrypt activity log passwords.
+ *
+ * @return string
+ */
 function wpopt_get_activity_log_password_encryption_key(): string
 {
     static $key = null;
@@ -25,6 +34,12 @@ function wpopt_get_activity_log_password_encryption_key(): string
     return $key;
 }
 
+/**
+ * Wpopt encrypt activity log password.
+ *
+ * @param string $password Password.
+ * @return array
+ */
 function wpopt_encrypt_activity_log_password(string $password): array
 {
     $payload = [
@@ -82,6 +97,12 @@ function wpopt_encrypt_activity_log_password(string $password): array
     return $payload;
 }
 
+/**
+ * Wpopt decrypt activity log password.
+ *
+ * @param mixed $payload Payload.
+ * @return string
+ */
 function wpopt_decrypt_activity_log_password($payload): string
 {
     if (!is_array($payload)) {

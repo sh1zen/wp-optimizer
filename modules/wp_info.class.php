@@ -1,8 +1,12 @@
 <?php
 /**
+ * Wp info.
+ *
  * @author    sh1zen
  * @copyright Copyright (C) 2026.
  * @license   http://www.gnu.org/licenses/gpl.html GNU/GPL
+ *
+ * @package WPOptimizer
  */
 
 namespace WPOptimizer\modules;
@@ -16,13 +20,32 @@ use function WPOptimizer\core\mysql_usage;
 
 require_once __DIR__ . '/supporters/database/mysql-usage.php';
 
+/**
+ * WP info module.
+ */
 class Mod_WP_Info extends Module
 {
+    /**
+     * Name.
+     *
+     * @var string|null
+     */
     public static ?string $name = "System Info";
 
 
+    /**
+     * Context.
+     *
+     * @var string
+     */
     protected string $context = 'wpopt';
 
+    /**
+     * Render sub modules.
+     *
+     * @param bool $standalone Standalone.
+     * @return void
+     */
     protected function render_sub_modules(bool $standalone = true): void
     {
         ?>
@@ -42,6 +65,12 @@ class Mod_WP_Info extends Module
         <?php
     }
 
+    /**
+     * Render system info table.
+     *
+     * @param mixed $table Table.
+     * @return string
+     */
     private function render_system_info_table($table): string
     {
         $rows = array();
@@ -69,9 +98,15 @@ class Mod_WP_Info extends Module
         ));
     }
 
+    /**
+     * Format info value.
+     *
+     * @param mixed $value Value.
+     * @return string
+     */
     private function format_info_value($value): string
     {
-        if (is_scalar($value) || $value === null) {
+        if (is_scalar($value) || null === $value) {
             $value = (string)$value;
             $escaped_value = esc_html($value);
 
@@ -85,6 +120,12 @@ class Mod_WP_Info extends Module
         return esc_html(wp_json_encode($value));
     }
 
+    /**
+     * Section icon.
+     *
+     * @param string $name Name.
+     * @return string
+     */
     private function section_icon(string $name): string
     {
         $name = strtolower(wp_strip_all_tags($name));
@@ -116,6 +157,11 @@ class Mod_WP_Info extends Module
         return 'info';
     }
 
+    /**
+     * Get info.
+     *
+     * @return mixed
+     */
     public function get_info()
     {
         global $wpdb;
@@ -195,6 +241,11 @@ class Mod_WP_Info extends Module
         return apply_filters('wpopt_system_info', $settings);
     }
 
+    /**
+     * Get plugins.
+     *
+     * @return mixed
+     */
     public function get_plugins()
     {
         $plugins = array();
@@ -215,11 +266,21 @@ class Mod_WP_Info extends Module
         return $plugins;
     }
 
+    /**
+     * Server load.
+     *
+     * @return mixed
+     */
     private function server_load()
     {
         return UtilEnv::get_server_load();
     }
 
+    /**
+     * Get gd version.
+     *
+     * @return mixed
+     */
     private function get_gd_version()
     {
         if (function_exists('gd_info')) {
@@ -242,6 +303,12 @@ class Mod_WP_Info extends Module
         return $gd;
     }
 
+    /**
+     * Get mysql variable.
+     *
+     * @param mixed $variable Variable.
+     * @return mixed
+     */
     private function get_mysql_variable($variable)
     {
         global $wpdb;
@@ -255,6 +322,11 @@ class Mod_WP_Info extends Module
         return $res->Value;
     }
 
+    /**
+     * Get current theme.
+     *
+     * @return mixed
+     */
     public function get_current_theme()
     {
         $theme_data = wp_get_theme();

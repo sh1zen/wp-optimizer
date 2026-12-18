@@ -1,25 +1,51 @@
 <?php
 /**
+ * Report.
+ *
  * @author    sh1zen
  * @copyright Copyright (C) 2026.
  * @license   http://www.gnu.org/licenses/gpl.html GNU/GPL
+ *
+ * @package WPOptimizer
  */
 
 namespace WPOptimizer\core;
 
 use WPS\core\Disk;
 
+/**
+ * Report class.
+ */
 class Report
 {
+    /**
+     * Instance.
+     *
+     * @var Report
+     */
     private static Report $_instance;
 
+    /**
+     * Report.
+     *
+     * @var array
+     */
     private array $report;
 
+    /**
+     * Set up the instance.
+     */
     private function __construct()
     {
         $this->report = array();
     }
 
+    /**
+     * Export.
+     *
+     * @param bool $write_out Write out.
+     * @return mixed
+     */
     public static function export($write_out = false)
     {
         $report_data = self::getInstance()->report;
@@ -72,6 +98,11 @@ class Report
         return Disk::write(WPOPT_STORAGE . 'report-' . time() . '.txt', $report, FILE_APPEND);
     }
 
+    /**
+     * Get instance.
+     *
+     * @return Report
+     */
     public static function getInstance(): Report
     {
         if (!isset(self::$_instance)) {
@@ -81,11 +112,26 @@ class Report
         return self::$_instance;
     }
 
+    /**
+     * Add an item.
+     *
+     * @param mixed $place Place.
+     * @param mixed $message Message.
+     * @param mixed $status Status.
+     * @param array $args Args.
+     * @return void
+     */
     public function add($place, $message, $status, $args = array())
     {
         $this->report[$place][$status][] = array('message' => $message, 'args' => $args);
     }
 
+    /**
+     * Get the value.
+     *
+     * @param string $place Place.
+     * @return mixed
+     */
     public function get($place = '')
     {
         if (!$place)

@@ -1,8 +1,12 @@
 <?php
 /**
+ * Upgrade routine for 3.0.1.
+ *
  * @author    sh1zen
  * @copyright Copyright (C) 2026.
  * @license   http://www.gnu.org/licenses/gpl.html GNU/GPL
+ *
+ * @package WPOptimizer
  */
 
 use WPS\core\CronActions;
@@ -47,7 +51,7 @@ $rename_projection = static function () use ($wpdb): void {
         $old_table = $media->quote($source);
         $new_table = $media->quote($target);
         $timeout = $wpdb->get_var('SELECT @@SESSION.lock_wait_timeout');
-        if ($wpdb->last_error || $timeout === null || $wpdb->query('SET SESSION lock_wait_timeout = 2') === false) {
+        if ($wpdb->last_error || null === $timeout || false === $wpdb->query('SET SESSION lock_wait_timeout = 2')) {
             throw new RuntimeException('Could not set the lock timeout for the WP Optimizer 3.0.1 media projection rename.');
         }
         try {
@@ -75,7 +79,7 @@ $backfill_mail_dates = static function () use ($wpdb): void {
     if ($wpdb->last_error) {
         throw new RuntimeException('Could not inspect the WP Optimizer mail log table.');
     }
-    if ($exists === null) {
+    if (null === $exists) {
         return;
     }
 
@@ -93,7 +97,7 @@ $backfill_mail_dates = static function () use ($wpdb): void {
         foreach ($rows as $row) {
             $local = $row->sent_date;
             $date = is_string($local) && $local >= '1000-01-01 00:00:00' ? wps_parse_datetime($local) : null;
-            if ($date === null) {
+            if (null === $date) {
                 throw new RuntimeException("Correct the local date of WP Optimizer mail log row {$row->id} before retrying the upgrade.");
             }
             $gmt = wps_utc_time('mysql', $date->getTimestamp());
@@ -120,7 +124,7 @@ $backfill_media_journal = static function () use ($wpdb): void {
     if ($wpdb->last_error) {
         throw new RuntimeException('Could not inspect the WP Optimizer media projection.');
     }
-    if ($exists === null) {
+    if (null === $exists) {
         return;
     }
 
@@ -180,7 +184,7 @@ $backfill_media_journal = static function () use ($wpdb): void {
                     if ($wpdb->last_error) {
                         throw new RuntimeException('Could not compare projected media metadata with WordPress postmeta.');
                     }
-                    if ($conflict !== null) {
+                    if (null !== $conflict) {
                         throw new RuntimeException('Could not reconcile projected and native media metadata. Resolve any conflicting values before retrying.');
                     }
                     // Allocate postmeta IDs for values that never had journal rows.
@@ -210,7 +214,7 @@ $backfill_media_journal = static function () use ($wpdb): void {
         $checkpoint = get_option(MediaMetadata::MIGRATION_OPTION, '');
         if (preg_match('/^legacy:\d+:\d+$/D', (string)$checkpoint)
             || (!$media->enabled() && ($has_projection || $has_journal))) {
-            if ($checkpoint !== 'pending' && !update_option(MediaMetadata::MIGRATION_OPTION, 'pending', false)) {
+            if ('pending' !== $checkpoint && !update_option(MediaMetadata::MIGRATION_OPTION, 'pending', false)) {
                 throw new RuntimeException('Could not save the WP Optimizer media migration checkpoint.');
             }
         }
@@ -235,7 +239,7 @@ $scan_status = $scan_options->get('status', 'optimization', 'media', '', false);
 if ($wpdb->last_error) {
     throw new RuntimeException('Could not read the WP Optimizer media scan state.');
 }
-if ($scan_status === 'running' || wp_next_scheduled($scan_hook) !== false) {
+if ('running' === $scan_status || false !== wp_next_scheduled($scan_hook)) {
     $converted_scan = CronLock::run('wpopt:optimization', static function () use ($wpdb, $scan_hook, $scan_options): bool {
         $status = $scan_options->get('status', 'optimization', 'media', '', false);
         if ($wpdb->last_error) {
@@ -244,13 +248,13 @@ if ($scan_status === 'running' || wp_next_scheduled($scan_hook) !== false) {
         $scheduled = wp_next_scheduled($scan_hook);
         $callback = CronActions::get_scheduled_function($scan_hook);
         // Directory optimization also uses "running", but has its own hook.
-        if ($scheduled === false && ($status !== 'running' || $callback === false)) {
+        if (false === $scheduled && ('running' !== $status || false === $callback)) {
             return true;
         }
         if ($status !== Mod_Media::LIBRARY_RUNNING && !$scan_options->upsert('status', 'optimization', Mod_Media::LIBRARY_RUNNING, 'media')) {
             return false;
         }
-        if ($scheduled === false) {
+        if (false === $scheduled) {
             return true;
         }
 
@@ -286,7 +290,7 @@ foreach ([CacheDropIn::OBJECT_CACHE, CacheDropIn::DATABASE] as $dropin) {
     $include = "include_once('" . WPOPT_SUPPORTERS . 'cache/' . $dropin . "');";
     $header = "<?php\n\n";
     $object_marker = "// WP-Optimizer object cache drop-in\n";
-    $is_object_cache = $dropin === CacheDropIn::OBJECT_CACHE;
+    $is_object_cache = CacheDropIn::OBJECT_CACHE === $dropin;
     $legacy_header = $is_object_cache ? $object_marker
         : "defined('WPOPT_ADMIN_CACHE_DISABLED') || define('WPOPT_ADMIN_CACHE_DISABLED', ";
 

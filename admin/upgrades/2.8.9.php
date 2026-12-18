@@ -1,8 +1,12 @@
 <?php
 /**
+ * Upgrade routine for 2.8.9.
+ *
  * @author    sh1zen
  * @copyright Copyright (C) 2026.
  * @license   http://www.gnu.org/licenses/gpl.html GNU/GPL
+ *
+ * @package WPOptimizer
  */
 
 use WPOptimizer\core\ServerRules;

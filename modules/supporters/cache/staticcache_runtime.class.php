@@ -1,8 +1,12 @@
 <?php
 /**
+ * Staticcache runtime.
+ *
  * @author    sh1zen
  * @copyright Copyright (C) 2026.
  * @license   http://www.gnu.org/licenses/gpl.html GNU/GPL
+ *
+ * @package WPOptimizer
  */
 
 namespace WPOptimizer\modules\supporters;
@@ -15,9 +19,17 @@ use WPOptimizer\core\PageTest;
 
 require_once __DIR__ . '/staticcache_direct.class.php';
 
+/**
+ * Static cache class.
+ */
 class StaticCache extends Cache_Dispatcher
 {
-    // fix child invoking
+    // fix child invoking.
+    /**
+     * Instance.
+     *
+     * @var Cache_Dispatcher|null
+     */
     protected static ?Cache_Dispatcher $_Instance;
 
     private const DEFAULT_USER_SCOPE = 'not_logged_in';
@@ -26,11 +38,41 @@ class StaticCache extends Cache_Dispatcher
     private const DEFAULT_STATUS_CACHE_POLICY = array('2xx', '4xx', '5xx');
     private const QUERY_ARG_EXCLUSIONS = array('preview' => true, 's' => true) + PageTest::QUERY_ARGS;
 
+    /**
+     * Static rule id.
+     *
+     * @var string
+     */
     private string $static_rule_id = '';
+    /**
+     * Static request path.
+     *
+     * @var string
+     */
     private string $static_request_path = '';
+    /**
+     * Bypass reason.
+     *
+     * @var string
+     */
     private string $bypass_reason = '';
+    /**
+     * Admin request context.
+     *
+     * @var bool
+     */
     private bool $admin_request_context = false;
+    /**
+     * Request policy.
+     *
+     * @var CacheRequestPolicy|null
+     */
     private ?CacheRequestPolicy $request_policy = null;
+    /**
+     * Snapshot expires at.
+     *
+     * @var int|null
+     */
     private ?int $snapshot_expires_at = null;
 
     /** Page and index publication are ordered before the rendered response leaves PHP. */
@@ -40,6 +82,11 @@ class StaticCache extends Cache_Dispatcher
         return $storage ?? ($storage = new Storage('wpopt', true, false));
     }
 
+    /**
+     * Get cache group.
+     *
+     * @return string
+     */
     protected static function get_cache_group(): string
     {
         return "cache/static";
@@ -51,11 +98,21 @@ class StaticCache extends Cache_Dispatcher
         return 'static';
     }
 
+    /**
+     * Get static cache group.
+     *
+     * @return string
+     */
     public static function get_static_cache_group(): string
     {
         return static::get_cache_group();
     }
 
+    /**
+     * Get storage size.
+     *
+     * @return int
+     */
     public static function get_storage_size(): int
     {
         $storage = wps('wpopt')->storage;
@@ -67,6 +124,11 @@ class StaticCache extends Cache_Dispatcher
         return $storage_size + StaticCacheDirectAccess::get_index_size();
     }
 
+    /**
+     * Get storage file count.
+     *
+     * @return int
+     */
     public static function get_storage_file_count(): int
     {
         $storage = wps('wpopt')->storage;
@@ -76,6 +138,13 @@ class StaticCache extends Cache_Dispatcher
         return Disk::count_files($path) + StaticCacheDirectAccess::get_index_file_count();
     }
 
+    /**
+     * Flush.
+     *
+     * @param bool $lifetime Lifetime.
+     * @param int  $blog_id Blog id.
+     * @return void
+     */
     public static function flush($lifetime = false, $blog_id = 0): void
     {
         parent::flush($lifetime, $blog_id);
@@ -89,6 +158,12 @@ class StaticCache extends Cache_Dispatcher
         }
     }
 
+    /**
+     * Cache handler.
+     *
+     * @param \WP_Query $wp_query Wp query.
+     * @return void
+     */
     public function cache_handler(\WP_Query $wp_query)
     {
         if ($this->admin_request_context || is_admin()) {
@@ -107,6 +182,11 @@ class StaticCache extends Cache_Dispatcher
         $this->maybe_render_cache();
     }
 
+    /**
+     * Admin cache handler.
+     *
+     * @return void
+     */
     public function admin_cache_handler(): void
     {
         $this->admin_request_context = true;
@@ -118,13 +198,19 @@ class StaticCache extends Cache_Dispatcher
         $this->maybe_render_cache();
     }
 
+    /**
+     * Check cacheability.
+     *
+     * @param \WP_Query $wp_query Wp query.
+     * @return void
+     */
     private function check_cacheability(\WP_Query $wp_query)
     {
         $this->is_cacheable = true;
         $this->bypass_reason = '';
 
         $automatic_bypass_reason = $this->request_policy()->automatic_bypass_reason();
-        if ($automatic_bypass_reason !== '') {
+        if ('' !== $automatic_bypass_reason) {
             $this->mark_not_cacheable($automatic_bypass_reason);
             return;
         }
@@ -150,13 +236,18 @@ class StaticCache extends Cache_Dispatcher
         $this->is_cacheable = apply_filters('wpopt_allow_static_cache', $this->is_cacheable, $wp_query);
     }
 
+    /**
+     * Check admin cacheability.
+     *
+     * @return void
+     */
     private function check_admin_cacheability(): void
     {
         $this->is_cacheable = true;
         $this->bypass_reason = '';
 
         $automatic_bypass_reason = $this->request_policy()->automatic_bypass_reason();
-        if ($automatic_bypass_reason !== '') {
+        if ('' !== $automatic_bypass_reason) {
             $this->mark_not_cacheable($automatic_bypass_reason);
             return;
         }
@@ -178,6 +269,11 @@ class StaticCache extends Cache_Dispatcher
         $this->is_cacheable = apply_filters('wpopt_allow_static_admin_cache', $this->is_cacheable, $this);
     }
 
+    /**
+     * Check common cacheability.
+     *
+     * @return void
+     */
     private function check_common_cacheability(): void
     {
         $user_scope = $this->get_user_scope();
@@ -192,10 +288,10 @@ class StaticCache extends Cache_Dispatcher
         elseif ($this->request_policy()->user_agent_is_excluded()) {
             $this->mark_not_cacheable('user_agent');
         }
-        elseif ($user_scope === 'logged_in' && !$is_logged_in) {
+        elseif ('logged_in' === $user_scope && !$is_logged_in) {
             $this->mark_not_cacheable('requires_logged_in');
         }
-        elseif ($user_scope === 'not_logged_in' && $is_logged_in) {
+        elseif ('not_logged_in' === $user_scope && $is_logged_in) {
             $this->mark_not_cacheable('requires_logged_out');
         }
         elseif (defined('DONOTCACHEPAGE') || (defined("WPOPT_DISABLE_CACHE") and WPOPT_DISABLE_CACHE)) {
@@ -206,12 +302,23 @@ class StaticCache extends Cache_Dispatcher
         }
     }
 
+    /**
+     * Mark not cacheable.
+     *
+     * @param string $reason Reason.
+     * @return void
+     */
     private function mark_not_cacheable(string $reason): void
     {
         $this->is_cacheable = false;
         $this->bypass_reason = $reason;
     }
 
+    /**
+     * Get user cache fragment.
+     *
+     * @return string
+     */
     private function get_user_cache_fragment(): string
     {
         if (!is_user_logged_in()) {
@@ -221,11 +328,21 @@ class StaticCache extends Cache_Dispatcher
         return '|user:' . get_current_user_id();
     }
 
+    /**
+     * Admin requests are disabled.
+     *
+     * @return bool
+     */
     private function admin_requests_are_disabled(): bool
     {
         return (bool)Settings::get_option($this->options, 'disable_admin_cache', true);
     }
 
+    /**
+     * Get user scope.
+     *
+     * @return string
+     */
     private function get_user_scope(): string
     {
         $scope = isset($this->options['user_scope']) && is_scalar($this->options['user_scope'])
@@ -238,6 +355,11 @@ class StaticCache extends Cache_Dispatcher
         return self::DEFAULT_USER_SCOPE;
     }
 
+    /**
+     * Request policy.
+     *
+     * @return CacheRequestPolicy
+     */
     private function request_policy(): CacheRequestPolicy
     {
         if (!$this->request_policy) {
@@ -247,6 +369,11 @@ class StaticCache extends Cache_Dispatcher
         return $this->request_policy;
     }
 
+    /**
+     * Get query cache fragment.
+     *
+     * @return string
+     */
     private function get_query_cache_fragment(): string
     {
         if (empty($this->options['cache_query_args'])) {
@@ -256,18 +383,33 @@ class StaticCache extends Cache_Dispatcher
         return '|' . CacheRequestPolicy::normalized_query_string(array_keys(self::QUERY_ARG_EXCLUSIONS));
     }
 
+    /**
+     * Get admin query cache fragment.
+     *
+     * @return string
+     */
     private function get_admin_query_cache_fragment(): string
     {
         $query_string = CacheRequestPolicy::normalized_query_string(array_keys(self::QUERY_ARG_EXCLUSIONS));
 
-        return $query_string === '' ? '' : '|admin-query:' . $query_string;
+        return '' === $query_string ? '' : '|admin-query:' . $query_string;
     }
 
+    /**
+     * Get admin request path.
+     *
+     * @return string
+     */
     private function get_admin_request_path(): string
     {
         return CacheRequestPolicy::normalize_request_path() ?: 'wp-admin';
     }
 
+    /**
+     * Check rule cacheability.
+     *
+     * @return void
+     */
     private function check_rule_cacheability(): void
     {
         $this->static_rule_id = '';
@@ -280,6 +422,11 @@ class StaticCache extends Cache_Dispatcher
         }
     }
 
+    /**
+     * Maybe render cache.
+     *
+     * @return void
+     */
     private function maybe_render_cache()
     {
         if (!$this->is_cacheable) {
@@ -322,6 +469,7 @@ class StaticCache extends Cache_Dispatcher
         }
         else {
             // Other SAPIs can flush the body but cannot guarantee detachment.
+            // phpcs:ignore Generic.CodeAnalysis.EmptyStatement.DetectedWhile -- The loop condition does the work: it flushes every open buffer.
             while (ob_get_level() > 0 && ob_end_flush()) {
             }
             flush();
@@ -335,6 +483,12 @@ class StaticCache extends Cache_Dispatcher
         $this->record_static_direct_index();
     }
 
+    /**
+     * Cache buffer.
+     *
+     * @param mixed $buffer Buffer.
+     * @return mixed
+     */
     public function cache_buffer($buffer)
     {
         if (!$this->is_cacheable) {
@@ -345,7 +499,7 @@ class StaticCache extends Cache_Dispatcher
         if ($this->response_status_is_cacheable()) {
             $payload = $this->create_cache_payload($buffer);
 
-            if ($payload['body'] !== '' || $this->payload_has_location_header($payload)) {
+            if ('' !== $payload['body'] || $this->payload_has_location_header($payload)) {
                 if (self::snapshots()->set($payload, $this->cache_key, self::get_cache_group(), $this->lifetime, true)) {
                     $this->snapshot_expires_at = time() + $this->lifetime;
                     $this->send_debug_header('STORE');
@@ -367,6 +521,11 @@ class StaticCache extends Cache_Dispatcher
         return $buffer;
     }
 
+    /**
+     * Record static direct index.
+     *
+     * @return void
+     */
     private function record_static_direct_index(): void
     {
         StaticCacheDirectAccess::record(
@@ -379,6 +538,11 @@ class StaticCache extends Cache_Dispatcher
         );
     }
 
+    /**
+     * Get static direct query string.
+     *
+     * @return string
+     */
     private function get_static_direct_query_string(): string
     {
         if (empty($this->options['cache_query_args'])) {
@@ -388,16 +552,29 @@ class StaticCache extends Cache_Dispatcher
         return CacheRequestPolicy::normalized_query_string(array_keys(self::QUERY_ARG_EXCLUSIONS));
     }
 
+    /**
+     * Send debug header.
+     *
+     * @param string $status Status.
+     * @param string $reason Reason.
+     * @return void
+     */
     private function send_debug_header(string $status, string $reason = ''): void
     {
         if (headers_sent()) {
             return;
         }
 
-        $value = $reason === '' ? $status : "{$status}; reason={$reason}";
+        $value = '' === $reason ? $status : "{$status}; reason={$reason}";
         header("X-WPOpt-Static-Cache: {$value}", true);
     }
 
+    /**
+     * Prepare cached output.
+     *
+     * @param mixed $data Data.
+     * @return string
+     */
     private function prepare_cached_output($data): string
     {
         if (!is_array($data)) {
@@ -420,6 +597,12 @@ class StaticCache extends Cache_Dispatcher
         return (string)($data['body'] ?? '');
     }
 
+    /**
+     * Create cache payload.
+     *
+     * @param string $buffer Buffer.
+     * @return array
+     */
     private function create_cache_payload(string $buffer): array
     {
         return array(
@@ -429,6 +612,11 @@ class StaticCache extends Cache_Dispatcher
         );
     }
 
+    /**
+     * Get cacheable response headers.
+     *
+     * @return array
+     */
     private function get_cacheable_response_headers(): array
     {
         if (!function_exists('headers_list')) {
@@ -440,6 +628,12 @@ class StaticCache extends Cache_Dispatcher
         }));
     }
 
+    /**
+     * Header is cacheable.
+     *
+     * @param string $header Header.
+     * @return bool
+     */
     private function header_is_cacheable(string $header): bool
     {
         $header_name = strtolower(trim(strtok($header, ':') ?: ''));
@@ -452,6 +646,12 @@ class StaticCache extends Cache_Dispatcher
         return in_array($header_name, $allowed_headers, true);
     }
 
+    /**
+     * Payload has location header.
+     *
+     * @param array $payload Payload.
+     * @return bool
+     */
     private function payload_has_location_header(array $payload): bool
     {
         foreach ((array)($payload['headers'] ?? array()) as $header) {
@@ -463,6 +663,11 @@ class StaticCache extends Cache_Dispatcher
         return false;
     }
 
+    /**
+     * Response status is cacheable.
+     *
+     * @return bool
+     */
     private function response_status_is_cacheable(): bool
     {
         $policy = $this->get_status_cache_policy();
@@ -473,6 +678,11 @@ class StaticCache extends Cache_Dispatcher
         return in_array($this->get_current_response_status_group(), $policy, true);
     }
 
+    /**
+     * Get current response status group.
+     *
+     * @return string
+     */
     private function get_current_response_status_group(): string
     {
         $status = $this->get_current_response_status();
@@ -480,6 +690,11 @@ class StaticCache extends Cache_Dispatcher
         return (int)floor($status / 100) . 'xx';
     }
 
+    /**
+     * Get current response status.
+     *
+     * @return int
+     */
     private function get_current_response_status(): int
     {
         $status = function_exists('http_response_code') ? (int)http_response_code() : 200;
@@ -491,6 +706,11 @@ class StaticCache extends Cache_Dispatcher
         return $status;
     }
 
+    /**
+     * Get status cache policy.
+     *
+     * @return array
+     */
     private function get_status_cache_policy(): array
     {
         $policy = Settings::get_option($this->options, 'status_cache_policy', $this->default_status_cache_policy());
@@ -501,14 +721,24 @@ class StaticCache extends Cache_Dispatcher
         return array_values(array_intersect(self::STATUS_CACHE_GROUPS, array_map('strval', $policy)));
     }
 
+    /**
+     * Default status cache policy.
+     *
+     * @return array
+     */
     private function default_status_cache_policy(): array
     {
         return self::DEFAULT_STATUS_CACHE_POLICY;
     }
 
+    /**
+     * Launcher.
+     *
+     * @return void
+     */
     protected function launcher()
     {
-        // reset cacheability to ensure if correctly set by parse_query action
+        // reset cacheability to ensure if correctly set by parse_query action.
         $this->is_cacheable = false;
 
         wps('wps')->services->get('html_output_buffer')->register('wpopt-static-cache', [$this, 'cache_buffer'], PHP_INT_MAX, true);

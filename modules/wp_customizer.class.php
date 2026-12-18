@@ -1,8 +1,12 @@
 <?php
 /**
+ * Wp customizer.
+ *
  * @author    sh1zen
  * @copyright Copyright (C) 2026.
  * @license   http://www.gnu.org/licenses/gpl.html GNU/GPL
+ *
+ * @package WPOptimizer
  */
 
 namespace WPOptimizer\modules;
@@ -16,17 +20,34 @@ use WPS\modules\Module;
  */
 class Mod_WP_Customizer extends Module
 {
+    /**
+     * Name.
+     *
+     * @var string|null
+     */
     public static ?string $name = 'WP Customizer';
 
 
+    /**
+     * Context.
+     *
+     * @var string
+     */
     protected string $context = 'wpopt';
 
+    /**
+     * Customize after init.
+     *
+     * @return void
+     */
     public function customize_after_init(): void
     {
+        // phpcs:ignore WordPress.WP.Capabilities.RoleFound -- Intentional role check for the admin bar toggle.
         if ($this->option('admin-bar.hide-non-admin') and !current_user_can('administrator')) {
             add_filter('show_admin_bar', '__return_false');
         }
 
+        // phpcs:ignore WordPress.WP.Capabilities.RoleFound -- Intentional role check for the admin panel block.
         if ($this->option('admin-panel.block-non-admin') and !current_user_can('administrator') and !wp_doing_ajax()) {
 
             add_action('admin_init', function () {
@@ -42,6 +63,11 @@ class Mod_WP_Customizer extends Module
         }
     }
 
+    /**
+     * Admin bar remove items.
+     *
+     * @return void
+     */
     public function admin_bar_remove_items(): void
     {
         global $wp_admin_bar;
@@ -59,15 +85,26 @@ class Mod_WP_Customizer extends Module
         }
     }
 
+    /**
+     * Restricted access.
+     *
+     * @param string $context Context.
+     * @return bool
+     */
     public function restricted_access($context = ''): bool
     {
-        if ($context === 'settings') {
+        if ('settings' === $context) {
             return !current_user_can('manage_options');
         }
 
         return false;
     }
 
+    /**
+     * Initialize the component.
+     *
+     * @return void
+     */
     protected function init(): void
     {
         $this->customize();
@@ -75,6 +112,11 @@ class Mod_WP_Customizer extends Module
         add_action('init', [$this, 'customize_after_init']);
     }
 
+    /**
+     * Customize.
+     *
+     * @return void
+     */
     private function customize(): void
     {
         if ($this->option('disable.ai') && function_exists('wp_supports_ai')) {
@@ -85,7 +127,7 @@ class Mod_WP_Customizer extends Module
 
         if ($this->option('blocks-editor')) {
 
-            // theme related things
+            // theme related things.
             remove_action('wp_enqueue_scripts', 'wp_enqueue_classic_theme_styles');
             remove_action('wp_enqueue_scripts', 'wp_common_block_scripts_and_styles');
             remove_filter('block_editor_settings_all', 'wp_add_editor_classic_theme_styles');
@@ -137,7 +179,7 @@ class Mod_WP_Customizer extends Module
 
         if ($this->option('global-style-disable')) {
 
-            // disable global styles
+            // disable global styles.
             remove_action('wp_enqueue_scripts', 'wp_enqueue_global_styles');
             remove_action('wp_footer', 'wp_enqueue_global_styles', 1);
         }
@@ -179,7 +221,7 @@ class Mod_WP_Customizer extends Module
 
             remove_action('init', 'smilies_init', 5);
 
-            // Remove from TinyMCE
+            // Remove from TinyMCE.
             add_filter('tiny_mce_plugins',
                 function ($plugins) {
                     return is_array($plugins) ? array_diff($plugins, array('wpemoji')) : array();
@@ -215,7 +257,7 @@ class Mod_WP_Customizer extends Module
             });
         }
 
-        // disable feed links
+        // disable feed links.
         if ($this->option('disable.feed-links')) {
             remove_action('wp_head', 'feed_links', 2);
             remove_action('wp_head', 'feed_links_extra', 3);
@@ -241,10 +283,10 @@ class Mod_WP_Customizer extends Module
             }, 1);
         }
 
-        // disable xml rpc
+        // disable xml rpc.
         if ($this->option('disable.xmlrpc')) {
 
-            // Disable use XML-RPC
+            // Disable use XML-RPC.
             add_filter('xmlrpc_enabled', '__return_false');
 
             add_action('init', function () {
@@ -300,19 +342,19 @@ class Mod_WP_Customizer extends Module
             add_action('wp_dashboard_setup', function () {
 
                 if ($this->option('admin-hide-comments')) {
-                    // Remove comments metabox from dashboard
+                    // Remove comments metabox from dashboard.
                     remove_meta_box('dashboard_recent_comments', 'dashboard', 'normal');
                 }
 
                 if ($this->option('dashboard.wpblog')) {
-                    // Remove WordPress Blog Widget
+                    // Remove WordPress Blog Widget.
                     remove_meta_box('dashboard_primary', 'dashboard', 'side');
-                    // Remove Other WordPress News Widget
+                    // Remove Other WordPress News Widget.
                     remove_meta_box('dashboard_secondary', 'dashboard', 'side');
                 }
 
                 if ($this->option('dashboard.quickpress')) {
-                    // Remove Quick Press Widget
+                    // Remove Quick Press Widget.
                     remove_meta_box('dashboard_quick_press', 'dashboard', 'side');
                 }
             });
@@ -326,7 +368,7 @@ class Mod_WP_Customizer extends Module
                     $script = $scripts->registered['jquery'];
 
                     if ($script->deps) {
-                        // Check whether the script has any dependencies
+                        // Check whether the script has any dependencies.
                         $script->deps = array_diff($script->deps, array('jquery-migrate'));
                     }
                 }
@@ -338,20 +380,20 @@ class Mod_WP_Customizer extends Module
         }
 
         /**
-         * comments related
+         * Comments related.
          */
         if ($this->option('disable-comments')) {
 
-            // Close comments on the front-end
+            // Close comments on the front-end.
             add_filter('comments_open', '__return_false', 20, 0);
             add_filter('pings_open', '__return_false', 20, 0);
 
-            // Hide existing comments
+            // Hide existing comments.
             add_filter('comments_array', '__return_empty_array', 10, 0);
 
             add_action('admin_init', function () {
 
-                // Disable support for comments and trackbacks in post types
+                // Disable support for comments and trackbacks in post types.
                 foreach (get_post_types() as $post_type) {
                     if (post_type_supports($post_type, 'comments')) {
                         remove_post_type_support($post_type, 'comments');
@@ -363,7 +405,7 @@ class Mod_WP_Customizer extends Module
 
         if ($this->option('admin-hide-comments')) {
 
-            // Remove comments page in menu
+            // Remove comments page in menu.
             add_action('admin_menu', function () {
                 remove_menu_page('edit-comments.php');
             });
@@ -389,11 +431,11 @@ class Mod_WP_Customizer extends Module
                 return new \WP_Error('rest_disabled', __('The REST API has been disabled on this site.', 'wp-optimizer'), array('status' => 403));
             });
 
-            // Remove the REST API lines from the HTML Header
+            // Remove the REST API lines from the HTML Header.
             remove_action('wp_head', 'rest_output_link_wp_head', 10);
             remove_action('wp_head', 'wp_oembed_add_discovery_links', 10);
 
-            //  remove_action('init', 'rest_api_init');
+            // Disabled: remove_action( 'init', 'rest_api_init' ).
             remove_action('rest_api_init', 'rest_api_default_filters', 10);
             remove_action('rest_api_init', 'register_initial_settings', 10);
             remove_action('rest_api_init', 'create_initial_rest_routes', 99);
@@ -503,6 +545,11 @@ class Mod_WP_Customizer extends Module
         ];
     }
 
+    /**
+     * Infos.
+     *
+     * @return array
+     */
     protected function infos(): array
     {
         return [

@@ -1,8 +1,12 @@
 <?php
 /**
+ * Load WP Optimizer's frontend engines and register their endpoints and workers.
+ *
  * @author    sh1zen
  * @copyright Copyright (C) 2026.
  * @license   http://www.gnu.org/licenses/gpl.html GNU/GPL
+ *
+ * @package WPOptimizer
  */
 
 /** Load WP Optimizer's frontend engines and register their endpoints and workers. */

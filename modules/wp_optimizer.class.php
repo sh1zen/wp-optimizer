@@ -1,8 +1,12 @@
 <?php
 /**
+ * Wp optimizer.
+ *
  * @author    sh1zen
  * @copyright Copyright (C) 2026.
  * @license   http://www.gnu.org/licenses/gpl.html GNU/GPL
+ *
+ * @package WPOptimizer
  */
 
 namespace WPOptimizer\modules;
@@ -21,8 +25,20 @@ ServerRules::register('wp_optimizer', array('srv_enhancements', 'srv_compression
 class Mod_WP_Optimizer extends Module
 {
 
+    /**
+     * Context.
+     *
+     * @var string
+     */
     protected string $context = 'wpopt';
 
+    /**
+     * Validate settings.
+     *
+     * @param mixed $input Input.
+     * @param bool  $filtering Filtering.
+     * @return array
+     */
     public function validate_settings($input, $filtering = false): array
     {
         $new_valid = parent::validate_settings($input, $filtering);
@@ -32,6 +48,13 @@ class Mod_WP_Optimizer extends Module
         return $new_valid;
     }
 
+    /**
+     * Cleanup.
+     *
+     * @param array $settings Settings.
+     * @param array $all_settings All settings.
+     * @return bool
+     */
     public function cleanup(array $settings = array(), array $all_settings = array()): bool
     {
         wps('wpopt')->options->remove('last_cron_event', 'cron', 'wp_optimizer');
@@ -39,19 +62,37 @@ class Mod_WP_Optimizer extends Module
         return ServerRules::deactivate(ServerRules::rules_for($this->slug));
     }
 
+    /**
+     * Activate.
+     *
+     * @param array $settings Settings.
+     * @param array $all_settings All settings.
+     * @return bool
+     */
     public function activate(array $settings = array(), array $all_settings = array()): bool
     {
         return ServerRules::sync(ServerRules::rules_for($this->slug), !empty($settings) ? $settings : $this->option());
     }
 
+    /**
+     * Restricted access.
+     *
+     * @param string $context Context.
+     * @return bool
+     */
     public function restricted_access($context = ''): bool
     {
-        if ($context === 'settings')
+        if ('settings' === $context)
             return !current_user_can('manage_options');
 
         return false;
     }
 
+    /**
+     * Initialize the component.
+     *
+     * @return void
+     */
     protected function init(): void
     {
         if (is_admin()) {
@@ -67,6 +108,11 @@ class Mod_WP_Optimizer extends Module
         $this->optimize();
     }
 
+    /**
+     * Optimize.
+     *
+     * @return void
+     */
     private function optimize(): void
     {
         if (is_admin() && $this->option('heartbeat.admin_control', true)) {
@@ -93,6 +139,12 @@ class Mod_WP_Optimizer extends Module
         }
     }
 
+    /**
+     * Control admin heartbeat.
+     *
+     * @param array $settings Settings.
+     * @return array
+     */
     public function control_admin_heartbeat(array $settings): array
     {
         $settings['interval'] = max(15, min(120, absint($this->option('heartbeat.admin_interval', 60))));
@@ -100,6 +152,11 @@ class Mod_WP_Optimizer extends Module
         return $settings;
     }
 
+    /**
+     * Print header.
+     *
+     * @return string
+     */
     protected function print_header(): string
     {
         ServerRules::load_writer();
@@ -180,6 +237,11 @@ class Mod_WP_Optimizer extends Module
         ];
     }
 
+    /**
+     * Infos.
+     *
+     * @return array
+     */
     protected function infos(): array
     {
         return [

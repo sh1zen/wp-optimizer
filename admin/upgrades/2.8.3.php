@@ -1,8 +1,12 @@
 <?php
 /**
+ * 2 8 3.
+ *
  * @author    sh1zen
  * @copyright Copyright (C) 2026.
  * @license   http://www.gnu.org/licenses/gpl.html GNU/GPL
+ *
+ * @package WPOptimizer
  */
 
 use WPOptimizer\modules\supporters\StaticCacheRules;
@@ -91,7 +95,7 @@ if (function_exists('wps') && isset(wps('wpopt')->options) && method_exists(wps(
                 $value = maybe_unserialize($row->value ?? '');
                 $entry = is_array($value) ? $value : array();
 
-                if ($cache_key === '' || empty($entry)) {
+                if ('' === $cache_key || empty($entry)) {
                     continue;
                 }
 

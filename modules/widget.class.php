@@ -1,8 +1,12 @@
 <?php
 /**
+ * Widget.
+ *
  * @author    sh1zen
  * @copyright Copyright (C) 2026.
  * @license   http://www.gnu.org/licenses/gpl.html GNU/GPL
+ *
+ * @package WPOptimizer
  */
 
 namespace WPOptimizer\modules;
@@ -16,17 +20,45 @@ use function WPOptimizer\core\mysql_usage;
 
 require_once __DIR__ . '/supporters/database/mysql-usage.php';
 
+/**
+ * Widget module.
+ */
 class Mod_Widget extends Module
 {
+    /**
+     * Name.
+     *
+     * @var string|null
+     */
     public static ?string $name = "Widget";
 
 
+    /**
+     * Paths.
+     *
+     * @var array
+     */
     private array $paths = [];
 
+    /**
+     * Cache.
+     *
+     * @var array
+     */
     private array $cache = [];
 
+    /**
+     * Context.
+     *
+     * @var string
+     */
     protected string $context = 'wpopt';
 
+    /**
+     * Init.
+     *
+     * @return void
+     */
     protected function init(): void
     {
         $this->paths = array_filter($this->option('folder-size.paths', []));
@@ -63,12 +95,23 @@ class Mod_Widget extends Module
         }
     }
 
+    /**
+     * Generate id.
+     *
+     * @param mixed $path Path.
+     * @return string
+     */
     private function generate_id($path): string
     {
         $path = preg_replace('/[^a-z0-9-_.]/', '', strtolower($path));
         return "wpopt_" . substr($path, -8) . "_widget";
     }
 
+    /**
+     * Wp dashboard serverinfo.
+     *
+     * @return void
+     */
     public function wp_dashboard_serverinfo(): void
     {
         global $wpdb;
@@ -102,6 +145,13 @@ class Mod_Widget extends Module
         <?php
     }
 
+    /**
+     * Wp dashboard foldersize.
+     *
+     * @param mixed $var Var.
+     * @param array $args Args.
+     * @return void
+     */
     public function wp_dashboard_foldersize($var, $args = array()): void
     {
         $this->reset_folder_size_state();
@@ -116,6 +166,12 @@ class Mod_Widget extends Module
         echo $this->render_dashboard_folders_table(is_array($directories) ? $directories : array());
     }
 
+    /**
+     * Render dashboard info table.
+     *
+     * @param array $serverInfo Server info.
+     * @return string
+     */
     private function render_dashboard_info_table(array $serverInfo): string
     {
         $rows = array();
@@ -138,6 +194,12 @@ class Mod_Widget extends Module
         ));
     }
 
+    /**
+     * Render dashboard folders table.
+     *
+     * @param array $directories Directories.
+     * @return string
+     */
     private function render_dashboard_folders_table(array $directories): string
     {
         $rows = $this->get_directory_rows($directories);
@@ -157,6 +219,11 @@ class Mod_Widget extends Module
         ));
     }
 
+    /**
+     * Reset folder size state.
+     *
+     * @return void
+     */
     private function reset_folder_size_state()
     {
         $this->cache = [];
@@ -165,7 +232,7 @@ class Mod_Widget extends Module
     /**
      * Prints the list of folders and its sizes
      *
-     * @param array $directories List of folders inside a directory
+     * @param array $directories List of folders inside a directory.
      */
     private function get_directory_rows(array $directories): array
     {
@@ -184,6 +251,12 @@ class Mod_Widget extends Module
         return $rows;
     }
 
+    /**
+     * Setting fields.
+     *
+     * @param string $filter Filter.
+     * @return array
+     */
     protected function setting_fields($filter = ''): array
     {
         return $this->group_setting_fields(

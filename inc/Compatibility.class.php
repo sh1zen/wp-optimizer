@@ -1,12 +1,19 @@
 <?php
 /**
+ * Compatibility.
+ *
  * @author    sh1zen
  * @copyright Copyright (C) 2026.
  * @license   http://www.gnu.org/licenses/gpl.html GNU/GPL
+ *
+ * @package WPOptimizer
  */
 
 namespace WPOptimizer\core;
 
+/**
+ * Compatibility class.
+ */
 final class Compatibility
 {
     private const DEFAULT_WOOCOMMERCE_PATHS = array('cart', 'checkout', 'my-account');
@@ -88,6 +95,11 @@ final class Compatibility
         'bde-',
     );
 
+    /**
+     * Cache bypass reason.
+     *
+     * @return string
+     */
     public static function cache_bypass_reason(): string
     {
         if (self::is_woocommerce_sensitive_request()) {
@@ -109,6 +121,11 @@ final class Compatibility
         return '';
     }
 
+    /**
+     * Check whether it should bypass optimization.
+     *
+     * @return bool
+     */
     public static function should_bypass_optimization(): bool
     {
         $bypass = self::is_woocommerce_sensitive_request() || self::is_page_builder_request();
@@ -120,6 +137,11 @@ final class Compatibility
         return $bypass || (bool)apply_filters('wpopt_compatibility_bypass_optimization', false, $bypass);
     }
 
+    /**
+     * Check whether woocommerce sensitive request.
+     *
+     * @return bool
+     */
     public static function is_woocommerce_sensitive_request(): bool
     {
         foreach (array('is_cart', 'is_checkout', 'is_account_page') as $conditional) {
@@ -131,6 +153,12 @@ final class Compatibility
         return self::path_is_woocommerce_sensitive(self::request_path());
     }
 
+    /**
+     * Check whether woocommerce cache mutation request.
+     *
+     * @param array|null $request Request.
+     * @return bool
+     */
     public static function is_woocommerce_cache_mutation_request(?array $request = null): bool
     {
         $request = $request ?? self::request_values();
@@ -143,11 +171,22 @@ final class Compatibility
         return false;
     }
 
+    /**
+     * Woocommerce cache query keys.
+     *
+     * @return array
+     */
     public static function woocommerce_cache_query_keys(): array
     {
         return self::WOOCOMMERCE_CACHE_QUERY_KEYS;
     }
 
+    /**
+     * Check whether it has woocommerce cache cookie.
+     *
+     * @param array|null $cookies Cookies.
+     * @return bool
+     */
     public static function has_woocommerce_cache_cookie(?array $cookies = null): bool
     {
         $cookies = $cookies ?? (is_array($_COOKIE ?? null) ? $_COOKIE : array());
@@ -162,11 +201,21 @@ final class Compatibility
         return false;
     }
 
+    /**
+     * Woocommerce cache cookie patterns.
+     *
+     * @return array
+     */
     public static function woocommerce_cache_cookie_patterns(): array
     {
         return self::WOOCOMMERCE_CACHE_COOKIE_PATTERNS;
     }
 
+    /**
+     * Check whether page builder request.
+     *
+     * @return bool
+     */
     public static function is_page_builder_request(): bool
     {
         if (self::query_has_page_builder_context(self::request_values())) {
@@ -202,6 +251,12 @@ final class Compatibility
         return function_exists('apply_filters') && (bool)apply_filters('wpopt_is_page_builder_request', false);
     }
 
+    /**
+     * Query has page builder context.
+     *
+     * @param array $query Query.
+     * @return bool
+     */
     public static function query_has_page_builder_context(array $query): bool
     {
         foreach (self::page_builder_query_keys() as $key) {
@@ -213,6 +268,11 @@ final class Compatibility
         return false;
     }
 
+    /**
+     * Page builder query keys.
+     *
+     * @return array
+     */
     public static function page_builder_query_keys(): array
     {
         $keys = self::PAGE_BUILDER_QUERY_KEYS;
@@ -226,16 +286,23 @@ final class Compatibility
         return array_values(array_unique(array_merge($keys, $filtered)));
     }
 
+    /**
+     * Path is woocommerce sensitive.
+     *
+     * @param string     $path Path.
+     * @param array|null $sensitive_paths Sensitive paths.
+     * @return bool
+     */
     public static function path_is_woocommerce_sensitive(string $path, ?array $sensitive_paths = null): bool
     {
         $path = self::normalize_path($path);
-        if ($path === '') {
+        if ('' === $path) {
             return false;
         }
 
         foreach ($sensitive_paths ?? self::woocommerce_sensitive_paths() as $sensitive_path) {
             $sensitive_path = self::normalize_path((string)$sensitive_path);
-            if ($sensitive_path !== '' && ($path === $sensitive_path || str_starts_with($path, $sensitive_path . '/'))) {
+            if ('' !== $sensitive_path && ($path === $sensitive_path || str_starts_with($path, $sensitive_path . '/'))) {
                 return true;
             }
         }
@@ -243,6 +310,11 @@ final class Compatibility
         return false;
     }
 
+    /**
+     * Woocommerce sensitive paths.
+     *
+     * @return array
+     */
     public static function woocommerce_sensitive_paths(): array
     {
         $paths = self::woocommerce_is_available() ? self::DEFAULT_WOOCOMMERCE_PATHS : array();
@@ -252,7 +324,7 @@ final class Compatibility
                 $page_id = (int)wc_get_page_id($page);
                 if ($page_id > 0) {
                     $page_uri = get_page_uri($page_id);
-                    if (is_string($page_uri) && $page_uri !== '') {
+                    if (is_string($page_uri) && '' !== $page_uri) {
                         $paths[] = $page_uri;
                     }
                 }
@@ -268,6 +340,12 @@ final class Compatibility
         }, $paths))));
     }
 
+    /**
+     * Check whether page builder asset.
+     *
+     * @param string $url Url.
+     * @return bool
+     */
     public static function is_page_builder_asset(string $url): bool
     {
         $path = parse_url(html_entity_decode($url), PHP_URL_PATH);
@@ -282,6 +360,12 @@ final class Compatibility
         return function_exists('apply_filters') && (bool)apply_filters('wpopt_is_page_builder_asset', false, $url);
     }
 
+    /**
+     * Check whether woocommerce asset.
+     *
+     * @param string $url Url.
+     * @return bool
+     */
     public static function is_woocommerce_asset(string $url): bool
     {
         $path = parse_url(html_entity_decode($url), PHP_URL_PATH);
@@ -296,11 +380,23 @@ final class Compatibility
         return false;
     }
 
+    /**
+     * Check whether optimization sensitive asset.
+     *
+     * @param string $url Url.
+     * @return bool
+     */
     public static function is_optimization_sensitive_asset(string $url): bool
     {
         return self::is_page_builder_asset($url) || self::is_woocommerce_asset($url);
     }
 
+    /**
+     * Buffer contains page builder markup.
+     *
+     * @param string $buffer Buffer.
+     * @return bool
+     */
     public static function buffer_contains_page_builder_markup(string $buffer): bool
     {
         $normalized_buffer = strtolower($buffer);
@@ -313,6 +409,11 @@ final class Compatibility
         return function_exists('apply_filters') && (bool)apply_filters('wpopt_buffer_contains_page_builder_markup', false, $buffer);
     }
 
+    /**
+     * Request path.
+     *
+     * @return string
+     */
     public static function request_path(): string
     {
         $path = parse_url((string)($_SERVER['REQUEST_URI'] ?? '/'), PHP_URL_PATH);
@@ -320,7 +421,7 @@ final class Compatibility
 
         if (function_exists('home_url')) {
             $site_path = self::normalize_path((string)parse_url(home_url('/'), PHP_URL_PATH));
-            if ($site_path !== '' && ($path === $site_path || str_starts_with($path, $site_path . '/'))) {
+            if ('' !== $site_path && ($path === $site_path || str_starts_with($path, $site_path . '/'))) {
                 $path = ltrim(substr($path, strlen($site_path)), '/');
             }
         }
@@ -328,6 +429,12 @@ final class Compatibility
         return $path;
     }
 
+    /**
+     * Normalize path.
+     *
+     * @param string $path Path.
+     * @return string
+     */
     public static function normalize_path(string $path): string
     {
         $path = preg_replace('#/+#', '/', str_replace('\\', '/', trim($path)));
@@ -335,11 +442,21 @@ final class Compatibility
         return trim((string)$path, '/');
     }
 
+    /**
+     * Woocommerce is available.
+     *
+     * @return bool
+     */
     private static function woocommerce_is_available(): bool
     {
         return defined('WC_VERSION') || function_exists('WC') || class_exists('WooCommerce', false);
     }
 
+    /**
+     * Request values.
+     *
+     * @return array
+     */
     private static function request_values(): array
     {
         $request = array_merge(

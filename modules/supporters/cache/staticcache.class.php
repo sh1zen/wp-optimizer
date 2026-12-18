@@ -1,12 +1,12 @@
 <?php
 /**
+ * Backward-compatible loader for the static cache runtime.
+ *
  * @author    sh1zen
  * @copyright Copyright (C) 2026.
  * @license   http://www.gnu.org/licenses/gpl.html GNU/GPL
- */
-
-/**
- * Backward-compatible loader for the static cache runtime.
+ *
+ * @package WPOptimizer
  */
 
 namespace WPOptimizer\modules\supporters;
